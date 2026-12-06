@@ -5,7 +5,7 @@ const CATEGORY_IMAGE_LIMIT = 10 * 1024 * 1024
 
 export const storageService = {
   publicUrl(bucket: string, path: string) {
-    if (/^(https?:|blob:|data:)/i.test(path)) return path
+    if (/^(https?:|blob:|data:|\/)/i.test(path)) return path
     return requireSupabase().storage.from(bucket).getPublicUrl(path).data.publicUrl
   },
   async uploadAvatar(userId: string, file: File) {

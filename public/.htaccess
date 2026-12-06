@@ -1,0 +1,33 @@
+DirectoryIndex index.html
+
+RewriteEngine On
+RewriteBase /
+
+# Force HTTPS and non-www
+RewriteCond %{HTTPS} !=on [OR]
+RewriteCond %{HTTP_HOST} ^www\.shopfactory1800\.com$ [NC]
+RewriteRule ^ https://shopfactory1800.com%{REQUEST_URI} [R=301,L]
+
+# React Router - Storefront and Admin
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
+
+# Disable directory listing
+Options -Indexes
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    <FilesMatch "^index\.html$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </FilesMatch>
+</IfModule>
+
+# Protect sensitive files
+<FilesMatch "(^\.env|\.sql$|\.log$|\.bak$)">
+    Require all denied
+</FilesMatch>

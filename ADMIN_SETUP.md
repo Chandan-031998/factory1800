@@ -21,7 +21,7 @@ end $$;
 ```
 
 3. Sign in at `/admin/login`; an authorised session redirects to `/admin/dashboard`.
-4. Enrol TOTP MFA and verify AAL2 before production access is granted.
+4. On first production sign-in, choose **Set up authenticator**, scan the QR code in an authenticator app, and enter the current six-digit code. Later sign-ins ask for the current code and verify AAL2 before access is granted.
 
 Never place administrator passwords or service-role keys in source code, localStorage, or a `VITE_*` variable. Do not share administrator accounts.
 

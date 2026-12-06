@@ -33,4 +33,20 @@ export const authService = {
   getAssuranceLevel() {
     return requireSupabase().auth.mfa.getAuthenticatorAssuranceLevel()
   },
+  listMfaFactors() {
+    return requireSupabase().auth.mfa.listFactors()
+  },
+  enrollTotp() {
+    return requireSupabase().auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'FACTORY1800 admin',
+      issuer: 'FACTORY1800',
+    })
+  },
+  unenrollMfaFactor(factorId: string) {
+    return requireSupabase().auth.mfa.unenroll({ factorId })
+  },
+  verifyTotp(factorId: string, code: string) {
+    return requireSupabase().auth.mfa.challengeAndVerify({ factorId, code })
+  },
 }

@@ -15,14 +15,12 @@ import { contentService } from '../services/content'
 import { ResilientImage } from '../components/common/ResilientImage'
 import { categoryFallback, storefrontCategorySlugs } from '../lib/categoryImages'
 
-const heroSlides = [
-  { image: '/images/hero.jpg', alt: 'Woman wearing a royal burgundy Banarasi saree', label: 'The signature collection', title: ['Tradition,', 'Reimagined.'], copy: 'Discover timeless sarees designed to celebrate every moment.', primary: 'Explore sarees', primaryTo: '/sarees', secondary: 'Discover the collection', secondaryTo: '/new-arrivals' },
-  { image: '/images/hero-2.jpg', alt: 'Woman wearing an emerald Kanjivaram silk saree', label: 'The heritage silk edit', title: ['Emerald,', 'in full light.'], copy: 'Kanjivaram silk, composed in rich colour and enduring gold.', primary: 'Shop heritage silks', primaryTo: '/products?collection=Heritage%20Silks', secondary: 'Explore Kanjivaram', secondaryTo: '/products?query=Kanjivaram' },
-  { image: '/images/hero-3.jpg', alt: 'Woman wearing an ivory organza saree with burgundy border', label: 'The modern classics', title: ['Quietly,', 'unforgettable.'], copy: 'Air-light organza and a line of burgundy for the modern occasion.', primary: 'Explore organza', primaryTo: '/fabric?fabric=Organza', secondary: 'Shop new arrivals', secondaryTo: '/new-arrivals' },
-  { image: '/images/hero-4.jpg', alt: 'Woman wearing a rose embroidered festive saree', label: 'The celebration edit', title: ['Made for', 'the moment.'], copy: 'Rose, light and movement—an edit designed for celebration.', primary: 'Shop festive', primaryTo: '/occasion?occasion=Festive', secondary: 'View the occasion edit', secondaryTo: '/occasion' }
-]
-
 const HERO_INTERVAL = 5500
+
+function heroTitle(value: string) {
+  const [first, ...rest] = value.split('\n')
+  return [first, rest.join(' ')] as [string, string]
+}
 
 export default function Home() {
   const [slideIndex, setSlideIndex] = useState(0)
@@ -34,7 +32,7 @@ export default function Home() {
   const occasionQuery = useQuery({ queryKey: ['occasions'], queryFn: categoryService.occasions, staleTime: 300_000 })
   const fabricQuery = useQuery({ queryKey: ['fabrics'], queryFn: categoryService.fabrics, staleTime: 300_000 })
   const bannerQuery = useQuery({ queryKey: ['banners'], queryFn: contentService.banners, staleTime: 300_000 })
-  const slides = useMemo(() => bannerQuery.data?.length ? bannerQuery.data.map((banner) => ({ image: storageService.publicUrl('website-banners', banner.image_path), alt: banner.name, label: banner.placement, title: [banner.heading ?? banner.name, ''] as [string, string], copy: banner.body ?? '', primary: banner.link_label ?? 'Explore', primaryTo: banner.link_url ?? '/products', secondary: 'View the collection', secondaryTo: '/products' })) : import.meta.env.DEV ? heroSlides : [], [bannerQuery.data])
+  const slides = useMemo(() => (bannerQuery.data ?? []).map((banner) => ({ image: storageService.publicUrl('website-banners', banner.image_path), alt: banner.name, label: banner.placement, title: heroTitle(banner.heading ?? banner.name), copy: banner.body ?? '', primary: banner.link_label ?? 'Explore', primaryTo: banner.link_url ?? '/products', secondary: 'View the collection', secondaryTo: '/products' })), [bannerQuery.data])
   const liveProducts = useMemo(() => [...(newArrivals.data?.items ?? []), ...(bestsellers.data?.items ?? [])].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index), [newArrivals.data, bestsellers.data])
   const storefrontCategories = useMemo(() => (categoryQuery.data ?? []).filter((category) => storefrontCategorySlugs.includes(category.slug)).sort((a, b) => a.sort_order - b.sort_order), [categoryQuery.data])
   const occasionCards = useMemo(() => (occasionQuery.data ?? []).slice(0, liveProducts.length).map((occasion, index) => ({ occasion, product: liveProducts[index] })), [occasionQuery.data, liveProducts])
@@ -55,8 +53,7 @@ export default function Home() {
   const slide = slides.length ? slides[slideIndex % slides.length] : null
   const showSlide = (index: number) => setSlideIndex((index + slides.length) % slides.length)
   return <>
-    {bannerQuery.isError && <CatalogNotice retry={() => void bannerQuery.refetch()} />}
-    {slide ? <section className="hero" aria-roledescription="carousel" aria-label="Featured factory1800 collections">
+    {bannerQuery.isError ? <CatalogNotice subject="featured collections" retry={() => void bannerQuery.refetch()} /> : bannerQuery.isPending ? <section className="section shell empty-state" role="status"><h1>factory1800</h1><p>Loading featured collections…</p></section> : slide ? <section className="hero" aria-roledescription="carousel" aria-label="Featured factory1800 collections">
       <AnimatePresence initial={false}>
         <motion.img key={slide.image} className="hero__image" src={slide.image} alt={slide.alt} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '6%', scale: 1.015 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-4%', scale: 1.01 }} transition={{ duration: reduceMotion ? .3 : .85, ease: [0.16, 1, 0.3, 1] }} />
       </AnimatePresence>
@@ -101,7 +98,7 @@ export default function Home() {
   </>
 }
 
-function CatalogNotice({ retry }: { retry: () => void }) { return <section className="section shell empty-state"><h2>We couldn’t load these pieces.</h2><p>Check your connection and try again.</p><button className="button button--outline" onClick={retry}>Retry</button></section> }
+function CatalogNotice({ retry, subject = 'these pieces' }: { retry: () => void; subject?: string }) { return <section className="section shell empty-state" role="alert"><h2>We couldn’t load {subject}.</h2><p>The storefront service did not respond. Check your connection and try again.</p><button className="button button--outline" onClick={retry}>Retry</button></section> }
 
 function Newsletter() {
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)

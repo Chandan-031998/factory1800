@@ -1,5 +1,22 @@
 import { expect, test } from '@playwright/test'
 
+test('production homepage loads published navigation and hero content for a clean visitor',async({page})=>{
+  const failedRequests:string[]=[]
+  const consoleErrors:string[]=[]
+  page.on('requestfailed',(request)=>failedRequests.push(`${request.method()} ${request.url()}`))
+  page.on('response',(response)=>{if(response.status()>=400)failedRequests.push(`${response.status()} ${response.url()}`)})
+  page.on('console',(message)=>{if(message.type()==='error')consoleErrors.push(message.text())})
+  await page.goto('/')
+  await expect(page.getByText('Featured collections are being prepared.')).toHaveCount(0)
+  await expect(page.locator('.hero')).toBeVisible()
+  await expect(page.locator('.hero__image')).toHaveAttribute('src','/images/hero.jpg')
+  await expect(page.locator('.desktop-nav a')).toHaveCount(8)
+  await expect(page.locator('.desktop-nav')).toContainText('Complete the Look')
+  await expect(page.locator('.hero__dots button')).toHaveCount(4)
+  expect(failedRequests).toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
 test('all public routes render and protected customer routes redirect to login',async({page})=>{
   const consoleErrors:string[]=[]
   page.on('console',(message)=>{if(message.type()==='error')consoleErrors.push(message.text())})
