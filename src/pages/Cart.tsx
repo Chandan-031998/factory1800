@@ -1,0 +1,24 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Minus, Plus, Heart, Trash2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { formatPrice } from '../lib/format'
+import { useShopStore } from '../store/useShopStore'
+import { usePageMeta } from '../hooks/usePageMeta'
+import { useProductsByIds } from '../hooks/useCatalog'
+import { useAuth } from '../context/AuthContext'
+import { cartService } from '../services/cart'
+
+export default function Cart() {
+  usePageMeta('Your Bag', 'Review the pieces in your factory1800 shopping bag.')
+  const {user}=useAuth(),{cart,updateQuantity,removeFromCart,toggleWishlist,bundleId,couponCode,setCouponCode}=useShopStore(),[coupon,setCoupon]=useState(couponCode)
+  const query=useProductsByIds(cart.map((item)=>item.productId))
+  const quote=useQuery({queryKey:['cart-quote',cart,couponCode,bundleId],queryFn:()=>cartService.quote(couponCode,'standard',bundleId),enabled:Boolean(user&&cart.length),retry:false})
+  if(query.isError)return <div className="page-shell empty-state"><h1>We couldn’t load your bag.</h1><button className="button button--outline" onClick={()=>void query.refetch()}>Retry</button></div>
+  if(query.isLoading)return <div className="page-shell"><div className="product-skeleton"><span/><i/><i/></div></div>
+  const products=query.data??[],lines=cart.map((item)=>({...item,product:products.find((product)=>product.id===item.productId),server:quote.data?.items.find((entry)=>entry.variant_id===item.variantId)})).filter((line)=>line.product)
+  const localSubtotal=lines.reduce((sum,line)=>sum+line.product!.price*line.quantity,0),subtotal=(quote.data?.subtotal_paise??localSubtotal*100)/100,shipping=(quote.data?.shipping_paise??0)/100,total=(quote.data?.total_paise??localSubtotal*100)/100
+  const move=(productId:string,variantId:string)=>{if(!useShopStore.getState().wishlist.includes(productId))toggleWishlist(productId);removeFromCart(variantId)}
+  if(!lines.length)return <div className="page-shell empty-page"><h1>Your bag is empty</h1><p>Start with a saree, then find the pieces that complete it.</p><Link className="button button--primary" to="/sarees">Explore sarees</Link></div>
+  return <div className="page-shell cart-page"><h1>Your bag</h1><p>{lines.length} selected pieces</p><div className="cart-layout"><section>{lines.map((line)=>{const product=line.product!,valid=line.server?.valid??product.available;return <article className="cart-line" key={`${line.variantId}-${line.colour}`}><img src={product.image} alt={product.name}/><div><Link to={`/products/${product.slug}`}>{product.name}</Link><p>{line.colour}{line.size?` · Size ${line.size}`:''}</p><strong>{formatPrice((line.server?.unit_price_paise??product.price*100)/100)}</strong>{!valid&&<p role="alert">Unavailable or insufficient stock. Remove this item to continue.</p>}<div className="quantity"><button onClick={()=>line.quantity<=1?removeFromCart(line.variantId):updateQuantity(line.variantId,line.quantity-1)} aria-label="Decrease"><Minus/></button><span>{line.quantity}</span><button disabled={Boolean(line.server&&line.quantity>=line.server.available)} onClick={()=>updateQuantity(line.variantId,line.quantity+1)} aria-label="Increase"><Plus/></button></div><div><button className="text-link" onClick={()=>move(line.productId,line.variantId)}><Heart/> Move to wishlist</button><button className="text-link" onClick={()=>removeFromCart(line.variantId)}><Trash2/> Remove</button></div></div></article>})}</section><aside className="order-summary"><h2>Order summary</h2>{user?<form onSubmit={(event)=>{event.preventDefault();setCouponCode(coupon.trim().toUpperCase())}}><label>Coupon code<input value={coupon} onChange={(event)=>setCoupon(event.target.value)} placeholder="Enter code"/></label><button className="button button--outline" disabled={quote.isFetching}>Apply</button></form>:<p>Sign in to validate coupons, stock and delivery charges.</p>}{quote.error&&<small role="alert">{quote.error.message}</small>}<dl><div><dt>Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>{Boolean(quote.data?.discount_paise)&&<div><dt>Discount</dt><dd>−{formatPrice(quote.data!.discount_paise/100)}</dd></div>}<div><dt>Shipping</dt><dd>{shipping?formatPrice(shipping):user?'Complimentary':'Calculated at checkout'}</dd></div>{Boolean(quote.data?.tax_paise)&&<div><dt>Tax</dt><dd>{formatPrice(quote.data!.tax_paise/100)}</dd></div>}<div><dt>Total</dt><dd>{formatPrice(total)}</dd></div></dl>{user?(quote.data?.invalid_items?<button className="button button--primary" disabled>Resolve unavailable items</button>:<Link to="/checkout" className="button button--primary">Proceed to checkout</Link>):<Link to="/login" state={{from:'/cart'}} className="button button--primary">Sign in to checkout</Link>}</aside></div></div>
+}

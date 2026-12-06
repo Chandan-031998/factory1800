@@ -1,0 +1,14 @@
+import { X, Minus, Plus, ArrowRight } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { formatPrice } from '../../lib/format'
+import { useShopStore } from '../../store/useShopStore'
+import { useProductsByIds } from '../../hooks/useCatalog'
+
+export function CartDrawer() {
+  const { cart, cartOpen, setCartOpen, removeFromCart, updateQuantity } = useShopStore()
+  const products = useProductsByIds(cart.map((item) => item.productId))
+  const lines = cart.map((item) => ({ ...item, product: products.data?.find((product) => product.id === item.productId) })).filter((line) => line.product)
+  const subtotal = lines.reduce((sum, line) => sum + line.product!.price * line.quantity, 0)
+  return <><aside className={`cart-drawer ${cartOpen ? 'is-open' : ''}`} aria-hidden={!cartOpen} inert={!cartOpen} role="dialog" aria-modal="true" aria-label="Shopping bag"><header><h2>Your Bag <span>{cart.length}</span></h2><button className="icon-button" onClick={() => setCartOpen(false)} aria-label="Close bag"><X /></button></header><div className="cart-drawer__body">{products.isError ? <div className="empty-state"><h3>We couldn’t load your bag.</h3><button className="button button--outline" onClick={() => void products.refetch()}>Retry</button></div> : lines.length ? lines.map((line) => <article className="mini-cart-line" key={`${line.variantId}-${line.colour}-${line.size}`}><img src={line.product!.image} alt="" /><div><h3>{line.product!.name}</h3><p>{line.colour}{line.size ? ` · ${line.size}` : ''}</p><strong>{formatPrice(line.product!.variants.find((variant)=>variant.id===line.variantId)?.price??line.product!.price)}</strong><div className="quantity"><button onClick={() => line.quantity<=1?removeFromCart(line.variantId):updateQuantity(line.variantId, line.quantity - 1)} aria-label="Decrease quantity"><Minus /></button><span>{line.quantity}</span><button onClick={() => updateQuantity(line.variantId, line.quantity + 1)} aria-label="Increase quantity"><Plus /></button></div><button className="text-link" onClick={() => removeFromCart(line.variantId)}>Remove</button></div></article>) : <div className="empty-state"><ShoppingBagArt /><h3>Your bag is ready for a beautiful beginning.</h3><p>Discover sarees and matching pieces selected to be worn together.</p><Link to="/sarees" onClick={() => setCartOpen(false)} className="button button--primary">Explore sarees</Link></div>}</div>{lines.length > 0 && <footer><div><span>Subtotal</span><strong>{formatPrice(subtotal)}</strong></div><p>Taxes and delivery are calculated at checkout.</p><Link to="/cart" onClick={() => setCartOpen(false)} className="button button--primary">View bag <ArrowRight /></Link></footer>}</aside>{cartOpen && <button className="scrim" aria-label="Close bag" onClick={() => setCartOpen(false)} />}</>
+}
+function ShoppingBagArt() { return <div className="empty-art"><span>18</span></div> }

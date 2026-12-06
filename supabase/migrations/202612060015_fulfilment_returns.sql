@@ -1,0 +1,42 @@
+create or replace function public.update_order_status(p_order_id uuid,p_status public.order_status,p_note text default null)
+returns public.orders language plpgsql security definer set search_path='' as $$
+declare o public.orders%rowtype;allowed boolean:=false;item record;
+begin
+ if not public.is_administrator() and not public.has_permission('orders.manage') then raise exception 'insufficient_privilege' using errcode='42501';end if;
+ select * into o from public.orders where id=p_order_id for update;if not found then raise exception 'order_not_found';end if;
+ allowed:=case o.status when 'pending' then p_status in('confirmed','cancelled') when 'confirmed' then p_status in('processing','cancelled') when 'processing' then p_status in('packed','cancelled') when 'packed' then p_status in('shipped','cancelled') when 'shipped' then p_status in('out_for_delivery','delivered') when 'out_for_delivery' then p_status='delivered' when 'delivered' then p_status='return_requested' when 'return_requested' then p_status in('returned','delivered') when 'returned' then p_status='refunded' else false end;
+ if not allowed then raise exception 'invalid_order_transition';end if;
+ if p_status='cancelled' and o.inventory_committed_at is null and o.inventory_released_at is null then
+  for item in select variant_id,quantity from public.order_items where order_id=o.id and variant_id is not null loop update public.inventory set quantity_reserved=greatest(quantity_reserved-item.quantity,0),updated_at=now() where variant_id=item.variant_id;insert into public.inventory_transactions(variant_id,transaction_type,quantity_delta,reference_type,reference_id,note,created_by) values(item.variant_id,'release',-item.quantity,'order',o.id,'Order cancelled by staff',(select auth.uid()));end loop;o.inventory_released_at:=now();
+ end if;
+ if p_status='shipped' and o.inventory_committed_at is null then
+  for item in select variant_id,quantity from public.order_items where order_id=o.id and variant_id is not null loop update public.inventory set quantity_on_hand=quantity_on_hand-item.quantity,quantity_reserved=greatest(quantity_reserved-item.quantity,0),updated_at=now() where variant_id=item.variant_id;insert into public.inventory_transactions(variant_id,transaction_type,quantity_delta,reference_type,reference_id,note,created_by) values(item.variant_id,'sale',-item.quantity,'order',o.id,'Stock committed on shipment',(select auth.uid()));end loop;o.inventory_committed_at:=now();
+ end if;
+ update public.orders set status=p_status,inventory_released_at=o.inventory_released_at,inventory_committed_at=o.inventory_committed_at,fulfilment_status=case when p_status='shipped' then 'shipped'::public.fulfilment_status when p_status='delivered' then 'delivered'::public.fulfilment_status when p_status='returned' then 'returned'::public.fulfilment_status else fulfilment_status end,updated_at=now() where id=o.id returning * into o;
+ update public.order_status_history set note=p_note where id=(select id from public.order_status_history where order_id=o.id order by created_at desc limit 1);
+ insert into public.notifications(user_id,type,title,body,data) values(o.user_id,'order.status','Order '||replace(p_status::text,'_',' '),'Your order status is now '||replace(p_status::text,'_',' ')||'.',jsonb_build_object('order_id',o.id,'status',p_status));
+ insert into public.audit_logs(actor_id,action,table_name,record_id,new_data) values((select auth.uid()),'order.status','orders',o.id::text,jsonb_build_object('status',p_status,'note',p_note));return o;
+end;$$;
+
+create unique index if not exists shipments_one_per_order_idx on public.shipments(order_id);
+
+create or replace function public.upsert_shipment(p_order_id uuid,p_courier text,p_tracking_number text,p_tracking_url text,p_estimated date,p_status public.fulfilment_status)
+returns public.shipments language plpgsql security definer set search_path='' as $$
+declare s public.shipments%rowtype;uid uuid;begin if not public.is_administrator() and not public.has_permission('orders.manage') then raise exception 'insufficient_privilege';end if;
+ insert into public.shipments(order_id,provider,tracking_number,tracking_url,estimated_delivery_date,status,shipped_at,delivered_at) values(p_order_id,nullif(trim(p_courier),''),nullif(trim(p_tracking_number),''),nullif(trim(p_tracking_url),''),p_estimated,p_status,case when p_status in('shipped','delivered') then now() end,case when p_status='delivered' then now() end) on conflict(order_id) do update set provider=excluded.provider,tracking_number=excluded.tracking_number,tracking_url=excluded.tracking_url,estimated_delivery_date=excluded.estimated_delivery_date,status=excluded.status,shipped_at=coalesce(public.shipments.shipped_at,excluded.shipped_at),delivered_at=coalesce(public.shipments.delivered_at,excluded.delivered_at),updated_at=now() returning * into s;
+ select user_id into uid from public.orders where id=p_order_id;insert into public.notifications(user_id,type,title,body,data) values(uid,'shipping.update','Shipping update','Tracking information for your order was updated.',jsonb_build_object('order_id',p_order_id,'shipment_id',s.id));return s;end;$$;
+revoke all on function public.upsert_shipment(uuid,text,text,text,date,public.fulfilment_status) from public;grant execute on function public.upsert_shipment(uuid,text,text,text,date,public.fulfilment_status) to authenticated;
+
+create or replace function public.request_return(p_order_id uuid,p_type text,p_reason text,p_details text default null,p_attachments text[] default '{}')
+returns public.return_requests language plpgsql security definer set search_path='' as $$
+declare uid uuid:=(select auth.uid());o public.orders%rowtype;window_days integer:=0;r public.return_requests%rowtype;begin select * into o from public.orders where id=p_order_id and user_id=uid;if not found or o.status<>'delivered' then raise exception 'order_not_returnable';end if;window_days:=public.commerce_setting_int('return_window_days',0);if window_days<=0 or o.updated_at+make_interval(days=>window_days)<now() then raise exception 'return_window_closed';end if;if p_type not in('return','exchange') or length(trim(p_reason))<3 then raise exception 'invalid_return_request';end if;insert into public.return_requests(order_id,user_id,request_type,reason,details,attachment_paths) values(o.id,uid,p_type,trim(p_reason),p_details,coalesce(p_attachments,'{}')) returning * into r;update public.orders set status='return_requested' where id=o.id;insert into public.notifications(user_id,type,title,body,data) values(uid,'return.requested','Return request received','Your request is awaiting review.',jsonb_build_object('return_id',r.id,'order_id',o.id));return r;end;$$;
+revoke all on function public.request_return(uuid,text,text,text,text[]) from public;grant execute on function public.request_return(uuid,text,text,text,text[]) to authenticated;
+
+create or replace function public.review_return(p_return_id uuid,p_status text,p_note text default null)
+returns public.return_requests language plpgsql security definer set search_path='' as $$
+declare r public.return_requests%rowtype;begin if not public.is_administrator() and not public.has_permission('orders.manage') and not public.has_permission('support.manage') then raise exception 'insufficient_privilege';end if;if p_status not in('approved','rejected','received','completed','cancelled') then raise exception 'invalid_return_status';end if;update public.return_requests set status=p_status,details=concat_ws(E'\n',details,p_note),updated_at=now() where id=p_return_id returning * into r;if not found then raise exception 'return_not_found';end if;insert into public.notifications(user_id,type,title,body,data) values(r.user_id,'return.status','Return request '||p_status,'Your return request is now '||p_status||'.',jsonb_build_object('return_id',r.id));return r;end;$$;
+revoke all on function public.review_return(uuid,text,text) from public;grant execute on function public.review_return(uuid,text,text) to authenticated;
+
+create or replace function public.mark_notification_read(notification_id uuid) returns void language plpgsql security definer set search_path='' as $$ begin update public.notifications set read_at=coalesce(read_at,now()) where id=notification_id and user_id=(select auth.uid());end;$$;
+revoke all on function public.mark_notification_read(uuid) from public;
+grant execute on function public.mark_notification_read(uuid) to authenticated;

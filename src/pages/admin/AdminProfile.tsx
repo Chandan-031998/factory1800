@@ -1,0 +1,18 @@
+import {useState} from 'react'
+import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
+import {Save,ShieldCheck} from 'lucide-react'
+import {useAuth} from '../../context/AuthContext'
+import {requireSupabase} from '../../lib/supabase'
+import {authService} from '../../services/auth'
+
+export default function AdminProfile(){
+  const {user}=useAuth(),client=useQueryClient(),[notice,setNotice]=useState('')
+  const profile=useQuery({queryKey:['admin','profile',user?.id],queryFn:async()=>{const {data,error}=await requireSupabase().from('profiles').select('*').eq('id',user!.id).single();if(error)throw error;return data},enabled:Boolean(user)})
+  const save=useMutation({mutationFn:async(values:{full_name:string;phone:string})=>{const {error}=await requireSupabase().from('profiles').update({full_name:values.full_name,phone:values.phone||null}).eq('id',user!.id);if(error)throw error},onSuccess:()=>{setNotice('Profile saved.');void client.invalidateQueries({queryKey:['admin','profile']})}})
+  const password=useMutation({mutationFn:authService.updatePassword,onSuccess:()=>setNotice('Password changed successfully.')})
+  return <><header className="admin-page-header"><div><h1>My profile</h1><p>Manage the identity and security details for this administrator account.</p></div><span className="admin-role-badge"><ShieldCheck/>Admin</span></header>
+    {notice&&<div className="admin-notice" role="status">{notice}</div>}
+    <div className="admin-profile-grid"><section className="admin-panel"><header><div><h2>Profile details</h2><p>Your email is managed securely by Supabase Auth.</p></div></header>{profile.isLoading?<div className="admin-skeleton"/>:<form className="admin-form" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);save.mutate({full_name:String(form.get('name')),phone:String(form.get('phone'))})}}><label className="admin-field">Full name<input name="name" defaultValue={profile.data?.full_name??''} required/></label><label className="admin-field">Email address<input value={user?.email??''} disabled/></label><label className="admin-field">Phone number<input name="phone" type="tel" defaultValue={profile.data?.phone??''}/></label><div className="admin-actions full"><button className="admin-button primary" disabled={save.isPending}><Save/>{save.isPending?'Saving…':'Save profile'}</button></div>{save.error&&<p className="admin-error full">{save.error.message}</p>}</form>}</section>
+    <section className="admin-panel" id="security"><header><div><h2>Account security</h2><p>Choose a strong password that is not used on another service.</p></div></header><form className="admin-form" onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget),next=String(form.get('password')),confirm=String(form.get('confirm'));setNotice('');if(next!==confirm){setNotice('Passwords do not match.');return}password.mutate(next);event.currentTarget.reset()}}><label className="admin-field full">New password<input name="password" type="password" minLength={10} autoComplete="new-password" required/></label><label className="admin-field full">Confirm password<input name="confirm" type="password" minLength={10} autoComplete="new-password" required/></label><div className="admin-actions full"><button className="admin-button primary" disabled={password.isPending}><ShieldCheck/>{password.isPending?'Updating…':'Change password'}</button></div>{password.error&&<p className="admin-error full">{password.error.message}</p>}<p className="admin-security-copy full">Multi-factor authentication is required before production launch. Passwords are handled only by Supabase Auth and are never stored in application tables.</p></form></section></div>
+  </>
+}

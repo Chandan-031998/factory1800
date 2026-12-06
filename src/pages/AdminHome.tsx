@@ -1,0 +1,3 @@
+import { authService } from '../services/auth'
+import { useQuery } from '@tanstack/react-query'
+export default function AdminHome(){const roles=useQuery({queryKey:['my-roles'],queryFn:()=>authService.getRoles()});return <div className="page-shell"><header className="simple-page-header"><h1>FACT18 administration</h1><p>Access is verified by Supabase Auth and database role assignments.</p></header><div className="demo-panel"><strong>Assigned roles</strong><p>{roles.data?.join(', ')||'Loading…'}</p><button className="button button--outline" onClick={()=>void authService.signOut()}>Sign out</button></div></div>}

@@ -1,0 +1,106 @@
+// Checked-in Phase 1 database types. Regenerate after every applied migration with:
+// supabase gen types typescript --linked > src/types/database.types.ts
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+type Table<Row extends Record<string, unknown>, Insert extends Record<string, unknown> = Partial<Row>, Update extends Record<string, unknown> = Partial<Insert>> = {
+  Row: Row
+  Insert: Insert
+  Update: Update
+  Relationships: []
+}
+
+type Timestamped = { created_at: string; updated_at: string }
+type LooseRow = { id: string; [key: string]: Json | undefined }
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: Table<{ id: string; full_name: string | null; phone: string | null; avatar_path: string | null; marketing_consent: boolean } & Timestamped,
+        { id: string; full_name?: string | null; phone?: string | null; avatar_path?: string | null; marketing_consent?: boolean }>
+      roles: Table<LooseRow>
+      permissions: Table<LooseRow>
+      user_roles: Table<{ user_id: string; role_id: string; assigned_by: string | null; created_at: string }>
+      role_permissions: Table<{ role_id: string; permission_id: string; created_at: string }>
+      addresses: Table<{ id: string; user_id: string; label: string; recipient_name: string; phone: string | null; line1: string; line2: string | null; city: string; state: string; postal_code: string; country_code: string; is_default: boolean } & Timestamped,
+        { id?: string; user_id: string; label?: string; recipient_name: string; phone?: string | null; line1: string; line2?: string | null; city: string; state: string; postal_code: string; country_code?: string; is_default?: boolean }>
+      categories: Table<{ id: string; parent_id: string | null; name: string; slug: string; description: string | null; image_path: string | null; sort_order: number; is_active: boolean } & Timestamped>
+      fabrics: Table<LooseRow>
+      occasions: Table<LooseRow>
+      colours: Table<LooseRow>
+      sizes: Table<LooseRow>
+      collections: Table<LooseRow>
+      products: Table<{ id: string; external_id: string | null; category_id: string; fabric_id: string | null; occasion_id: string | null; primary_colour_id: string | null; name: string; slug: string; description: string; care_instructions: string | null; status: Database['public']['Enums']['product_status']; is_featured: boolean; is_new: boolean; is_bestseller: boolean; seo_title: string | null; seo_description: string | null; metadata: Json; published_at: string | null; archived_at: string | null } & Timestamped>
+      product_variants: Table<{ id: string; product_id: string; colour_id: string | null; size_id: string | null; sku: string; barcode: string | null; title: string | null; selling_price_paise: number; original_price_paise: number | null; weight_grams: number | null; attributes: Json; is_active: boolean } & Timestamped>
+      product_images: Table<{ id: string; product_id: string; variant_id: string | null; storage_path: string; alt_text: string; sort_order: number; is_primary: boolean; created_at: string }>
+      product_attributes: Table<LooseRow>
+      product_attribute_values: Table<LooseRow>
+      collection_products: Table<{ collection_id: string; product_id: string; sort_order: number; created_at: string }>
+      inventory: Table<{ variant_id: string; quantity_on_hand: number; quantity_reserved: number; reorder_level: number; updated_at: string }>
+      inventory_transactions: Table<LooseRow>
+      carts: Table<{ id: string; user_id: string; status: string; currency: string; applied_coupon_code: string | null; applied_bundle_id: string | null } & Timestamped,
+        { id?: string; user_id: string; status?: string; currency?: string; applied_coupon_code?: string | null; applied_bundle_id?: string | null }>
+      cart_items: Table<{ id: string; cart_id: string; variant_id: string; quantity: number } & Timestamped,
+        { id?: string; cart_id: string; variant_id: string; quantity: number }>
+      wishlists: Table<{ id: string; user_id: string; name: string } & Timestamped,
+        { id?: string; user_id: string; name?: string }>
+      wishlist_items: Table<{ wishlist_id: string; product_id: string; created_at: string }, { wishlist_id: string; product_id: string }>
+      recently_viewed: Table<{ user_id: string; product_id: string; viewed_at: string }, { user_id: string; product_id: string; viewed_at?: string }>
+      matching_products: Table<{ product_id: string; matching_product_id: string; sort_order: number; created_at: string }>
+      product_bundles: Table<LooseRow>
+      bundle_items: Table<LooseRow>
+      orders: Table<{ id: string; user_id: string; order_number: string; idempotency_key: string; status: Database['public']['Enums']['order_status']; payment_status: Database['public']['Enums']['payment_status']; fulfilment_status: Database['public']['Enums']['fulfilment_status']; payment_method: 'cod' | 'razorpay'; delivery_method: string; expires_at: string | null; inventory_released_at: string | null; inventory_committed_at: string | null; currency: string; subtotal_paise: number; discount_paise: number; shipping_paise: number; tax_paise: number; total_paise: number; email: string | null; phone: string | null; shipping_address: Json; billing_address: Json | null; coupon_code: string | null; notes: string | null; placed_at: string } & Timestamped>
+      order_items: Table<LooseRow>
+      order_status_history: Table<LooseRow>
+      payments: Table<LooseRow>
+      payment_events: Table<LooseRow>
+      shipments: Table<{ id:string;order_id:string;provider:string|null;tracking_number:string|null;tracking_url:string|null;estimated_delivery_date:string|null;status:Database['public']['Enums']['fulfilment_status'];shipped_at:string|null;delivered_at:string|null;metadata:Json } & Timestamped>
+      invoices: Table<LooseRow>
+      return_requests: Table<LooseRow>
+      refunds: Table<LooseRow>
+      coupons: Table<LooseRow>
+      coupon_usage: Table<LooseRow>
+      promotions: Table<LooseRow>
+      newsletter_subscribers: Table<LooseRow>
+      product_reviews: Table<LooseRow>
+      banners: Table<{ id:string;name:string;image_path:string;mobile_image_path:string|null;heading:string|null;body:string|null;link_label:string|null;link_url:string|null;placement:string;sort_order:number;is_published:boolean;starts_at:string|null;ends_at:string|null } & Timestamped>
+      homepage_sections: Table<{ id:string;section_key:string;section_type:string;heading:string|null;content:Json;sort_order:number;is_published:boolean } & Timestamped>
+      navigation_menus: Table<{ id:string;menu_key:string;label:string;url:string;parent_id:string|null;sort_order:number;is_published:boolean;metadata:Json } & Timestamped>
+      website_settings: Table<{ key: string; value: Json; is_public: boolean; description: string | null; updated_by: string | null } & Timestamped>
+      shipping_methods: Table<{id:string;code:string;name:string;description:string|null;charge_paise:number;free_threshold_paise:number|null;estimated_days_min:number|null;estimated_days_max:number|null;is_active:boolean;sort_order:number}&Timestamped>
+      content_pages: Table<LooseRow>
+      faqs: Table<LooseRow>
+      contact_messages: Table<LooseRow>
+      notifications: Table<LooseRow>
+      support_tickets: Table<LooseRow>
+      audit_logs: Table<{ id: number; actor_id: string | null; action: string; table_name: string; record_id: string | null; old_data: Json | null; new_data: Json | null; request_id: string | null; ip_hash: string | null; created_at: string }>
+    }
+    Views: Record<never, never>
+    Functions: {
+      archive_product: { Args: { target_product_id: string }; Returns: undefined }
+      create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null }; Returns: string }
+      calculate_cart: { Args: {p_coupon_code?:string|null;p_delivery_method?:string;p_bundle_id?:string|null}; Returns: Json }
+      cancel_my_order: {Args:{p_order_id:string};Returns:undefined}
+      track_my_order: {Args:{p_order_number:string};Returns:Json}
+      request_return: {Args:{p_order_id:string;p_type:string;p_reason:string;p_details?:string|null;p_attachments?:string[]};Returns:Database['public']['Tables']['return_requests']['Row']}
+      review_return: {Args:{p_return_id:string;p_status:string;p_note?:string|null};Returns:Database['public']['Tables']['return_requests']['Row']}
+      upsert_shipment: {Args:{p_order_id:string;p_courier:string;p_tracking_number:string;p_tracking_url:string;p_estimated:string;p_status:Database['public']['Enums']['fulfilment_status']};Returns:Database['public']['Tables']['shipments']['Row']}
+      has_permission: { Args: { requested_permission: string }; Returns: boolean }
+      is_administrator: { Args: Record<never, never>; Returns: boolean }
+      mark_notification_read: { Args: { notification_id: string }; Returns: undefined }
+      get_my_roles: { Args: Record<never, never>; Returns: string[] }
+      get_my_permissions: { Args: Record<never, never>; Returns: string[] }
+      admin_dashboard: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      adjust_inventory: { Args: { p_variant_id:string;p_delta:number;p_reason:string;p_type?:string }; Returns: Database['public']['Tables']['inventory']['Row'] }
+      update_order_status: { Args: { p_order_id:string;p_status:Database['public']['Enums']['order_status'];p_note?:string|null }; Returns: Database['public']['Tables']['orders']['Row'] }
+      search_catalog: { Args: { p_page?: number; p_page_size?: number; p_query?: string | null; p_category?: string | null; p_fabric?: string | null; p_occasion?: string | null; p_colour?: string | null; p_collection?: string | null; p_subcategory?: string | null; p_max_price_paise?: number | null; p_new_only?: boolean; p_bestsellers_only?: boolean; p_sort?: string; p_slug?: string | null; p_ids?: string[] | null }; Returns: Json }
+    }
+    Enums: {
+      app_role: 'customer' | 'admin'
+      product_status: 'draft' | 'published' | 'archived'
+      order_status: 'pending' | 'confirmed' | 'processing' | 'packed' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'return_requested' | 'returned' | 'refunded'
+      payment_status: 'pending' | 'authorised' | 'paid' | 'failed' | 'refunded' | 'partially_refunded'
+      fulfilment_status: 'unfulfilled' | 'processing' | 'shipped' | 'delivered' | 'returned'
+    }
+    CompositeTypes: Record<never, never>
+  }
+}

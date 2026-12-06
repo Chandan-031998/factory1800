@@ -1,0 +1,6 @@
+import { requireSupabase } from '../lib/supabase'
+export type PublishedBundle={id:string;name:string;description:string|null;fixed_price_paise:number|null;items:Array<{product_id:string;variant_id:string|null;quantity:number;is_required:boolean;sort_order:number}>}
+export const bundleService={
+  async list(){const {data,error}=await requireSupabase().from('product_bundles').select('*').eq('status','published');if(error)throw error;return data},
+  async forProduct(productId:string){const client=requireSupabase(),items=await client.from('bundle_items').select('*').eq('product_id',productId).order('sort_order');if(items.error)throw items.error;const ids=[...new Set((items.data??[]).map((item)=>String(item.bundle_id)).filter(Boolean))];if(!ids.length)return null;const bundles=await client.from('product_bundles').select('*').in('id',ids).eq('status','published').order('created_at',{ascending:false});if(bundles.error)throw bundles.error;const now=Date.now(),bundle=bundles.data?.find((entry)=>(!entry.starts_at||Date.parse(String(entry.starts_at))<=now)&&(!entry.ends_at||Date.parse(String(entry.ends_at))>now));if(!bundle)return null;const all=await client.from('bundle_items').select('*').eq('bundle_id',String(bundle.id)).order('sort_order');if(all.error)throw all.error;return{...bundle,items:all.data??[]} as unknown as PublishedBundle},
+}

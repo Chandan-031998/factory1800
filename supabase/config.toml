@@ -1,0 +1,26 @@
+project_id = "fact18"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://127.0.0.1:5173", "http://localhost:5173"]
+
+[functions.create-order]
+verify_jwt = true
+
+[functions.admin-staff]
+verify_jwt = true

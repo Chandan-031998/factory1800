@@ -1,0 +1,20 @@
+import { requireSupabase } from '../lib/supabase'
+import type { CartItem } from '../types'
+import { productService } from './product'
+
+export type CartQuote={subtotal_paise:number;discount_paise:number;shipping_paise:number;tax_paise:number;total_paise:number;coupon_code:string|null;bundle_id:string|null;delivery_method:string;invalid_items:number;items:Array<{variant_id:string;product_id:string;name:string;sku:string;quantity:number;unit_price_paise:number;available:number;valid:boolean}>}
+
+async function userId() { const { data, error } = await requireSupabase().auth.getUser(); if (error) throw error; if (!data.user) throw new Error('Authentication required.'); return data.user.id }
+
+export const cartService = {
+  async getOrCreate() {
+    const client=requireSupabase(), id=await userId(); const existing=await client.from('carts').select('*').eq('user_id',id).eq('status','active').maybeSingle();
+    if(existing.error) throw existing.error; if(existing.data) return existing.data; const created=await client.from('carts').insert({user_id:id}).select().single(); if(created.error) throw created.error; return created.data
+  },
+  async items() { const cart=await this.getOrCreate(); const {data,error}=await requireSupabase().from('cart_items').select('*').eq('cart_id',cart.id); if(error) throw error; return data },
+  async set(variantId:string,quantity:number) { const client=requireSupabase(),cart=await this.getOrCreate(); if(quantity<=0){const {error}=await client.from('cart_items').delete().eq('cart_id',cart.id).eq('variant_id',variantId);if(error)throw error;return} const {error}=await client.from('cart_items').upsert({cart_id:cart.id,variant_id:variantId,quantity:Math.min(quantity,99)},{onConflict:'cart_id,variant_id'});if(error)throw error },
+  async mergeGuest(items:CartItem[]) { if(!items.length)return; const existing=await this.items(); for(const item of items.filter((entry)=>entry.variantId)){const current=existing.find((entry)=>entry.variant_id===item.variantId)?.quantity??0;await this.set(item.variantId,Math.min(current+item.quantity,99))} },
+  async hydrate(): Promise<CartItem[]> { const items=await this.items();if(!items.length)return[];const ids=items.map((item)=>item.variant_id);const {data:variants,error}=await requireSupabase().from('product_variants').select('id,product_id,attributes').in('id',ids);if(error)throw error;const products=await productService.getByIds((variants??[]).map((variant)=>variant.product_id));return items.reduce<CartItem[]>((result,item)=>{const variant=variants?.find((entry)=>entry.id===item.variant_id),product=products.find((entry)=>entry.id===variant?.product_id),attributes=(variant?.attributes??{}) as Record<string,unknown>;if(product)result.push({productId:product.id,variantId:item.variant_id,quantity:item.quantity,colour:String(attributes.colour??product.colour),size:String(attributes.size??product.sizes[0]??'')});return result},[]) },
+  async quote(couponCode?:string,deliveryMethod='standard',bundleId?:string|null){const{data,error}=await requireSupabase().rpc('calculate_cart',{p_coupon_code:couponCode?.trim()||null,p_delivery_method:deliveryMethod,p_bundle_id:bundleId??null});if(error)throw error;return data as unknown as CartQuote},
+  async shippingMethods(){const{data,error}=await requireSupabase().from('shipping_methods').select('*').eq('is_active',true).order('sort_order');if(error)throw error;return data??[]},
+}

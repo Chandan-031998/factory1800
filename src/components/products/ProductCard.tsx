@@ -1,0 +1,20 @@
+import { Heart, Eye } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import type { Product } from '../../types'
+import { formatPrice } from '../../lib/format'
+import { useShopStore } from '../../store/useShopStore'
+
+export function ProductCard({ product, onQuickView }: { product: Product; onQuickView?: (product: Product) => void }) {
+  const wishlist = useShopStore((s) => s.wishlist)
+  const toggleWishlist = useShopStore((s) => s.toggleWishlist)
+  const saved = wishlist.includes(product.id)
+  return <article className="product-card" data-product-id={product.id}>
+    <div className="product-card__media">
+      <Link to={`/products/${product.slug}`} aria-label={product.name}><img src={product.image} alt={`${product.name} in ${product.colour}`} loading="lazy" /><img className="product-card__alternate" src={product.alternateImage} alt="" loading="lazy" /></Link>
+      <button className={`wishlist-button ${saved ? 'is-saved' : ''}`} onClick={() => toggleWishlist(product.id)} aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name}`}><Heart fill={saved ? 'currentColor' : 'none'} /></button>
+      {product.isNew && <span className="product-label">New</span>}
+      {onQuickView&&<button className="quick-view" onClick={() => onQuickView(product)}><Eye /> Quick view</button>}
+    </div>
+    <div className="product-card__info"><div><Link to={`/products/${product.slug}`}>{product.name}</Link><p>{product.fabric}</p></div><div className="price"><strong>{formatPrice(product.price)}</strong>{product.originalPrice && <del>{formatPrice(product.originalPrice)}</del>}</div><div className="swatches" role="img" aria-label={`Colours for ${product.name}`}>{product.colours.map((colour) => <i key={colour} style={{ background: colour }} />)}</div></div>
+  </article>
+}

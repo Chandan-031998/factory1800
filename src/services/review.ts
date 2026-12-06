@@ -1,0 +1,2 @@
+import { requireSupabase } from '../lib/supabase'
+export const reviewService={async forProduct(productId:string){const {data,error}=await requireSupabase().from('product_reviews').select('*').eq('product_id',productId).eq('status','published').order('created_at',{ascending:false});if(error)throw error;return data},async create(values:{product_id:string;user_id:string;rating:number;title?:string;body?:string}){const {data,error}=await requireSupabase().from('product_reviews').insert({...values,status:'pending'}).select().single();if(error)throw error;return data}}
