@@ -57,8 +57,10 @@ export type ProductInput = {
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
 const IMAGE_LIMIT = 10 * 1024 * 1024
 
-function fail(error: { message: string } | null) {
-  if (error) throw error
+function fail(error: { message: string; details?: string; hint?: string; code?: string } | null) {
+  if (!error) return
+  const context = [error.details, error.hint].filter((value): value is string => Boolean(value)).join(' ')
+  throw new Error(context ? `${error.message} ${context}` : error.message)
 }
 
 function imagePath(productId: string, file: File) {
@@ -163,7 +165,20 @@ export const productAdminService = {
 
   async saveVariant(productId: string, input: VariantInput) {
     const client = requireSupabase()
-    const { id, quantity_on_hand, reorder_level, ...values } = input
+    const { id, quantity_on_hand, reorder_level } = input
+    // Build the database payload explicitly. Product editor variants also carry
+    // UI-only fields (currently `key` and `reserved`) that PostgREST rejects.
+    const values = {
+      sku: input.sku,
+      title: input.title,
+      colour_id: input.colour_id,
+      size_id: input.size_id,
+      selling_price_paise: input.selling_price_paise,
+      original_price_paise: input.original_price_paise,
+      weight_grams: input.weight_grams,
+      attributes: input.attributes,
+      is_active: input.is_active,
+    }
     let variantId = id
     if (id) {
       const updated = await client.from('product_variants').update(values).eq('id', id).eq('product_id', productId).select().single()
@@ -208,6 +223,11 @@ export const productAdminService = {
       fail(threshold.error)
     }
     return variantId
+  },
+
+  async discardDraftShell(productId: string) {
+    const result = await requireSupabase().from('products').delete().eq('id', productId).eq('status', 'draft')
+    fail(result.error)
   },
 
   async deactivateVariants(productId: string, activeIds: string[]) {
