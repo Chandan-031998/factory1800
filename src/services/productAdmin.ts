@@ -68,12 +68,31 @@ function imagePath(productId: string, file: File) {
   return `${productId}/${crypto.randomUUID()}.${extension}`
 }
 
+function catalogueSlug(value: string) {
+  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
 function validateImage(file: File) {
   if (!IMAGE_TYPES.has(file.type)) throw new Error(`${file.name} is not a supported image. Choose JPEG, PNG, WebP or AVIF.`)
   if (file.size > IMAGE_LIMIT) throw new Error(`${file.name} is larger than 10 MB.`)
 }
 
 export const productAdminService = {
+  async resolveColour(name: string) {
+    const cleanName = name.trim()
+    if (!cleanName) return null
+    const slug = catalogueSlug(cleanName)
+    if (!slug) throw new Error('Enter a colour using letters or numbers.')
+    const result = await requireSupabase()
+      .from('colours')
+      .upsert({ name: cleanName, slug, is_active: true }, { onConflict: 'slug' })
+      .select('id')
+      .single()
+    fail(result.error)
+    if (!result.data?.id) throw new Error(`The colour “${cleanName}” could not be saved.`)
+    return result.data.id as string
+  },
+
   async options() {
     const client = requireSupabase()
     const [categories, fabrics, occasions, colours, sizes, collections] = await Promise.all([
@@ -143,6 +162,37 @@ export const productAdminService = {
       fail(result.error)
       return result.data
     }
+
+    // A previous multi-step create may have saved the draft product before a
+    // variant or image failed. Resume only an exact, empty draft shell so a
+    // retry does not fail forever on the unique product slug.
+    const shell = await client
+      .from('products')
+      .select('*')
+      .eq('slug', values.slug)
+      .eq('name', values.name)
+      .eq('status', 'draft')
+      .maybeSingle()
+    fail(shell.error)
+    if (shell.data) {
+      const [variants, images] = await Promise.all([
+        client.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', shell.data.id),
+        client.from('product_images').select('id', { count: 'exact', head: true }).eq('product_id', shell.data.id),
+      ])
+      fail(variants.error)
+      fail(images.error)
+      if ((variants.count ?? 0) === 0 && (images.count ?? 0) === 0) {
+        const recovered = await client
+          .from('products')
+          .update({ ...values, status: 'draft', published_at: null, archived_at: null })
+          .eq('id', shell.data.id)
+          .select()
+          .single()
+        fail(recovered.error)
+        return recovered.data
+      }
+    }
+
     const result = await client.from('products').insert({ ...values, status: 'draft', published_at: null, archived_at: null }).select().single()
     fail(result.error)
     return result.data
@@ -279,7 +329,7 @@ export const productAdminService = {
       })
       if (inserted.error) {
         await client.storage.from('product-images').remove([path])
-        throw inserted.error
+        fail(inserted.error)
       }
       order += 1
       complete += 1
@@ -316,7 +366,7 @@ export const productAdminService = {
     const updated = await client.from('product_images').update({ storage_path: path }).eq('id', image.id)
     if (updated.error) {
       await client.storage.from('product-images').remove([path])
-      throw updated.error
+      fail(updated.error)
     }
     await this.removeStoragePathIfUnused(image.storage_path)
   },

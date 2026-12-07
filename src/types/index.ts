@@ -18,6 +18,7 @@ export interface Product {
   price: number
   image: string
   alternateImage: string
+  images?: string[]
   description: string
   care: string
   available: boolean

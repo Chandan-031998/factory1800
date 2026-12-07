@@ -26,10 +26,10 @@ function mapProduct(record: CatalogRecord): Product {
   return {
     id: record.id, externalId: record.externalId, variantId: selected?.id ?? '', slug: record.slug, name: record.name,
     category: record.category, subcategory: record.subcategory, collection: record.collection, fabric: record.fabric,
-    occasion: record.occasion, colour: selected?.colour ?? record.colour, colours: colours.length ? colours : ['#760F2B'],
+    occasion: record.occasion, colour: selected?.colour ?? record.colour, colours,
     sizes: variants.map((variant) => variant.size).filter((value): value is string => Boolean(value)),
     originalPrice: record.originalPrice ? record.originalPrice / 100 : undefined, price: record.price / 100,
-    image: imageUrl(images[0]?.path), alternateImage: imageUrl(images[1]?.path ?? images[0]?.path),
+    image: imageUrl(images[0]?.path), alternateImage: imageUrl(images[1]?.path ?? images[0]?.path), images: images.map((image) => imageUrl(image.path)),
     description: record.description, care: record.care, available: variants.some((variant) => variant.available),
     isNew: record.isNew, isBestseller: record.isBestseller, matchingIds: record.matchingIds ?? [],
     variants:variants.map((variant)=>({...variant,price:variant.price/100,originalPrice:variant.originalPrice?variant.originalPrice/100:undefined})),
