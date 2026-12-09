@@ -16,6 +16,7 @@ export function Header() {
   const count = cart.reduce((total, item) => total + item.quantity, 0)
   const navigation=useQuery({queryKey:['navigation'],queryFn:contentService.navigation,staleTime:300_000})
   const links=(navigation.data??[]).filter((item)=>!item.parent_id).map((item)=>[item.label,item.url])
+  const showStudioLink = !links.some(([, path]) => path.replace(/\/$/, '') === '/custom-studio')
   const navigationStatus=navigation.isError?<p role="alert">Navigation could not be loaded. <button type="button" onClick={()=>void navigation.refetch()}>Retry</button></p>:navigation.isPending?<p role="status">Loading navigation…</p>:links.length===0?<p>Store navigation is being prepared.</p>:null
   return <>
     <div className="announcement">An edit for every occasion <span>•</span> Prices and availability verified at checkout</div>
@@ -37,12 +38,13 @@ export function Header() {
       </div>
       <nav className="desktop-nav desktop-only" aria-label="Primary navigation">
         {navigationStatus??links.map(([label, path]) => <NavLink key={path} to={path}>{label}{['Sarees','Blouses','Jewellery','Accessories','Shop by Occasion'].includes(label) && <ChevronDown size={13} />}</NavLink>)}
+        {showStudioLink && <NavLink to="/custom-studio">Custom Studio</NavLink>}
       </nav>
     </header>
     <aside className={`mobile-menu ${menuOpen ? 'is-open' : ''}`} aria-hidden={!menuOpen} inert={!menuOpen} role="dialog" aria-modal="true" aria-label="Navigation menu">
       <button className="icon-button mobile-menu__close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X /></button>
       <Link to="/" className="wordmark" aria-label="factory1800 home" onClick={() => setMenuOpen(false)}><BrandLogo alt="" /></Link>
-      <nav>{navigationStatus??links.map(([label, path]) => <NavLink key={path} to={path} onClick={() => setMenuOpen(false)}>{label}</NavLink>)}</nav>
+      <nav>{navigationStatus??links.map(([label, path]) => <NavLink key={path} to={path} onClick={() => setMenuOpen(false)}>{label}</NavLink>)}{showStudioLink && <NavLink to="/custom-studio" onClick={() => setMenuOpen(false)}>Custom Studio</NavLink>}</nav>
       <div className="mobile-menu__utility"><Link to="/login">Sign in</Link><Link to="/wishlist">Saved pieces</Link></div>
     </aside>
     {menuOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}

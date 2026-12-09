@@ -5,7 +5,7 @@ import { BrandLogo } from '../BrandLogo'
 import { contentService } from '../../services/content'
 
 const columns = [
-  ['Shop', [['Sarees','/sarees'],['Blouses','/blouses'],['Jewellery','/jewellery'],['Complete the Look','/complete-the-look']]],
+  ['Shop', [['Sarees','/sarees'],['Blouses','/blouses'],['Jewellery','/jewellery'],['Complete the Look','/complete-the-look'],['Custom Studio','/custom-studio']]],
   ['Assistance', [['Contact Us','/contact'],['FAQs','/faqs'],['Track Order','/track-order'],['Returns & Exchanges','/returns']]],
   ['About', [['Our Story','/about'],['Shipping Policy','/shipping'],['Privacy Policy','/privacy'],['Terms & Conditions','/terms']]]
 ] as const

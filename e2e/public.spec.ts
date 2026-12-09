@@ -10,7 +10,7 @@ test('production homepage loads published navigation and hero content for a clea
   await expect(page.getByText('Featured collections are being prepared.')).toHaveCount(0)
   await expect(page.locator('.hero')).toBeVisible()
   await expect(page.locator('.hero__image')).toHaveAttribute('src','/images/hero.jpg')
-  await expect(page.locator('.desktop-nav a')).toHaveCount(8)
+  await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('link',{name:'Custom Studio'})).toBeVisible()
   await expect(page.locator('.desktop-nav')).toContainText('Complete the Look')
   await expect(page.locator('.hero__dots button')).toHaveCount(4)
   expect(failedRequests).toEqual([])
@@ -20,7 +20,7 @@ test('production homepage loads published navigation and hero content for a clea
 test('all public routes render and protected customer routes redirect to login',async({page})=>{
   const consoleErrors:string[]=[]
   page.on('console',(message)=>{if(message.type()==='error')consoleErrors.push(message.text())})
-  const publicRoutes=['/','/products','/sarees','/blouses','/jewellery','/accessories','/saree-essentials','/new-arrivals','/bestsellers','/occasion','/fabric','/complete-the-look','/search','/wishlist','/cart','/about','/contact','/faqs','/shipping','/returns','/privacy','/terms','/saree-care','/size-guide','/cancellation','/login','/register','/forgot-password']
+  const publicRoutes=['/','/products','/sarees','/blouses','/jewellery','/accessories','/saree-essentials','/new-arrivals','/bestsellers','/occasion','/fabric','/complete-the-look','/custom-studio','/custom-studio/customise','/custom-studio/create-design','/custom-studio/request','/custom-studio/confirmation','/search','/wishlist','/cart','/about','/contact','/faqs','/shipping','/returns','/privacy','/terms','/saree-care','/size-guide','/cancellation','/login','/register','/forgot-password']
   for(const route of publicRoutes){consoleErrors.length=0;await page.goto(route);await expect(page.getByText('Preparing the edit…')).toBeHidden();await expect(page.locator('body')).not.toContainText('Page not found');expect(consoleErrors.filter((message)=>message.includes('Maximum update depth')),`React render loop on ${route}`).toEqual([])}
   for(const route of ['/account','/checkout','/track-order']){await page.goto(route);await expect(page).toHaveURL(/\/login/)}
 })

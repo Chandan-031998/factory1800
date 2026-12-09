@@ -146,3 +146,14 @@
 .pdp-thumbs{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .pdp-thumbs button.is-selected{border-color:var(--burgundy)}
 @media(max-width:760px){.pdp-thumbs{display:flex;width:92%;height:101px;margin:10px auto 0;gap:8px;overflow-x:auto;padding:0 0 5px;scroll-snap-type:x proximity;scrollbar-width:thin}.pdp-thumbs button{flex:0 0 76px;width:76px;height:96px;aspect-ratio:auto;scroll-snap-align:start}.pdp-thumbs img{object-position:center top}}
+
+/* Keep storefront navigation usable as catalogue links are added. */
+.desktop-nav { height: auto; min-height: 38px; flex-wrap: wrap; column-gap: clamp(12px, 1.7vw, 28px); row-gap: 0; padding-inline: 12px; }
+.desktop-nav > a { white-space: nowrap; }
+@media (min-width: 761px) and (max-width: 920px) {
+  .desktop-nav { column-gap: 6px; padding-inline: 8px; }
+  .desktop-nav > a { gap: 3px; font-size: 10px; letter-spacing: .025em; }
+  .desktop-nav > a svg { width: 10px; }
+}
+.mobile-menu { overflow-y: auto; overscroll-behavior: contain; }
+.pdp-customise { width: 100%; margin-top: 12px; }
