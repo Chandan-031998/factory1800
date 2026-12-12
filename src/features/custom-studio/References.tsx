@@ -3,19 +3,11 @@ import { FileText, Upload, X } from 'lucide-react'
 import { StudioFileInput } from './Fields'
 import type { ReferenceAttachment } from './draft'
 
-const allowedTypes: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  pdf: 'application/pdf',
-}
-const maxFiles = 10
-const maxSize = 10 * 1024 * 1024
-const acceptedFiles = '.jpg,.jpeg,.png,.webp,.pdf'
+import { collectReferenceFiles, referenceFileAccept } from './files'
 
-export function ReferenceUploader({ attachments, description, onChange, onDescription }: {
+export function ReferenceUploader({ attachments, description, onChange, onDescription, maxFiles }: {
   attachments: ReferenceAttachment[]
+  maxFiles: number
   description: string
   onChange: (attachments: ReferenceAttachment[]) => void
   onDescription: (description: string) => void
@@ -25,19 +17,9 @@ export function ReferenceUploader({ attachments, description, onChange, onDescri
   const dragDepth = useRef(0)
 
   function addFiles(files: File[]) {
-    const next = [...attachments]
-    const issues: string[] = []
-    for (const file of files) {
-      const extension = file.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase() ?? ''
-      const type = Object.hasOwn(allowedTypes, extension) ? allowedTypes[extension] : undefined
-      if (!type || (file.type && file.type !== type)) issues.push(`${file.name} isn’t a supported file type.`)
-      else if (!file.size || file.size > maxSize) issues.push(`${file.name} must be between 1 byte and 10 MB.`)
-      else if (next.some(({ file: existing }) => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) issues.push(`${file.name} is already attached.`)
-      else if (next.length >= maxFiles) issues.push(`${file.name} exceeds the ${maxFiles}-file limit.`)
-      else next.push({ id: JSON.stringify([file.name, file.size, file.lastModified]), file, isImage: type.startsWith('image/') })
-    }
-    setErrors(issues)
-    onChange(next)
+    const result = collectReferenceFiles(attachments, files, maxFiles)
+    setErrors(result.errors)
+    onChange(result.attachments)
   }
 
   return <div className="studio-reference">
@@ -63,7 +45,7 @@ export function ReferenceUploader({ attachments, description, onChange, onDescri
       }}>
       <Upload size={24} aria-hidden="true" />
       <p>Drag and drop your references</p>
-      <StudioFileInput id="studio-files" label="Choose files" describedBy="studio-file-hint" accept={acceptedFiles} multiple onFiles={addFiles} />
+      <StudioFileInput id="studio-files" label="Choose files" describedBy="studio-file-hint" accept={referenceFileAccept} multiple onFiles={addFiles} />
       <small id="studio-file-hint">JPG, JPEG, PNG, WebP or PDF. Up to {maxFiles} files, 10 MB each.</small>
     </div>
     <div className="studio-field__error" role="alert">
@@ -78,7 +60,7 @@ export function ReferenceUploader({ attachments, description, onChange, onDescri
       <label className="studio-label" htmlFor="studio-reference-description">Reference descriptions</label>
       <textarea id="studio-reference-description" rows={3} maxLength={2000} value={description} onChange={(event) => onDescription(event.target.value)}
         placeholder="Note the file name and the details you’d like to use." />
-      <small>References stay on this page while you work through the steps.</small>
+      <small>Save your draft or submit the request to upload references privately.</small>
     </div>
   </div>
 }

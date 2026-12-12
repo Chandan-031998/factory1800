@@ -15,10 +15,79 @@ const navigation = [
   ['Saree Essentials','/saree-essentials'], ['Complete the Look','/complete-the-look'], ['Shop by Occasion','/occasion'],
 ].map(([label, url]) => ({ label, url, parent_id: null }))
 
+const options = (...values: string[]) => values.map((value) => ({ value, label: value }))
+const configuration = {
+  enabled: true, maxAttachments: 10, maxQuantity: 10000,
+  categories: [
+    { id: 'blouses', label: 'Blouses', subcategories: ['Occasion blouse'], catalogue: { slug: 'blouses', label: 'Blouses' },
+      fields: [{ id: 'fit', label: 'Fit', type: 'select', options: options('Regular', 'Relaxed') }],
+      measurements: [{ id: 'bust', label: 'Chest / bust', type: 'measurement' }] },
+    { id: 'jewellery', label: 'Jewellery', subcategories: ['Earrings'], fields: [
+      { id: 'material', label: 'Material', type: 'text' }, { id: 'colour', label: 'Colour', type: 'colour' },
+      { id: 'engraving', label: 'Add engraving', type: 'checkbox' },
+      { id: 'engravingDate', label: 'Engraving date', type: 'date', visibility: { field: 'engraving', value: true } },
+    ] },
+    ...['sarees', 'apparel', 'accessories'].map((id) => ({ id, label: id, fields: [], subcategories: [] })),
+  ],
+}
+
+const customer = {
+  id: '00000000-0000-4000-8000-000000000071', aud: 'authenticated', role: 'authenticated',
+  email: 'studio@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-12-01T00:00:00Z',
+}
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+const expires = Math.floor(Date.now() / 1000) + 3600
+const session = {
+  access_token: `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: customer.id, role: 'authenticated', aal: 'aal1', exp: expires })}.signature`,
+  refresh_token: 'fixture', token_type: 'bearer', expires_at: expires, expires_in: 3600, user: customer,
+}
+
 test.beforeEach(async ({ page }) => {
+  let saved: Record<string, unknown> | undefined
+  const attachments: Record<string, unknown>[] = []
+  await page.route('**/auth/v1/token?grant_type=password', (route) => route.fulfill({ json: session }))
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ json: customer }))
+  await page.route('**/storage/v1/object/customisation-references/**', (route) => route.fulfill({ json: { Id: 'fixture', Key: 'fixture' } }))
+  await page.route('**/storage/v1/object/sign/customisation-references/**', (route) =>
+    route.fulfill({ json: { signedURL: '/object/sign/customisation-references/fixture?token=fixture' } }))
   await page.route('**/rest/v1/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
+    const { pathname: path, searchParams } = new URL(route.request().url())
     if (path.endsWith('/navigation_menus')) return route.fulfill({ json: navigation })
+    if (path.endsWith('/rpc/customisation_configuration')) {
+      return route.fulfill({ json: { ...configuration, productCategory: route.request().postDataJSON()?.product ? 'blouses' : null } })
+    }
+    if (path.endsWith('/rpc/customisation_catalogue_options')) return route.fulfill({ json: { items: [product], total: 1 } })
+    if (path.endsWith('/rpc/customisation_save_draft')) {
+      const { target, payload } = route.request().postDataJSON()
+      saved = { id: target, customer_id: customer.id, draft: payload, draft_revision: target, status: 'draft', reference: null, created_at: '2026-12-12T12:00:00Z',
+        design_specifications: {}, customisation_attachments: attachments, customisation_responses: [],
+        customer_measurements: null, customisation_status_history: [] }
+      return route.fulfill({ json: saved })
+    }
+    if (path.endsWith('/rpc/customisation_reserve_attachment')) {
+      const { target, attachment, field, filename, mime, bytes } = route.request().postDataJSON()
+      const file = { id: attachment, field_key: field, filename, mime_type: mime, byte_size: bytes,
+        object_path: `${customer.id}/${target}/${attachment}`, cleanup_pending: false }
+      attachments.push(file)
+      return route.fulfill({ json: file })
+    }
+    if (path.endsWith('/rpc/customisation_submit')) {
+      saved = { ...saved, reference: 'F18-CUS-000001', status: 'submitted', submitted_at: '2026-12-12T12:00:00Z',
+        category_label: 'Jewellery', product_name: 'Wedding earrings', quantity: 2, draft: {}, design_specifications: {},
+        customisation_attachments: attachments, customisation_responses: [], customer_measurements: null, customisation_status_history: [] }
+      return route.fulfill({ json: saved })
+    }
+    if (path.endsWith('/rpc/customisation_update_status')) {
+      saved = { ...saved, status: 'cancelled', draft: {} }
+      return route.fulfill({ json: null })
+    }
+    if (path.endsWith('/customisation_requests')) {
+      const ownsRequest = Boolean(route.request().headers().authorization?.endsWith('.signature'))
+      if (searchParams.has('id')) {
+        return ownsRequest && saved ? route.fulfill({ json: saved }) : route.fulfill({ status: 406, json: { message: 'Request not found' } })
+      }
+      return route.fulfill({ json: ownsRequest && saved ? [saved] : [] })
+    }
     if (path.endsWith('/rpc/search_catalog')) {
       const { p_category, p_slug } = route.request().postDataJSON()
       const items = (!p_category || p_category === 'blouses') && (!p_slug || p_slug === product.slug) ? [product] : []
@@ -54,7 +123,7 @@ test('an existing product pre-fills the studio and keeps catalogue shopping avai
   await expect(page.getByLabel('Fit', { exact: true })).toHaveValue('Relaxed')
 })
 
-test('an original design validates inputs, reviews files and reports Phase 2 status', async ({ page }, testInfo) => {
+test('a guest signs in and submits a validated request with multiple private attachments', async ({ page }, testInfo) => {
   await page.goto(`${studio}/create-design?category=jewellery`)
   await expect(page.getByText('Step 1 of 5')).toBeVisible()
   const next = page.getByRole('button', { name: 'Continue' })
@@ -65,6 +134,10 @@ test('an original design validates inputs, reviews files and reports Phase 2 sta
   await next.click()
   await page.getByRole('button', { name: 'Colour: Burgundy' }).click()
   await page.getByLabel('Material').fill('Sterling silver')
+  await expect(page.getByLabel('Engraving date')).toHaveCount(0)
+  await page.getByLabel('Add engraving').check()
+  await expect(page.getByLabel('Engraving date')).toBeVisible()
+  await page.getByLabel('Add engraving').uncheck()
   await next.click()
   const picker = page.getByLabel('Choose files')
   const dataTransfer = await page.evaluateHandle(() => {
@@ -105,29 +178,55 @@ test('an original design validates inputs, reviews files and reports Phase 2 sta
   await expect(page.getByLabel('Material')).toHaveValue('Sterling silver')
   await page.getByRole('button', { name: 'Save and return to review' }).click()
   const submit = page.getByRole('button', { name: 'Submit Customisation Request' })
-  await submit.click()
-  await expect(page.getByRole('alert').getByText('Accept the terms to continue.')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'I agree to the terms and conditions.' }).check()
   const writes: string[] = []
   page.on('request', (request) => {
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.url())
+    if (/customisation_save_draft|customisation_submit|storage\/v1\/object\/customisation-references/.test(request.url())) writes.push(request.url())
   })
   await submit.click()
-  await expect(page.getByRole('status').getByText(/Your request has not been sent/)).toBeVisible()
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-  await page.screenshot({
-    path: testInfo.outputPath('studio-review.png'), fullPage: true,
-    style: '.search-overlay[aria-hidden="true"], .skip-link:not(:focus) { visibility: hidden; }',
-  })
+  await expect(page.getByRole('heading', { name: 'Sign in to save or submit your request' })).toBeVisible()
   expect(writes).toEqual([])
   const draft = await page.evaluate(() => Object.entries(sessionStorage).find(([key]) => key.startsWith('factory1800:custom-studio:'))?.[1])
   expect(draft).toContain('#760f2b')
   expect(draft).not.toMatch(/studio@example\.com|9876543210|560001|product-5\.jpg|Studio Test/)
-  await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Category', exact: true })).toHaveValue('jewellery')
-  await expect(page.getByLabel('Quantity')).toHaveValue('2')
+  await page.locator('#studio-sign-in').getByLabel('Email address').fill(customer.email)
+  await page.locator('#studio-sign-in').getByLabel('Password').fill('test-password')
+  await page.locator('#studio-sign-in').getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toBeVisible()
+  await submit.click()
+  await expect(page.getByRole('alert').getByText('Accept the terms to continue.')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'I agree to the terms and conditions.' }).check()
+  await submit.click()
+  await expect(page.getByRole('heading', { name: 'Customisation request received' })).toBeVisible()
+  await expect(page.getByText('F18-CUS-000001')).toBeVisible()
+  expect(writes.filter((url) => url.includes('/storage/v1/object/'))).toHaveLength(2)
+  expect(writes.filter((url) => url.endsWith('/customisation_submit'))).toHaveLength(1)
+  await page.screenshot({ path: testInfo.outputPath('studio-confirmation.png'), fullPage: true })
+  await page.getByRole('link', { name: 'My Custom Orders' }).click()
+  await expect(page.getByText('Wedding earrings')).toBeVisible()
+  await page.getByRole('link', { name: 'View details' }).click()
+  await expect(page.getByRole('heading', { name: 'Wedding earrings' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'sketch.pdf' })).toBeVisible()
   await page.goto(`${studio}/confirmation`)
-  await expect(page.getByRole('heading', { name: 'Online submission opens in Phase 2' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No confirmed submission to show' })).toBeVisible()
+})
+
+test('a customer can reopen a saved draft and cancel it from the account', async ({ page }) => {
+  await page.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), {
+    key: `sb-${process.env.E2E_SUPABASE_REF ?? 'xfrrpvwaenbagwdguxbn'}-auth-token`, data: session,
+  })
+  await page.goto(`${studio}/create-design?category=jewellery`)
+  await page.getByLabel('Product name').fill('Saved studio draft')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Saved studio draft' })).toBeVisible()
+  await page.getByRole('link', { name: 'Edit draft' }).click()
+  await expect(page.getByLabel('Product name')).toHaveValue('Saved studio draft')
+  await page.getByLabel('Product name').fill('Updated studio draft')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Updated studio draft' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel request' }).click()
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click()
+  await expect(page.getByText('Draft · Cancelled')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0)
 })
 
 for (const width of [320, 768, 1440]) {
@@ -135,7 +234,7 @@ for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(studio)
     await expect(page.getByRole('heading', { name: 'Designed by You. Crafted for You.' })).toBeVisible()
-    await expect(page.locator('.studio-categories li')).toHaveCount(14)
+    await expect(page.locator('.studio-categories li')).toHaveCount(configuration.categories.length)
     const navigation = width <= 760 ? 'Mobile navigation' : 'Primary navigation'
     await expect(page.getByRole('navigation', { name: navigation }).getByRole('link', { name: 'Custom Studio' })).toBeVisible()
     if (width === 768) {

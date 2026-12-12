@@ -1,0 +1,35 @@
+import type { ReferenceAttachment } from './draft'
+
+const allowedTypes: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+}
+export const referenceFileAccept = '.jpg,.jpeg,.png,.webp,.pdf'
+export const referenceFileLimit = 10 * 1024 * 1024
+
+export function referenceFileType(file: File) {
+  const extension = file.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase() ?? ''
+  const mime = Object.hasOwn(allowedTypes, extension) ? allowedTypes[extension] : undefined
+  return mime && (!file.type || file.type === mime) ? mime : undefined
+}
+
+export function collectReferenceFiles(existing: ReferenceAttachment[], files: File[], maxFiles: number, fieldKey?: string) {
+  const attachments = [...existing]
+  const errors: string[] = []
+  for (const file of files) {
+    const type = referenceFileType(file)
+    if (!type) errors.push(`${file.name} isn’t a supported file type.`)
+    else if (!file.size || file.size > referenceFileLimit) errors.push(`${file.name} must be between 1 byte and 10 MB.`)
+    else if (file.name.length > 255 || Array.from(file.name).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) errors.push('Use a filename of up to 255 characters without control characters.')
+    else if (attachments.some(({ fieldKey: key, file: added }) =>
+      key === fieldKey && added.name === file.name && added.size === file.size && added.lastModified === file.lastModified)) {
+      errors.push(`${file.name} is already attached.`)
+    } else if (attachments.length >= maxFiles) errors.push(`${file.name} exceeds the ${maxFiles}-file limit.`)
+    else attachments.push({ id: crypto.randomUUID(), fieldKey, file, isImage: type.startsWith('image/') })
+  }
+  return { attachments, errors }
+}
+

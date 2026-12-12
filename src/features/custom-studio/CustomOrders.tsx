@@ -1,0 +1,177 @@
+import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import { FileText, Package } from 'lucide-react'
+import { Button } from '../../components/common/Button'
+import { useAuth } from '../../context/AuthContext'
+import { usePageMeta } from '../../hooks/usePageMeta'
+import { formatPrice } from '../../lib/format'
+import type { Json } from '../../types/database.types'
+import { cancelStudioRequest, listStudioRequests, loadStudioRequest, studioAttachmentUrl, studioOrdersKey,
+  useStudioConfiguration, type StudioAttachment, type StudioRequest } from './api'
+import { studioPath } from './config'
+import { isStudioId } from './draft'
+import './studio.css'
+
+const ordersPath = '/account?tab=custom-orders'
+const labels: Record<StudioRequest['status'], string> = {
+  draft: 'Draft', submitted: 'Submitted', under_review: 'Under review', cancelled: 'Cancelled', closed: 'Closed',
+}
+const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
+const dateLabel = (value: string | null) => value ? dateFormat.format(new Date(value)) : undefined
+const detailPath = (id: string) => `/account/custom-orders/${id}`
+
+function AttachmentPreview({ attachment, customer }: { attachment: StudioAttachment; customer: string }) {
+  const preview = useQuery({
+    queryKey: [...studioOrdersKey, 'attachment', customer, attachment.id],
+    queryFn: () => studioAttachmentUrl(attachment),
+    staleTime: 45_000,
+    gcTime: 60_000,
+    retry: false,
+  })
+  return preview.data ? <img className="studio-order-reference" src={preview.data} alt="Reference image"
+    loading="lazy" referrerPolicy="no-referrer" /> : <FileText className="studio-reference-placeholder" aria-label="Reference image unavailable" />
+}
+
+function DownloadReference({ attachment }: { attachment: StudioAttachment }) {
+  const download = useMutation({
+    mutationFn: () => studioAttachmentUrl(attachment, true),
+    onSuccess: (url) => {
+      const link = document.createElement('a')
+      link.href = url
+      link.rel = 'noopener noreferrer'
+      link.click()
+    },
+  })
+  return <li>
+    <button className="text-link" type="button" disabled={download.isPending} onClick={() => download.mutate()}>
+      {download.isPending ? 'Preparing download…' : attachment.filename}
+    </button>
+    {download.isError && <small role="alert">This file could not be opened. Try again.</small>}
+  </li>
+}
+
+export function CustomOrdersPanel({ customer }: { customer: string }) {
+  const [page, setPage] = useState(0)
+  const requests = useQuery({ queryKey: [...studioOrdersKey, customer, page], queryFn: () => listStudioRequests(customer, page * 20) })
+  const configuration = useStudioConfiguration()
+  if (requests.isPending) return <p role="status">Loading your custom requests…</p>
+  if (requests.isError) return <p role="alert">We couldn’t load your custom requests. <button className="text-link" type="button" onClick={() => void requests.refetch()}>Retry</button></p>
+  return <>
+    {requests.data.length === 0 && <div className="empty-state">
+      <Package /><h3>{page ? 'No more custom requests' : 'No custom requests yet'}</h3>
+      {!page && <Button to={studioPath}>Visit Custom Studio</Button>}
+    </div>}
+    <div className="account-list studio-order-list">{requests.data.map((request) => {
+      const image = request.customisation_attachments?.find((item) => !item.cleanup_pending && item.mime_type.startsWith('image/'))
+      const draftCategory = configuration.data?.categories.find(({ id }) => id === request.draft.categoryId)?.label
+      return <article key={request.id}>
+        {image && <AttachmentPreview attachment={image} customer={customer} />}
+        <div><strong>{request.product_name || request.draft.productName || 'Custom design'}</strong>
+          <span>{request.category_label ?? draftCategory ?? 'Custom Studio'}</span></div>
+        <span>{request.reference ?? 'Draft'}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</span>
+        <span>{labels[request.status]}</span>
+        <Link className="text-link" to={detailPath(request.id)}>View details</Link>
+      </article>
+    })}</div>
+    {(page > 0 || requests.data.length === 20) && <div className="studio-actions">
+      <Button variant="outline" type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+      <Button variant="outline" type="button" disabled={requests.data.length < 20} onClick={() => setPage(page + 1)}>Next</Button>
+    </div>}
+  </>
+}
+
+function displayValue(value: Json): ReactNode {
+  if (value == null) return null
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (Array.isArray(value)) {
+    return value.map((item) => typeof item === 'object' && item && !Array.isArray(item) ? item.filename : item).join(', ')
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}
+
+function Details({ title, rows }: { title: string; rows: [string, ReactNode][] }) {
+  const filled = rows.filter(([, value]) => value != null && value !== '')
+  return filled.length > 0 && <section className="studio-review__section">
+    <h2>{title}</h2>
+    <dl>{filled.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+  </section>
+}
+
+export function CustomOrderDetail() {
+  const { id = '' } = useParams()
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const customer = user?.id ?? ''
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const detail = useQuery({
+    queryKey: [...studioOrdersKey, 'detail', customer, id],
+    queryFn: () => loadStudioRequest(id, customer),
+    enabled: Boolean(customer && isStudioId(id)),
+    retry: false,
+  })
+  const configuration = useStudioConfiguration()
+  const cancel = useMutation({
+    mutationFn: () => cancelStudioRequest(id),
+    onSuccess: async () => {
+      setConfirmCancel(false)
+      await queryClient.invalidateQueries({ queryKey: studioOrdersKey })
+    },
+  })
+  usePageMeta('Custom order details', 'View your Factory1800 Custom Studio request.', { noindex: true })
+  if (isStudioId(id) && detail.isPending) return <div className="shell studio-status" role="status">Loading your request…</div>
+  if (!detail.data) return <div className="shell studio-status"><h1>Request unavailable</h1><Button to={ordersPath}>My Custom Orders</Button></div>
+  const request = detail.data
+  const category = configuration.data?.categories.find(({ id }) => id === request.draft.categoryId)
+  const measurement = request.customer_measurements
+  const attachments = request.customisation_attachments?.filter(({ cleanup_pending }) => !cleanup_pending) ?? []
+  const image = attachments.find((attachment) => attachment.mime_type.startsWith('image/'))
+  return <article className="shell studio-wizard studio-order-detail">
+    <Link className="studio-backlink" to={ordersPath}>My Custom Orders</Link>
+    <h1>{request.product_name || request.draft.productName || 'Custom design'}</h1>
+    <p>{request.reference ?? 'Draft'} · {labels[request.status]}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
+    {image && <AttachmentPreview attachment={image} customer={customer} />}
+    <div className="studio-review">
+      <Details title="Product" rows={[
+        ['Category', request.category_label ?? category?.label], ['Subcategory', request.subcategory ?? request.draft.subcategory],
+        ['Customisation type', (request.customisation_type ?? request.draft.type) === 'existing' ? 'Existing product' : 'Original design'],
+        ['Quantity', request.quantity ?? request.draft.quantity], ['Occasion', request.design_specifications.occasion ?? request.draft.occasion],
+      ]} />
+      <Details title="Design preferences" rows={request.status === 'draft'
+        ? Object.entries(request.draft.design ?? {}).map(([key, value]) => [category?.fields.find((field) => field.id === key)?.label ?? key, displayValue(value)])
+        : request.customisation_responses.filter(({ section }) => section === 'design').map(({ definition, value }) => [definition.label, displayValue(value)])} />
+      <Details title="Measurements" rows={[
+        ['Sizing method', measurement?.sizing_method ?? request.draft.measurementMode],
+        ['Standard size', measurement?.standard_size ?? request.draft.standardSize], ['Unit', measurement?.unit],
+        ...request.customisation_responses.filter(({ section }) => section === 'measurements')
+          .map(({ definition, value }): [string, ReactNode] => [definition.label, displayValue(value)]),
+        ['Additional measurements', displayValue(measurement?.measurements.additional ?? null)],
+      ]} />
+      <Details title="Budget and delivery" rows={[
+        ['Minimum budget', request.min_budget_paise == null ? request.draft.minBudget : formatPrice(request.min_budget_paise / 100)],
+        ['Maximum budget', request.max_budget_paise == null ? request.draft.maxBudget : formatPrice(request.max_budget_paise / 100)],
+        ['Required delivery date', dateLabel(request.delivery_date ?? request.draft.deliveryDate ?? null)],
+        ['Occasion date', dateLabel(request.occasion_date ?? request.draft.occasionDate ?? null)],
+        ['Delivery PIN code', request.delivery_pin ?? request.draft.pin], ['Instructions', request.instructions ?? request.draft.instructions],
+        ['Name', request.contact_name ?? request.draft.name], ['Email', request.contact_email ?? request.draft.email],
+        ['Phone', request.contact_phone ?? request.draft.phone], ['Reference notes', request.design_specifications.references ?? request.draft.referenceDescription],
+      ]} />
+      {attachments.length > 0 && <section className="studio-review__section"><h2>Reference files</h2>
+        <ul>{attachments.map((attachment) => <DownloadReference key={attachment.id} attachment={attachment} />)}</ul>
+      </section>}
+      <Details title="Status history" rows={[...request.customisation_status_history]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((event) => [labels[event.status], dateLabel(event.created_at)])} />
+    </div>
+    <div className="studio-actions">
+      {request.status === 'draft' && <Button to={`${studioPath}/request?draft=${id}`}>Edit draft</Button>}
+      {['draft', 'submitted'].includes(request.status) && !confirmCancel &&
+        <Button type="button" variant="outline" onClick={() => setConfirmCancel(true)}>Cancel request</Button>}
+      {confirmCancel && <><p>Cancel this request?</p>
+        <Button type="button" variant="outline" onClick={() => setConfirmCancel(false)} disabled={cancel.isPending}>Keep request</Button>
+        <Button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending}>Confirm cancellation</Button>
+      </>}
+    </div>
+    {cancel.isError && <p role="alert">{cancel.error.message}</p>}
+  </article>
+}

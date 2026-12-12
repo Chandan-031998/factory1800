@@ -1,8 +1,12 @@
 import { requireSupabase } from '../lib/supabase'
+import { studioReturnPath } from '../features/custom-studio/returnPath'
 
 export const authService = {
-  signUp(email: string, password: string, fullName: string) {
-    return requireSupabase().auth.signUp({ email, password, options: { data: { full_name: fullName }, emailRedirectTo: `${window.location.origin}/auth/callback` } })
+  signUp(email: string, password: string, fullName: string, from?: string) {
+    const redirect = new URL('/auth/callback', window.location.origin)
+    const returnTo = studioReturnPath(from ?? null)
+    if (returnTo) redirect.searchParams.set('studio', returnTo)
+    return requireSupabase().auth.signUp({ email, password, options: { data: { full_name: fullName }, emailRedirectTo: redirect.toString() } })
   },
   signIn(email: string, password: string) {
     return requireSupabase().auth.signInWithPassword({ email, password })

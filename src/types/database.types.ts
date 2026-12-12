@@ -15,6 +15,11 @@ type LooseRow = { id: string; [key: string]: Json | undefined }
 export type Database = {
   public: {
     Tables: {
+      customisation_requests: Table<{
+        id: string; customer_id: string; reference: string | null; status: string;
+        draft: Json; submitted_at: string | null
+      } & Timestamped>
+
       profiles: Table<{ id: string; full_name: string | null; phone: string | null; avatar_path: string | null; marketing_consent: boolean } & Timestamped,
         { id: string; full_name?: string | null; phone?: string | null; avatar_path?: string | null; marketing_consent?: boolean }>
       roles: Table<LooseRow>
@@ -76,6 +81,14 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      customisation_catalogue_options: { Args: { category: string; page_number: number }; Returns: Json }
+      customisation_configuration: { Args: { product?: string }; Returns: Json }
+      customisation_save_draft: { Args: { target: string; payload: Json }; Returns: Json }
+      customisation_submit: { Args: { target: string; revision: string }; Returns: Json }
+      customisation_update_status: { Args: { target: string; next_status: string }; Returns: undefined }
+      customisation_reserve_attachment: { Args: { target: string; attachment: string; field: string | null; filename: string; mime: string; bytes: number }; Returns: Json }
+      customisation_remove_attachment: { Args: { target: string; attachment: string }; Returns: undefined }
+
       archive_product: { Args: { target_product_id: string }; Returns: undefined }
       create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null }; Returns: string }
       calculate_cart: { Args: {p_coupon_code?:string|null;p_delivery_method?:string;p_bundle_id?:string|null}; Returns: Json }

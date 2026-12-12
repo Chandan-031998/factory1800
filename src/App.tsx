@@ -24,6 +24,7 @@ const VendorSupportDetail = lazy(() => import('./pages/admin/vendors/VendorOpera
 const StudioLanding = lazy(() => import('./features/custom-studio/StudioLanding'))
 const StudioWizard = lazy(() => import('./features/custom-studio/StudioWizard'))
 const StudioConfirmation = lazy(() => import('./features/custom-studio/StudioConfirmation'))
+const CustomOrderDetail = lazy(() => import('./features/custom-studio/CustomOrders').then((module) => ({ default: module.CustomOrderDetail })))
 
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
@@ -38,7 +39,7 @@ export default function App() {
     <Route path="request" element={<StudioWizard/>}/>
     <Route path="confirmation" element={<StudioConfirmation/>}/>
   </Route>
-  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="track-order" element={<TrackOrder/>}/></Route>{['about','contact','faqs','shipping','returns','privacy','terms','saree-care','size-guide','cancellation'].map(path=><Route key={path} path={path} element={<InfoPage/>}/>) }<Route path="*" element={<NotFound/>}/></Route>
+  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/></Route>{['about','contact','faqs','shipping','returns','privacy','terms','saree-care','size-guide','cancellation'].map(path=><Route key={path} path={path} element={<InfoPage/>}/>) }<Route path="*" element={<NotFound/>}/></Route>
   <Route path="login" element={<Auth/>}/><Route path="register" element={<Auth/>}/><Route path="forgot-password" element={<Auth/>}/><Route path="reset-password" element={<Auth/>}/><Route path="auth/callback" element={<AuthCallback/>}/><Route path="admin/login" element={<AdminLogin/>}/>
   <Route element={<AdminRoute/>}><Route path="admin" element={<AdminLayout/>}>
     <Route index element={<Navigate to="dashboard" replace/>}/><Route path="dashboard" element={<AdminOverview/>}/>

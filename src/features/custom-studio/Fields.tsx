@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { selectOptions, type StudioField } from './config'
+import type { StudioField } from './config'
 import type { FieldValue } from './draft'
 
 type FieldProps = {
@@ -97,17 +97,17 @@ export function DynamicField({ field, value, error, unit, onChange }: {
   unit?: string
   onChange: (value: FieldValue) => void
 }) {
-  const { id, label, type, hint, required, options = [], min } = field
+  const { id, label, type, hint, required, options = [], min, max, placeholder, validation } = field
   const props = { id: `studio-${id}`, label, hint, error, required }
-  const text = typeof value === 'string' ? value : ''
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : ''
   const selected = Array.isArray(value) ? value : []
 
-  if (type === 'select') return <StudioSelect {...props} value={text} options={selectOptions(options)} onChange={onChange} />
-  if (type === 'textarea') return <Field {...props}>{(attrs) => <textarea {...attrs} value={text} onChange={(event) => onChange(event.target.value)} rows={3} maxLength={2000} />}</Field>
+  if (type === 'select') return <StudioSelect {...props} value={text} options={options} placeholder={placeholder} onChange={onChange} />
+  if (type === 'textarea') return <Field {...props}>{(attrs) => <textarea {...attrs} value={text} onChange={(event) => onChange(event.target.value)} rows={3} placeholder={placeholder} maxLength={validation?.maxLength ?? 2000} />}</Field>
   if (type === 'checkbox') return <StudioCheckbox {...props} checked={value === true} onChange={onChange} />
   if (type === 'radio' || type === 'multiselect') return <fieldset className="studio-field">
     <legend id={props.id} className="studio-label">{label}</legend>
-    <div className="studio-choices">{options.map((option, index) => <label key={option} className="studio-choice">
+    <div className="studio-choices">{options.map(({ value: option, label: optionLabel }, index) => <label key={option} className="studio-choice">
       <input
         id={`${props.id}-${index}`}
         type={type === 'radio' ? 'radio' : 'checkbox'}
@@ -118,7 +118,7 @@ export function DynamicField({ field, value, error, unit, onChange }: {
         aria-describedby={error ? `${props.id}-error` : undefined}
         onChange={(event) => onChange(type === 'radio' ? option : event.target.checked ? [...selected, option] : selected.filter((item) => item !== option))}
       />
-      {option}
+      {optionLabel}
     </label>)}</div>
     {error && <small className="studio-field__error" id={`${props.id}-error`}>{error}</small>}
   </fieldset>
@@ -134,6 +134,7 @@ export function DynamicField({ field, value, error, unit, onChange }: {
   </div>}</Field>
 
   if (type === 'number' || type === 'measurement') return <StudioInput {...props} label={unit ? `${label} (${unit})` : label}
-    value={text} type="number" min={min ?? .01} step="any" onChange={onChange} />
-  return <StudioInput {...props} value={text} maxLength={200} onChange={onChange} />
+    value={text} type="number" min={min ?? (type === 'measurement' ? .01 : undefined)} max={max} placeholder={placeholder} step="any" onChange={(input) => onChange(input === '' ? '' : Number(input))} />
+  if (type === 'date') return <StudioInput {...props} value={text} type="date" onChange={onChange} />
+  return <StudioInput {...props} value={text} placeholder={placeholder} maxLength={validation?.maxLength ?? 2000} onChange={onChange} />
 }

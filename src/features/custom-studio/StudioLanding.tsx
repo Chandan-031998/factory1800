@@ -2,7 +2,8 @@ import { ArrowDown, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
 import { usePageMeta } from '../../hooks/usePageMeta'
-import { studioCategories, studioPath } from './config'
+import { studioPath } from './config'
+import { useStudioConfiguration } from './api'
 import './studio.css'
 
 const description = 'Discover personalised fashion crafted according to your individual preferences, measurements and design requirements.'
@@ -40,6 +41,8 @@ const faqs = [
 
 export default function StudioLanding() {
   usePageMeta('Custom Studio', description)
+  const configuration = useStudioConfiguration()
+  const categories = configuration.data?.categories ?? []
 
   return <div className="studio-landing">
     <section className="studio-hero" aria-labelledby="studio-heading">
@@ -68,7 +71,10 @@ export default function StudioLanding() {
     <section className="studio-categories">
       <div className="shell section studio-categories__layout">
         <div><h2>Customisation categories</h2><p>Choose a category to start an original design brief.</p></div>
-        <ul>{studioCategories.map(({ id, label }) => <li key={id}>
+        {configuration.isPending && <p role="status">Loading categories…</p>}
+        {configuration.isError && <p role="alert">Categories could not be loaded. <button className="text-link" type="button" onClick={() => void configuration.refetch()}>Retry</button></p>}
+        {configuration.isSuccess && !categories.length && <p>Customisation requests are currently unavailable.</p>}
+        <ul>{categories.map(({ id, label }) => <li key={id}>
           <Link to={`${studioPath}/create-design?category=${id}`}>{label}<ArrowRight size={16} aria-hidden="true" /></Link>
         </li>)}</ul>
       </div>
@@ -97,7 +103,7 @@ export default function StudioLanding() {
       <h2>Frequently asked questions</h2>
       <div>
         {faqs.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
-        <details><summary>Can I submit my request online?</summary><p>You can prepare and review your brief now. <Link to={`${studioPath}/confirmation`}>Online submission opens in Phase 2.</Link></p></details>
+        <details><summary>Can I submit my request online?</summary><p>Yes. Sign in to submit your brief and track it in My Custom Orders.</p></details>
       </div>
     </section>
 

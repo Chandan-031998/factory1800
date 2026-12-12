@@ -1,11 +1,11 @@
-import { getStudioCategory, measurementModes, requestTypes, type RequestType } from './config'
+import { fieldValue, measurementModes, requestTypes, visibleFields, type FieldValues, type RequestType, type StudioCategory } from './config'
+export type { FieldValue } from './config'
 
-export type FieldValue = string | string[] | boolean
-export type FieldValues = Record<string, FieldValue>
 export interface ReferenceAttachment {
   id: string
   file: File
   isImage: boolean
+  fieldKey?: string
 }
 
 export interface StudioDraft {
@@ -36,8 +36,8 @@ export interface StudioDraft {
 }
 
 type SessionDraft = Pick<StudioDraft,
-  'type' | 'categoryId' | 'subcategory' | 'productSlug' | 'variantId' | 'quantity' | 'design' |
-  'measurementMode' | 'standardSize' | 'unit' | 'minBudget' | 'maxBudget' | 'deliveryDate' | 'occasionDate'>
+  'type' | 'categoryId' | 'subcategory' | 'productSlug' | 'variantId' | 'quantity' |
+  'minBudget' | 'maxBudget' | 'deliveryDate' | 'occasionDate'> & { design: FieldValues; step: StepId; requestId: string }
 
 const emptyDraft: StudioDraft = {
   type: '', categoryId: '', subcategory: '', productSlug: '', variantId: '', productName: '', occasion: '', quantity: '1',
@@ -45,33 +45,52 @@ const emptyDraft: StudioDraft = {
   minBudget: '', maxBudget: '', deliveryDate: '', occasionDate: '', pin: '', instructions: '', name: '', email: '', phone: '', accepted: false,
 }
 
-const sessionKey = (scope: string) => `factory1800:custom-studio:v1:${scope}`
+const sessionKey = (scope: string) => `factory1800:custom-studio:v2:${scope}`
+export const isStudioId = (value: string | null): value is string => Boolean(value && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
 
-export function readStudioDraft(scope: string, defaults: Partial<StudioDraft>): StudioDraft {
+export function readStudioDraft(scope: string, defaults: Partial<StudioDraft>) {
   try {
     const raw = sessionStorage.getItem(sessionKey(scope))
-    if (raw) return { ...emptyDraft, ...defaults, ...(JSON.parse(raw) as SessionDraft) }
+    if (raw) {
+      const cached = JSON.parse(raw) as SessionDraft
+      const { requestId, step, ...data } = cached
+      // Copy only fields that the current version writes to session storage.
+      const { type, categoryId, subcategory, productSlug, variantId, quantity, minBudget, maxBudget, deliveryDate, occasionDate, design } = data
+      return { draft: { ...emptyDraft, ...defaults, type, categoryId, subcategory, productSlug, variantId, quantity,
+        minBudget, maxBudget, deliveryDate, occasionDate, design }, requestId, step }
+    }
   } catch {
-    // The in-memory wizard still works when browser storage is unavailable.
+    // The in-memory wizard is available when browser storage is disabled.
   }
-  return { ...emptyDraft, ...defaults }
+  return { draft: { ...emptyDraft, ...defaults }, requestId: '', step: 'product' as StepId }
 }
 
-export function saveStudioDraft(scope: string, draft: StudioDraft) {
-  const { type, categoryId, subcategory, productSlug, variantId, quantity, measurementMode, standardSize, unit, minBudget, maxBudget, deliveryDate, occasionDate } = draft
-  const design = Object.fromEntries((getStudioCategory(categoryId)?.fields ?? [])
-    .filter(({ type }) => ['select', 'multiselect', 'radio', 'checkbox', 'colour', 'number', 'measurement'].includes(type))
-    .filter(({ id }) => draft.design[id] !== undefined)
-    .map(({ id }) => [id, draft.design[id]]))
-  const snapshot: SessionDraft = {
-    type, categoryId, subcategory, productSlug, variantId, quantity, design, measurementMode, standardSize, unit,
-    minBudget, maxBudget, deliveryDate, occasionDate,
+export function restoreStudioDraft(draft: Partial<StudioDraft>): StudioDraft {
+  return { ...emptyDraft, ...draft, accepted: false }
+}
+
+export function saveStudioDraft(scope: string, draft: StudioDraft, category: StudioCategory | undefined, requestId: string, step: StepId) {
+  const { type, categoryId, subcategory, productSlug, variantId, quantity, minBudget, maxBudget, deliveryDate, occasionDate } = draft
+  const design: FieldValues = {}
+  for (const field of category?.fields ?? []) {
+    const value = draft.design[field.id]
+    const choices = (field.options ?? []).map((option) => option.value)
+    if ((field.type === 'select' || field.type === 'radio') && typeof value === 'string' && choices.includes(value)) design[field.id] = value
+    if (field.type === 'multiselect' && Array.isArray(value)) design[field.id] = value.filter((entry) => choices.includes(entry))
+    if (field.type === 'checkbox' && typeof value === 'boolean') design[field.id] = value
+    if (field.type === 'colour' && typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) design[field.id] = value
   }
+  const snapshot: SessionDraft = { type, categoryId, subcategory, productSlug, variantId, quantity, minBudget, maxBudget,
+    deliveryDate, occasionDate, design, requestId, step }
   try {
     sessionStorage.setItem(sessionKey(scope), JSON.stringify(snapshot))
   } catch {
     // The draft remains in memory for the rest of this visit.
   }
+}
+
+export function clearStudioDraft(scope: string) {
+  try { sessionStorage.removeItem(sessionKey(scope)) } catch { /* Storage may be disabled. */ }
 }
 
 export const steps = [
@@ -89,28 +108,57 @@ export type StepErrors = Record<string, string>
 export const requestTypeLabel = (type: StudioDraft['type']) => requestTypes.find((entry) => entry.value === type)?.label ?? ''
 
 export function localToday() {
-  const now = new Date()
-  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts()
+  return ['year', 'month', 'day'].map((name) => parts.find(({ type }) => type === name)?.value).join('-')
 }
 
 export const isQuantityValid = (value: string) => Number.isSafeInteger(Number(value)) && Number(value) >= 1
 
-export function validateStep(step: StepId, draft: StudioDraft, productReady: boolean): StepErrors {
+export function validateStep(
+  step: StepId, draft: StudioDraft, productReady: boolean, category: StudioCategory | undefined,
+  maxQuantity: number, fileFields: ReadonlySet<string>,
+): StepErrors {
   const errors: StepErrors = {}
   if (step === 'product') {
     if (!draft.type) errors.type = 'Choose a customisation type.'
-    if (!getStudioCategory(draft.categoryId)) errors.categoryId = 'Choose a category.'
-    if (draft.type === 'existing' && getStudioCategory(draft.categoryId) && !productReady) errors.product = 'Select an available catalogue listing.'
+    if (!category) errors.categoryId = 'Choose a category.'
+    if (draft.type === 'existing' && category && !productReady) errors.product = 'Select an available catalogue listing.'
     if (draft.type === 'original' && !draft.productName.trim()) errors.productName = 'Enter a name for your piece.'
-    if (!isQuantityValid(draft.quantity)) errors.quantity = 'Enter a whole quantity of 1 or more.'
+    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from 1 to ${maxQuantity}.`
   }
 
-  if (step === 'design') {
-    for (const field of getStudioCategory(draft.categoryId)?.fields ?? []) {
-      const value = draft.design[field.id]
-      if (field.required && (Array.isArray(value) ? !value.length : !value)) errors[field.id] = `Complete ${field.label.toLowerCase()}.`
-      if ((field.type === 'number' || field.type === 'measurement') && value && (!Number.isFinite(Number(value)) || Number(value) < (field.min ?? .01))) {
-        errors[field.id] = `Enter a value of ${field.min ?? .01} or more.`
+  if (step === 'design' || (step === 'measurements' && draft.measurementMode === measurementModes[1])) {
+    const values = step === 'design' ? draft.design : draft.measurements
+    const fields = step === 'design' ? category?.fields : category?.measurements
+    for (const field of visibleFields(fields ?? [], values)) {
+      const value = fieldValue(field, values)
+      const empty = value === undefined || value === '' || (Array.isArray(value) && !value.length)
+      if (field.type === 'file') {
+        if (field.required && !fileFields.has(field.id)) errors[field.id] = `Attach a file for ${field.label.toLowerCase()}.`
+        continue
+      }
+      if (field.required && (empty || value === false || (typeof value === 'string' && !value.trim()))) {
+        errors[field.id] = `Complete ${field.label.toLowerCase()}.`
+        continue
+      }
+      if (empty) continue
+      const minimum = field.min ?? (field.type === 'measurement' ? .01 : undefined)
+      if (field.type === 'number' || field.type === 'measurement') {
+        const number = Number(value)
+        if (!Number.isFinite(number) || (minimum !== undefined && number < minimum) || (field.max !== undefined && number > field.max)) {
+          errors[field.id] = `Enter a valid value for ${field.label.toLowerCase()}.`
+        }
+      }
+      if (field.validation?.maxSelections && Array.isArray(value) && value.length > field.validation.maxSelections) {
+        errors[field.id] = `Select no more than ${field.validation.maxSelections} options.`
+      }
+      if ((field.type === 'text' || field.type === 'textarea') && typeof value === 'string') {
+        const length = value.trim().length
+        if (length < (field.validation?.minLength ?? 0) || length > (field.validation?.maxLength ?? 2000)) {
+          errors[field.id] = `Check the length of ${field.label.toLowerCase()}.`
+        }
       }
     }
   }
@@ -119,13 +167,10 @@ export function validateStep(step: StepId, draft: StudioDraft, productReady: boo
     errors.standardSize = 'Choose a standard size.'
   }
   if (step === 'measurements' && draft.measurementMode === measurementModes[1]) {
-    const fields = getStudioCategory(draft.categoryId)?.measurements ?? []
-    const entered = fields.filter(({ id }) => draft.measurements[id])
+    const fields = visibleFields(category?.measurements ?? [], draft.measurements)
+    const entered = fields.filter((field) => fieldValue(field,draft.measurements))
     if (!entered.length && !String(draft.measurements.additional ?? '').trim()) errors.measurementMode = 'Enter at least one custom measurement.'
-    for (const { id } of entered) {
-      const value = Number(draft.measurements[id])
-      if (!Number.isFinite(value) || value < .01) errors[id] = 'Enter a measurement greater than zero.'
-    }
+
   }
 
   if (step === 'delivery') {
@@ -146,7 +191,7 @@ export function validateStep(step: StepId, draft: StudioDraft, productReady: boo
     if (!errors.deliveryDate && !errors.occasionDate && draft.deliveryDate && draft.occasionDate && draft.deliveryDate > draft.occasionDate) {
       errors.deliveryDate = 'Choose a delivery date on or before your occasion.'
     }
-    if (!isQuantityValid(draft.quantity)) errors.quantity = 'Enter a whole quantity of 1 or more.'
+    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from 1 to ${maxQuantity}.`
     if (!/^[1-9]\d{5}$/.test(draft.pin.trim())) errors.pin = 'Enter a valid 6-digit delivery PIN code.'
     if (!draft.name.trim()) errors.name = 'Enter your name.'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) errors.email = 'Enter a valid email address.'

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Button } from '../../components/common/Button'
 import { ResilientImage } from '../../components/common/ResilientImage'
-import { useProducts } from '../../hooks/useCatalog'
+import { useStudioCatalogue, type StudioCatalogueOption } from './api'
 import { categoryFallback } from '../../lib/categoryImages'
 import { formatPrice } from '../../lib/format'
 import type { Product } from '../../types'
@@ -15,25 +15,24 @@ export function ProductPicker({ category, slug, selected, error, onSelect, onOri
   slug: string
   selected?: Product
   error?: string
-  onSelect: (product?: Product) => void
+  onSelect: (product?: StudioCatalogueOption) => void
   onOriginal: () => void
 }) {
   const [page, setPage] = useState(1)
-  const catalogue = useProducts({ category: category.catalogue?.slug, page, pageSize: 24 }, Boolean(category.catalogue))
+  const catalogue = useStudioCatalogue(category.id, page)
   const products = catalogue.data?.items ?? []
   const options = products.map((product) => ({ label: product.name, value: product.slug }))
   if (slug && !options.some(({ value }) => value === slug)) options.unshift({ value: slug, label: selected?.name ?? 'Selected product' })
   const pageCount = Math.ceil((catalogue.data?.total ?? 0) / 24)
 
   return <div className="studio-picker studio-wide">
-    {category.catalogue && <StudioSelect id="studio-product" label="Existing product" required value={slug} error={error}
+    {(products.length > 0 || slug) && <StudioSelect id="studio-product" label="Existing product" required value={slug} error={error}
       placeholder="Select a piece from the catalogue"
       options={options}
       onChange={(value) => onSelect(products.find((product) => product.slug === value) ?? (selected?.slug === value ? selected : undefined))} />}
-    {!category.catalogue && <p id="studio-product">No storefront products are listed in this category. <button type="button" className="text-link" onClick={onOriginal}>Create your own design</button></p>}
-    {category.catalogue && catalogue.isPending && <p role="status">Loading catalogue pieces…</p>}
+    {catalogue.isPending && <p role="status">Loading catalogue pieces…</p>}
     {catalogue.isError && <p role="alert">The catalogue couldn’t be loaded. <button type="button" className="text-link" onClick={() => void catalogue.refetch()}>Retry</button></p>}
-    {catalogue.isSuccess && !products.length && <p>No catalogue pieces are listed here yet. <button type="button" className="text-link" onClick={onOriginal}>Create your own design</button></p>}
+    {catalogue.isSuccess && !products.length && <p id={slug ? undefined : 'studio-product'}>No eligible catalogue pieces are listed here yet. <button type="button" className="text-link" onClick={onOriginal}>Create your own design</button></p>}
     {pageCount > 1 && <div className="studio-picker__pages">
       <Button type="button" variant="text" disabled={page === 1} onClick={() => setPage(page - 1)}><ArrowLeft /> Previous products</Button>
       <small>Page {page} of {pageCount}</small>

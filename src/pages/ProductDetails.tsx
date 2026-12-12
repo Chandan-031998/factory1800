@@ -10,7 +10,8 @@ import { useProduct, useProducts } from '../hooks/useCatalog'
 import { profileService } from '../services/profile'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/common/Button'
-import { getProductStudioCategory, studioPath } from '../features/custom-studio/config'
+import { studioPath } from '../features/custom-studio/config'
+import { useStudioConfiguration } from '../features/custom-studio/api'
 import { richTextSummary, sanitizeRichText } from '../lib/richText'
 
 export default function ProductDetails() {
@@ -18,6 +19,7 @@ export default function ProductDetails() {
   const query = useProduct(slug)
   const { user } = useAuth()
   const product = query.data
+  const studioConfiguration = useStudioConfiguration(product?.id)
   const relatedQuery = useProducts({ category: product?.category.toLowerCase().replaceAll(' ', '-'), pageSize: 5 })
   const [quantity, setQuantity] = useState(1), [colour, setColour] = useState(''), [size, setSize] = useState(''), [zoom, setZoom] = useState(false), [activeImage, setActiveImage] = useState('')
   const { addToCart, toggleWishlist, wishlist, addRecentlyViewed } = useShopStore()
@@ -66,7 +68,7 @@ export default function ProductDetails() {
         {product.sizes.length > 0 && <fieldset><legend>Size</legend><div className="size-options">{[...new Set(product.variants.filter((entry)=>!selectedColour||entry.colourHex===selectedColour).map((entry)=>entry.size).filter((value):value is string=>Boolean(value)))].map((value) => <button key={value} disabled={!product.variants.some((entry)=>entry.size===value&&entry.available)} className={selectedSize === value ? 'is-selected' : ''} onClick={() => setSize(value)}>{value}</button>)}</div></fieldset>}
         <div className="pdp-actions"><div className="quantity"><button onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity"><Minus /></button><span>{quantity}</span><button onClick={() => setQuantity(quantity + 1)} aria-label="Increase quantity"><Plus /></button></div><button className="button button--primary" disabled={!variant} onClick={add}><ShoppingBag /> {variant ? 'Add to bag' : 'Unavailable'}</button><button className={`icon-button pdp-wish ${wishlist.includes(product.id) ? 'is-saved' : ''}`} onClick={() => toggleWishlist(product.id)} aria-label="Toggle wishlist"><Heart fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} /></button></div>
         <button className="button button--outline pdp-buy" disabled={!variant} onClick={add}>Buy now</button>
-        {getProductStudioCategory(product) && <Button className="pdp-customise" variant="outline" to={`${studioPath}/customise?${studioSearch}`}>Customise This Product</Button>}
+        {studioConfiguration.data?.enabled && studioConfiguration.data.productCategory && <Button className="pdp-customise" variant="outline" to={`${studioPath}/customise?${studioSearch}`}>Customise This Product</Button>}
         <div className="pdp-service"><div><Truck /><span><strong>Delivery estimate</strong>Calculated during checkout.</span></div><div><RotateCcw /><span><strong>Returns & exchanges</strong>Eligible purchases can be requested from your account.</span></div></div>
         <div className="pdp-accordions">
           <details open><summary>Product details</summary><p>Fabric: {product.fabric}{(variant?.colour??product.colour) && <><br />Colour: {variant?.colour??product.colour}</>}{product.occasion && <><br />Occasion: {product.occasion}</>}{product.collection && <><br />Collection: {product.collection}</>}</p></details>

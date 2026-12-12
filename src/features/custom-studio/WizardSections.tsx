@@ -2,10 +2,11 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../../types'
 import { formatPrice } from '../../lib/format'
-import { selectOptions, measurementModes, measurementUnits, standardSizes, type StudioCategory } from './config'
+import { fieldValue, selectOptions, measurementModes, measurementUnits, standardSizes, visibleFields, type StudioCategory } from './config'
 import { localToday, requestTypeLabel, steps, type ReferenceAttachment, type StepErrors, type StepId, type StudioDraft, type FieldValue } from './draft'
 import { DynamicField, Field, StudioInput, StudioSelect } from './Fields'
 import { AttachmentList } from './References'
+import type { StudioAttachment } from './api'
 
 type UpdateDraft = (patch: Partial<StudioDraft>) => void
 
@@ -33,12 +34,12 @@ export function Measurements({ draft, category, update, errors }: {
               const measurements = { ...draft.measurements }
               for (const { id } of category.measurements ?? []) {
                 const value = Number(measurements[id])
-                if (value > 0) measurements[id] = String(Number((value * factor).toFixed(3)))
+                if (value > 0) measurements[id] = Number((value * factor).toFixed(3))
               }
               update({ unit, measurements })
             }
           }} hint="Changing units converts entered measurements." />
-        {category.measurements?.map((field) => <DynamicField key={field.id} field={field} unit={draft.unit} value={draft.measurements[field.id]} error={errors[field.id]}
+        {visibleFields(category.measurements ?? [], draft.measurements).map((field) => <DynamicField key={field.id} field={field} unit={draft.unit} value={fieldValue(field,draft.measurements)} error={errors[field.id]}
           onChange={(value) => update({ measurements: { ...draft.measurements, [field.id]: value } })} />)}
         <div className="studio-wide"><DynamicField field={{ id: 'additional', label: 'Additional measurements', type: 'textarea', hint: 'Include a unit for each measurement you describe.' }}
           value={draft.measurements.additional} onChange={(value) => update({ measurements: { ...draft.measurements, additional: value } })} /></div>
@@ -98,7 +99,7 @@ function ReviewSection({ step, rows, empty, children, onEdit }: {
 function displayValue(value: FieldValue | undefined, colour?: boolean) {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (Array.isArray(value)) return value.join(', ')
-  if (colour && value) return <span className="studio-review-colour"><i style={{ backgroundColor: value }} aria-hidden="true" />{value.toUpperCase()}</span>
+  if (colour && typeof value === 'string' && value) return <span className="studio-review-colour"><i style={{ backgroundColor: value }} aria-hidden="true" />{value.toUpperCase()}</span>
   return value
 }
 
@@ -108,25 +109,26 @@ function dateLabel(date: string) {
   return date && new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${date}T00:00:00`))
 }
 
-export function Review({ draft, category, product, attachments, errors, update, onEdit }: {
+export function Review({ draft, category, product, attachments, savedAttachments, errors, update, onEdit }: {
   draft: StudioDraft
   category?: StudioCategory
   product?: Product
   attachments: ReferenceAttachment[]
+  savedAttachments: StudioAttachment[]
   errors: StepErrors
   update: UpdateDraft
   onEdit: (step: StepId) => void
 }) {
   const variant = product?.variants.find(({ id }) => id === draft.variantId)
   const custom = draft.measurementMode === measurementModes[1]
-  const designRows: ReviewRow[] = (category?.fields ?? []).map((field) => [field.label, displayValue(draft.design[field.id], field.type === 'colour')])
+  const designRows: ReviewRow[] = visibleFields(category?.fields ?? [], draft.design).filter(({ type }) => type !== 'file').map((field) => [field.label, displayValue(fieldValue(field,draft.design), field.type === 'colour')])
   const measurementRows: ReviewRow[] = [['Sizing method', draft.measurementMode]]
   if (draft.measurementMode === measurementModes[0]) measurementRows.push(['Standard size', draft.standardSize])
   if (custom) {
     measurementRows.push(['Unit', draft.unit])
-    for (const { label, id } of category?.measurements ?? []) {
-      const value = draft.measurements[id]
-      if (value) measurementRows.push([label, `${value} ${draft.unit}`])
+    for (const field of visibleFields(category?.measurements ?? [], draft.measurements)) {
+      const value = fieldValue(field,draft.measurements)
+      if (value) measurementRows.push([field.label, field.type === 'measurement' ? `${value} ${draft.unit}` : displayValue(value)])
     }
     measurementRows.push(['Additional measurements', displayValue(draft.measurements.additional)])
   }
@@ -140,8 +142,9 @@ export function Review({ draft, category, product, attachments, errors, update, 
     ]} />
     <ReviewSection step="design" onEdit={onEdit} rows={designRows} empty="No design preferences added." />
     {category?.measurements && <ReviewSection step="measurements" onEdit={onEdit} rows={measurementRows} empty="Sizing to be decided." />}
-    <ReviewSection step="references" onEdit={onEdit} rows={[[ 'Reference descriptions', draft.referenceDescription ]]} empty={attachments.length ? undefined : 'No references added.'}>
+    <ReviewSection step="references" onEdit={onEdit} rows={[[ 'Reference descriptions', draft.referenceDescription ]]} empty={attachments.length || savedAttachments.length ? undefined : 'No references added.'}>
       <AttachmentList attachments={attachments} />
+      {savedAttachments.length > 0 && <ul>{savedAttachments.map((attachment) => <li key={attachment.id}>{attachment.filename}</li>)}</ul>}
     </ReviewSection>
     <ReviewSection step="delivery" onEdit={onEdit} rows={[
       ['Minimum budget', draft.minBudget && budgetFormat.format(Number(draft.minBudget))], ['Maximum budget', draft.maxBudget && budgetFormat.format(Number(draft.maxBudget))],
