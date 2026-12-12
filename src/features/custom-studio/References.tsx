@@ -3,11 +3,12 @@ import { FileText, Upload, X } from 'lucide-react'
 import { StudioFileInput } from './Fields'
 import type { ReferenceAttachment } from './draft'
 
-import { collectReferenceFiles, referenceFileAccept } from './files'
+import { collectReferenceFiles, referenceFileAccept, type ReferencePolicy } from './files'
 
-export function ReferenceUploader({ attachments, description, onChange, onDescription, maxFiles }: {
+export function ReferenceUploader({ attachments, description, onChange, onDescription, maxFiles, policy }: {
   attachments: ReferenceAttachment[]
   maxFiles: number
+  policy?: ReferencePolicy
   description: string
   onChange: (attachments: ReferenceAttachment[]) => void
   onDescription: (description: string) => void
@@ -17,7 +18,7 @@ export function ReferenceUploader({ attachments, description, onChange, onDescri
   const dragDepth = useRef(0)
 
   function addFiles(files: File[]) {
-    const result = collectReferenceFiles(attachments, files, maxFiles)
+    const result = collectReferenceFiles(attachments, files, maxFiles, undefined, policy)
     setErrors(result.errors)
     onChange(result.attachments)
   }
@@ -45,8 +46,8 @@ export function ReferenceUploader({ attachments, description, onChange, onDescri
       }}>
       <Upload size={24} aria-hidden="true" />
       <p>Drag and drop your references</p>
-      <StudioFileInput id="studio-files" label="Choose files" describedBy="studio-file-hint" accept={referenceFileAccept} multiple onFiles={addFiles} />
-      <small id="studio-file-hint">JPG, JPEG, PNG, WebP or PDF. Up to {maxFiles} files, 10 MB each.</small>
+      <StudioFileInput id="studio-files" label="Choose files" describedBy="studio-file-hint" accept={policy?.allowed_types.join(',')??referenceFileAccept} multiple onFiles={addFiles} />
+      <small id="studio-file-hint">{policy ? policy.allowed_types.map(type=>type.split('/')[1].toUpperCase()).join(', ') : 'JPG, JPEG, PNG, WebP or PDF'}. Up to {maxFiles} files, {policy ? policy.max_bytes/1024/1024 : 10} MB each.</small>
     </div>
     <div className="studio-field__error" role="alert">
       {!!errors.length && <ul>{errors.map((error, index) => <li key={`${error}-${index}`}>{error}</li>)}</ul>}

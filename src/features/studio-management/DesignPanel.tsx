@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { commerceKey, studioCommerce } from '../studio-commerce/api'
 import { useState, type FormEvent } from 'react'
 import { removeWorkflowFile, studioManagement, uploadWorkflowFile, type Design, type WorkflowStatus } from './api'
 import { AdminSection, ErrorText, Status } from './shared'
@@ -7,16 +9,19 @@ import { WorkflowFiles } from './Conversation'
 
 const designStates = ['quotation_accepted','design_preparation','awaiting_design_approval','design_revision_requested','design_approved','awaiting_payment']
 
-export function DesignPanel({ request, status, designs, admin, refresh }: {
-  request: string; status: WorkflowStatus; designs: Design[]; admin: boolean; refresh: () => Promise<unknown>
+export function DesignPanel({ request, status, designs, admin, categoryId, refresh }: {
+  request: string; status: WorkflowStatus; designs: Design[]; admin: boolean; categoryId?:string|null; refresh: () => Promise<unknown>
 }) {
   const [selected, select] = useState('')
   const [newDesign, setNewDesign] = useState(false)
-  const [requested, setRequested] = useState<'approve_design' | 'request_design_changes' | 'send_design' | null>(null)
+  const [requested, setRequested] = useState<'approve_design' | 'request_design_changes' | 'send_design' | 'send_specification' | null>(null)
   const [upload, setUpload] = useState('')
   const { busy, error, run } = useTask()
   const draft = designs.find((design) => design.status === 'draft')
   const canEdit = admin && designStates.includes(status)
+  const requirements=useQuery({queryKey:[...commerceKey,'settings'],queryFn:()=>studioCommerce.settings(),
+    enabled:canEdit&&Boolean(categoryId),retry:false})
+  const canSendSpecification=requirements.data?.categories?.some(category=>category.id===categoryId&&category.design_review_mode==='specification')
   const visible = designs.filter((design) => design.status !== 'discarded')
   const design = visible.find((item) => item.id === selected) ?? visible[0]
 
@@ -67,6 +72,8 @@ export function DesignPanel({ request, status, designs, admin, refresh }: {
         <div className="studio-management-actions">
           <button className="admin-button primary" type="button" disabled={busy || !design.files.some((file) => file.uploaded !== false && file.mime_type.startsWith('image/'))}
             onClick={() => setRequested('send_design')}>Send design</button>
+          {canSendSpecification&&<button type="button" className="admin-button" disabled={busy}
+            onClick={()=>setRequested('send_specification')}>Send written specification</button>}
           {design.files.length === 0 && <button className="admin-button" type="button" disabled={busy} onClick={() => void run(async () => {
             await studioManagement.action(request,'discard_design',{ id: design.id }); await refresh()
           })}>Discard draft</button>}
@@ -80,7 +87,9 @@ export function DesignPanel({ request, status, designs, admin, refresh }: {
         event.preventDefault()
         const note = String(new FormData(event.currentTarget).get('note') ?? '')
         void run(async () => {
-          await studioManagement.action(request,requested,{ id: design.id,note }); await refresh(); setRequested(null)
+          if(requested==='send_specification')await studioCommerce.sendSpecification(request,design.id)
+          else await studioManagement.action(request,requested,{id:design.id,note})
+          await refresh();setRequested(null)
         })
       }}>
         <p>Confirm {requested.replaceAll('_',' ')} for version {design.version}.</p>

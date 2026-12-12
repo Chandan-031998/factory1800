@@ -4,6 +4,7 @@ import { components, managementKey, studioManagement, type Charge, type Quote, t
 import { AdminSection, ErrorText, Status } from './shared'
 import { chargeLabel, dateLabel, money, paise, rupees, todayInIndia } from './format'
 import { useTask } from './useTask'
+import { commerceKey, studioCommerce } from '../studio-commerce/api'
 import type { Json } from '../../types/database.types'
 
 interface EditLine { key: string; component: Charge; description: string; quantity: string; selling: string; internal: string }
@@ -11,8 +12,8 @@ const newLine = (): EditLine => ({ key: crypto.randomUUID(), component: 'base', 
 const terminal = new Set(['accepted','rejected','revision_requested','superseded','withdrawn'])
 const canPrepare = new Set(['under_review','quotation_prepared','quotation_sent','quotation_rejected'])
 
-export function QuotePanel({ id, status, quotes, admin, refresh }: {
-  id: string; status: WorkflowStatus; quotes: Quote[]; admin: boolean; refresh: () => Promise<unknown>
+export function QuotePanel({ id, status, quotes, admin, categoryId, refresh }: {
+  id: string; status: WorkflowStatus; quotes: Quote[]; admin: boolean; categoryId?:string|null; refresh: () => Promise<unknown>
 }) {
   const [selected, select] = useState('')
   const [editing, edit] = useState<Quote | 'new' | null>(null)
@@ -23,6 +24,10 @@ export function QuotePanel({ id, status, quotes, admin, refresh }: {
   const draft = quotes.find((item) => item.status === 'draft')
   const { busy, error, run } = useTask()
   const settings = useQuery({ queryKey: [...managementKey, 'settings'], queryFn: studioManagement.settings, enabled: admin && editing === 'new' })
+
+  const commerce = useQuery({queryKey:[...commerceKey,'settings'],queryFn:()=>studioCommerce.settings(),enabled:admin&&editing==='new'&&Boolean(categoryId),retry:false})
+  const categoryAdvance = commerce.data?.categories?.find(category=>category.id===categoryId)?.advance_bps
+  const defaults = settings.data && {...settings.data,default_advance_bps:categoryAdvance??settings.data.default_advance_bps}
 
   async function perform(operation: string, payload: Json) {
     const response = await studioManagement.action(id, operation, payload)
@@ -36,9 +41,9 @@ export function QuotePanel({ id, status, quotes, admin, refresh }: {
   return <AdminSection title="Quotations" actions={admin && canPrepare.has(status) && !draft && !editing &&
     <button className="admin-button primary" type="button" onClick={() => edit('new')}>Prepare quotation</button>}>
     <ErrorText error={error ?? settings.error}/>
-    {editing && <QuoteEditor key={editing === 'new' ? editing + String(settings.data?.id) : editing.id}
-      quote={editing === 'new' ? undefined : editing} defaults={settings.data}
-      onClose={() => edit(null)} busy={busy || settings.isLoading}
+    {editing && <QuoteEditor key={editing === 'new' ? editing + String(settings.data?.id) + String(categoryAdvance) : editing.id}
+      quote={editing === 'new' ? undefined : editing} defaults={defaults}
+      onClose={() => edit(null)} busy={busy || settings.isLoading || commerce.isLoading}
       onSave={(payload) => void run(async () => { await perform('save_quote', payload); edit(null) })}/>}
     {!editing && !quote && <p>{admin ? 'No quotations have been prepared for this request.' : 'No quotation has been sent yet.'}</p>}
     {!editing && quote && <>

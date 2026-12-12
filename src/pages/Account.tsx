@@ -79,9 +79,13 @@ function NotificationsPanel() {
     const data=item.data
     const studioId=String(item.type??'').startsWith('studio.')&&data&&typeof data==='object'&&!Array.isArray(data)
       ? String(data.customisation_request_id??'') : null
+    const audience=data&&typeof data==='object'&&!Array.isArray(data)?data.audience:null
+    const vendorId=data&&typeof data==='object'&&!Array.isArray(data)?data.vendor_id:null
+    const link=audience==='admin'? `/admin/custom-studio/requests/${studioId}`
+      : audience==='vendor'&&typeof vendorId==='string'&&isStudioId(vendorId)? `${sellerStudioPath}?vendor=${vendorId}` : `/account/custom-orders/${studioId}`
     return <article key={item.id}><strong>{String(item.title??'Update')}</strong><span>{String(item.body??'')}</span>
       <small>{new Date(String(item.created_at??'')).toLocaleString('en-IN')}</small>
-      {isStudioId(studioId)&&<Link className="text-link" to={`/account/custom-orders/${studioId}`}>Open custom request</Link>}
+      {isStudioId(studioId)&&<Link className="text-link" to={link}>Open custom request</Link>}
       {!item.read_at&&<button className="text-link" onClick={()=>read.mutate(item.id)}>Mark as read</button>}
     </article>
   }):<div className="empty-state"><Bell/><h3>No notifications</h3></div>}</div>

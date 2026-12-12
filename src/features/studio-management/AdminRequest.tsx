@@ -13,6 +13,8 @@ import { DesignPanel } from './DesignPanel'
 import { RequestManufacturing } from '../studio-manufacturing/AdminManufacturing'
 import { manufacturing, manufacturingKey } from '../studio-manufacturing/api'
 import { ProductionDesk } from '../studio-manufacturing/ProductionDesk'
+import { commerceKey, studioCommerce } from '../studio-commerce/api'
+import { OrderCommerce } from '../studio-commerce/OrderCommerce'
 import './management.css'
 
 type Tab = 'brief' | 'quotations' | 'designs' | 'communication' | 'manufacturing' | 'production'
@@ -27,7 +29,7 @@ export default function AdminRequest() {
   const workflow = useQuery({ queryKey: [...managementKey,'workflow',id], queryFn: () => studioManagement.workflow(id), enabled: isStudioId(id), retry: false })
   async function refresh() {
     await Promise.all([client.invalidateQueries({ queryKey: managementKey }), client.invalidateQueries({ queryKey: studioOrdersKey }),
-      client.invalidateQueries({ queryKey: manufacturingKey })])
+      client.invalidateQueries({ queryKey: manufacturingKey }), client.invalidateQueries({ queryKey: commerceKey })])
   }
   if (!isStudioId(id)) return <p role="alert">Invalid Custom Studio request.</p>
   const error = request.error ?? workflow.error
@@ -58,8 +60,8 @@ export default function AdminRequest() {
         </li>)}</ul>
       </AdminSection>
     </>}
-    {tab === 'quotations' && <QuotePanel id={id} status={r.status} quotes={w.quotes} admin refresh={refresh}/>}
-    {tab === 'designs' && <DesignPanel request={id} status={r.status} designs={w.designs} admin refresh={refresh}/>}
+    {tab === 'quotations' && <QuotePanel id={id} status={r.status} quotes={w.quotes} admin categoryId={r.category_id} refresh={refresh}/>}
+    {tab === 'designs' && <DesignPanel request={id} status={r.status} designs={w.designs} admin categoryId={r.category_id} refresh={refresh}/>}
     {tab === 'communication' && <><Conversation request={id} status={r.status} messages={w.messages} refresh={refresh}/>
       <InternalNotes request={id} workflow={w} refresh={refresh}/></>}
     {tab === 'manufacturing' && <RequestManufacturing request={r} refresh={refresh}/>}
@@ -192,6 +194,7 @@ function Production({ request, workflow, refresh }: { request: StudioRequestDeta
   const quote = workflow.quotes.find(item => item.status==='accepted')
   const design = workflow.designs.find(item => item.sent_at)
   const order = workflow.production
+  const commerce = useQuery({ queryKey:[...commerceKey,'admin',request.id], queryFn:()=>studioCommerce.detail(request.id),retry:false })
   const production = useQuery({ queryKey: [...manufacturingKey,'admin',request.id],
     queryFn: () => manufacturing.admin(request.id), enabled: Boolean(order), retry: false })
   const actions = { await_payment:'Mark awaiting payment',confirm_payment:'Verify payment and confirm order',
@@ -205,7 +208,7 @@ function Production({ request, workflow, refresh }: { request: StudioRequestDeta
     ]}/>
     <div className="studio-management-actions">
       {request.status==='design_approved' && <button type="button" className="admin-button" onClick={() => setConfirm('await_payment')}>{actions.await_payment}</button>}
-      {['design_approved','awaiting_payment'].includes(request.status) && <button type="button" className="admin-button primary"
+      {commerce.isSuccess && !commerce.data?.status && ['design_approved','awaiting_payment'].includes(request.status) && <button type="button" className="admin-button primary"
         onClick={() => setConfirm('confirm_payment')}>{actions.confirm_payment}</button>}
       {request.status==='confirmed' && <button type="button" className="admin-button primary" onClick={() => setConfirm('start_production')}>{actions.start_production}</button>}
     </div>
@@ -234,6 +237,8 @@ function Production({ request, workflow, refresh }: { request: StudioRequestDeta
   </AdminSection>
     {order && production.isLoading && <p role="status">Loading manufacturing progress…</p>}
     <ErrorText error={production.error}/>
+    <ErrorText error={commerce.error}/>
+    {commerce.data?.status && <OrderCommerce id={request.id} data={commerce.data} admin refresh={refresh}/>}
     {production.data?.production && <ProductionDesk order={production.data.production} admin refresh={refresh}/>}
   </>
 }

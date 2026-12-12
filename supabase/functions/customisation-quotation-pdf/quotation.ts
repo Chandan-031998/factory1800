@@ -5,6 +5,8 @@ export interface QuotationDocument {
   quotation_date: string; valid_until: string; estimated_delivery: string | null; production_days: number
   subtotal_paise: number; discount_paise: number; tax_paise: number; total_paise: number
   advance_paise: number; remaining_paise: number; advance_bps: number; tax_bps: number; terms: string
+  company?: {business_name?:string;business_address?:string;gst_number?:string} | null
+  customer_email?:string|null; delivery_pin?:string|null
   items: { description: string; component: string; quantity: number; unit_price_paise: number; line_total_paise: number }[]
 }
 const dimensions: [number, number] = [595.28, 841.89]
@@ -25,7 +27,7 @@ function printable(value: string, font: PDFFont) {
     catch { return '?' }
   }).join('')
 }
-function wrap(value: string, font: PDFFont, size: number, max: number) {
+export function wrap(value: string, font: PDFFont, size: number, max: number) {
   const lines: string[] = []
   for (const paragraph of printable(value,font).split('\n')) {
     let current = ''
@@ -52,15 +54,14 @@ export async function createQuotationPdf(quote: QuotationDocument) {
   pdf.setAuthor('Factory1800 Custom Studio')
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  let page: PDFPage
-  let y: number
+  let page: PDFPage = pdf.addPage(dimensions)
+  let y = 735
   const draw = (value: string,x: number,at: number,size = 10,font = regular, color = ink) =>
     page.drawText(printable(value,font), { x,y:at,size,font,color })
   const right = (value: string,x: number,at: number,size = 10,font = regular) =>
     draw(value,x-font.widthOfTextAtSize(printable(value,font),size),at,size,font)
 
-  function newPage() {
-    page=pdf.addPage(dimensions)
+  function paintPage() {
     page.drawRectangle({ x:0,y:0,width:dimensions[0],height:dimensions[1],color:rgb(1,1,1) })
     page.drawRectangle({ x:0,y:dimensions[1]-8,width:dimensions[0],height:8,color:accent })
     draw('FACTORY1800',margin,790,22,bold,accent)
@@ -69,6 +70,7 @@ export async function createQuotationPdf(quote: QuotationDocument) {
     right(`Request ${quote.request_reference}`,dimensions[0]-margin,773,9)
     y=735
   }
+  function newPage() { page=pdf.addPage(dimensions); paintPage() }
   function ensure(height: number) { if (y-height<60) newPage() }
   function paragraph(text: string, font = regular,size = 10) {
     for (const row of wrap(text,font,size,dimensions[0]-margin*2)) {
@@ -88,11 +90,16 @@ export async function createQuotationPdf(quote: QuotationDocument) {
     right('AMOUNT (INR)',dimensions[0]-margin-8,y-7,9,bold)
     y-=32
   }
-  newPage()
+  paintPage()
   paragraph('Customisation quotation', bold, 27)
   y -= 8
   paragraph(quote.product_name,bold,13)
   paragraph(`Prepared for ${quote.customer_name}`)
+  if (quote.customer_email) paragraph(quote.customer_email)
+  if (quote.delivery_pin) paragraph(`Delivery PIN ${quote.delivery_pin}`)
+  if (quote.company?.business_name) paragraph(quote.company.business_name,bold)
+  if (quote.company?.business_address) paragraph(quote.company.business_address)
+  if (quote.company?.gst_number) paragraph(`GSTIN ${quote.company.gst_number}`)
   y-=8
   paragraph(`Issued ${date(quote.quotation_date)}   |   Valid through ${date(quote.valid_until)}`)
   paragraph(`Production ${quote.production_days} days   |   Estimated delivery ${date(quote.estimated_delivery)}`)

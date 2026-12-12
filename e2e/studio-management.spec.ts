@@ -33,7 +33,7 @@ function fixture() {
   let published: unknown = []
   let draft: unknown = null
   const calls: string[] = []
-  async function attach(page: Page, admin: boolean) {
+  async function attach(page: Page, admin: boolean, commerce = false) {
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
     const exp = Math.floor(Date.now()/1000)+3600
     const user = { id: admin?adminId:customerId, aud:'authenticated', role:'authenticated', email:request.contact_email,
@@ -52,6 +52,22 @@ function fixture() {
         metrics:{total_requests:1,new_requests:1,under_review:0,pending_quotations:0,accepted_quotations:0,pending_design_approvals:0,
           confirmed_orders:0,in_production:0,completed_orders:0,cancelled_orders:0,accepted_value:0,acceptance_rate:0},
         trends:[{label:'Dec 2026',value:1}],demand:[{label:'Wedding apparel',value:1}],recent:[{...request,status}],actions:[{...request,status}],
+      }
+      else if(commerce&&path.endsWith('/rpc/studio_commerce_detail'))body={
+        request_reference:request.reference,order_reference:null,quote_id:quoteId,status:'awaiting_payment',ready_to_pay:true,can_cancel:true,
+        total_paise:125000,tax_paise:0,advance_paise:62500,advance_received_paise:0,collected_paise:0,refunded_paise:0,balance_paise:125000,
+        payments:[],service:[],timeline:[{step:'Design approved',at:now}],
+      }
+      else if(commerce&&path.endsWith('/functions/v1/studio-payments')){
+        calls.push(route.request().postDataJSON().action)
+        body={enabled:false}
+      }
+      else if(commerce&&path.endsWith('/rpc/studio_financial_report')){
+        const filters=route.request().postDataJSON()
+        calls.push(filters.report_group)
+        body=[{label:'Wedding apparel',order_value:125000,collected:125000,outstanding:0,discounts:0,refunds:0,revenue:125000,
+          vendor_cost:0,manufacturing:40000,materials:0,packaging:0,shipping:0,other:0,vendor_payable:0,unpaid_vendor:0,
+          vendor_paid:0,gross_profit:85000,margin_pct:68}]
       }
       else if(path.endsWith('/rpc/customisation_admin_requests'))body={total:1,rows:[{...request,status}]}
       else if(path.endsWith('/customisation_requests'))body={...request,status}
@@ -183,4 +199,31 @@ test('an administrator previews and publishes a category form',async({page})=>{
   await page.getByRole('button',{name:'Confirm publication'}).click()
   await expect(page.getByText('Form published.')).toBeVisible()
   expect(state.calls).toEqual(['form_draft','form_publish'])
+})
+
+
+test('returning from checkout leaves the balance unchanged until verified and hides unconfigured actions', async ({page})=>{
+  const f=fixture()
+  await f.attach(page,false,true)
+  await page.goto(`/account/custom-orders/${requestId}?payment=returned&razorpay_payment_link_status=paid`)
+  await expect(page.getByRole('heading',{name:'Payments and documents'})).toBeVisible()
+  await expect(page.getByText('Payment records update after the gateway verifies the transaction.',{exact:false})).toBeVisible()
+  await expect(page.getByText('Online payment is currently unavailable.',{exact:false})).toBeVisible()
+  await expect(page.getByRole('button',{name:/Pay in full|Pay advance|Download invoice/})).toHaveCount(0)
+  await expect(page.getByText('Design approved',{exact:true})).toBeVisible()
+  expect(f.calls).toEqual(['status'])
+})
+
+test('admin financial report accepts category filters and exports the results',async({page})=>{
+  const f=fixture()
+  await f.attach(page,true,true)
+  await page.goto('/admin/custom-studio/finances')
+  await expect(page.getByRole('heading',{name:'Custom Studio finances'})).toBeVisible()
+  await page.getByLabel('Group by').selectOption('category')
+  await page.getByRole('button',{name:'Run report'}).click()
+  await expect.poll(()=>f.calls.at(-1)).toBe('category')
+  await expect(page.getByRole('rowheader',{name:'Wedding apparel'})).toBeVisible()
+  const filename=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Download CSV'}).click()
+  expect((await filename).suggestedFilename()).toMatch(/^studio-finances-.*[.]csv$/)
 })

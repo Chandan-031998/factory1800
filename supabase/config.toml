@@ -30,3 +30,12 @@ verify_jwt = false
 
 [functions.customisation-quotation-pdf]
 verify_jwt = false
+
+[functions.studio-payments]
+verify_jwt = false
+
+[functions.studio-documents]
+verify_jwt = false
+
+[functions.studio-email]
+verify_jwt = false

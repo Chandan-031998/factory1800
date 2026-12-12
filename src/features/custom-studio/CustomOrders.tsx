@@ -20,6 +20,8 @@ import { manufacturing, manufacturingKey } from '../studio-manufacturing/api'
 import { ShipmentTracking } from '../studio-manufacturing/ProductionDesk'
 import { stageName } from '../studio-manufacturing/format'
 import '../studio-management/management.css'
+import { commerceKey, studioCommerce } from '../studio-commerce/api'
+import { OrderCommerce } from '../studio-commerce/OrderCommerce'
 import './studio.css'
 
 const ordersPath = '/account?tab=custom-orders'
@@ -61,9 +63,14 @@ export function CustomOrdersPanel({ customer }: { customer: string }) {
   const [page, setPage] = useState(0)
   const requests = useQuery({ queryKey: [...studioOrdersKey, customer, page], queryFn: () => listStudioRequests(customer, page * 20) })
   const configuration = useStudioConfiguration()
+  const metrics=useQuery({queryKey:[...commerceKey,'metrics',customer],queryFn:studioCommerce.metrics,retry:false})
   if (requests.isPending) return <p role="status">Loading your custom requests…</p>
   if (requests.isError) return <p role="alert">We couldn’t load your custom requests. <button className="text-link" type="button" onClick={() => void requests.refetch()}>Retry</button></p>
   return <>
+    {metrics.data?.requests!=null&&<dl className="studio-account-metrics">{([
+      ['Total requests',metrics.data.requests],['Pending quotations',metrics.data.quotations],['Pending design approvals',metrics.data.designs],
+      ['Awaiting payment',metrics.data.payment],['Active orders',metrics.data.active],['Completed orders',metrics.data.completed],
+    ] as const).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
     {requests.data.length === 0 && <div className="empty-state">
       <Package /><h3>{page ? 'No more custom requests' : 'No custom requests yet'}</h3>
       {!page && <Button to={studioPath}>Visit Custom Studio</Button>}
@@ -127,11 +134,14 @@ export function CustomOrderDetail() {
     queryFn: () => manufacturing.shipping(id),
     enabled: Boolean(customer && detail.data?.submitted_at && ['confirmed','in_production','completed'].includes(detail.data.status)),
     retry: false })
+  const commerce=useQuery({queryKey:[...commerceKey,'customer',customer,id],queryFn:()=>studioCommerce.detail(id),
+    enabled:Boolean(customer&&detail.data?.submitted_at),retry:false})
   async function refreshWorkflow() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: studioOrdersKey }),
       queryClient.invalidateQueries({ queryKey: managementKey }),
       queryClient.invalidateQueries({ queryKey: manufacturingKey }),
+      queryClient.invalidateQueries({ queryKey: commerceKey }),
     ])
   }
   const cancel = useMutation({
@@ -153,7 +163,9 @@ export function CustomOrderDetail() {
     <Link className="studio-backlink" to={ordersPath}>My Custom Orders</Link>
     <h1>{request.product_name || request.draft.productName || 'Custom design'}</h1>
     <p>{request.reference ?? 'Draft'} · {statusLabel(request.status)}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
-    {image && <AttachmentPreview attachment={image} customer={customer} />}
+    {commerce.data?.order_reference && <p>Custom order {commerce.data.order_reference}</p>}
+    {commerce.data?.product_image ? <img className="studio-order-reference" src={studioCommerce.image(commerce.data.product_image)}
+      alt={request.product_name??'Catalogue product'} loading="lazy"/> : image && <AttachmentPreview attachment={image} customer={customer} />}
     <div className="studio-review">
       <Details title="Product" rows={[
         ['Category', request.category_label ?? category?.label], ['Subcategory', request.subcategory ?? request.draft.subcategory],
@@ -187,7 +199,7 @@ export function CustomOrderDetail() {
         <h2>Production and delivery</h2>
         <p>{stageName(shipping.data.stage)}{shipping.data.planned_delivery_date && <> · Expected {dateLabel(shipping.data.planned_delivery_date)}</>}</p>
         {shipping.data.shipment && <ShipmentTracking shipment={shipping.data.shipment}/>}
-        {request.reference && <Link className="text-link" to={`/track-order?number=${encodeURIComponent(request.reference)}`}>Track this order</Link>}
+        {request.reference && <Link className="text-link" to={`/track-order?number=${encodeURIComponent(commerce.data?.order_reference??request.reference)}`}>Track this order</Link>}
       </section>}
       <Details title="Status history" rows={[...request.customisation_status_history]
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -198,6 +210,7 @@ export function CustomOrderDetail() {
       <DesignPanel request={request.id} status={request.status} designs={workflow.data.designs} admin={false} refresh={refreshWorkflow}/>
       <Conversation request={request.id} status={request.status} messages={workflow.data.messages} refresh={refreshWorkflow}/>
     </div>}
+    {commerce.data?.status && <div className="studio-customer-workflow"><OrderCommerce id={id} data={commerce.data} refresh={refreshWorkflow}/></div>}
     <ErrorText error={workflow.error}/>
     <div className="studio-actions">
       {request.status === 'draft' && <Button to={`${studioPath}/request?draft=${id}`}>Edit draft</Button>}

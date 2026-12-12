@@ -16,13 +16,16 @@ export function referenceFileType(file: File) {
   return mime && (!file.type || file.type === mime) ? mime : undefined
 }
 
-export function collectReferenceFiles(existing: ReferenceAttachment[], files: File[], maxFiles: number, fieldKey?: string) {
+export type ReferencePolicy = {max_bytes:number;allowed_types:string[]}
+
+export function collectReferenceFiles(existing: ReferenceAttachment[], files: File[], maxFiles: number, fieldKey?: string, policy?: ReferencePolicy) {
   const attachments = [...existing]
   const errors: string[] = []
+  const limit = policy?.max_bytes ?? referenceFileLimit
   for (const file of files) {
     const type = referenceFileType(file)
-    if (!type) errors.push(`${file.name} isn’t a supported file type.`)
-    else if (!file.size || file.size > referenceFileLimit) errors.push(`${file.name} must be between 1 byte and 10 MB.`)
+    if (!type || (policy && !policy.allowed_types.includes(type))) errors.push(`${file.name} isn’t a supported file type.`)
+    else if (!file.size || file.size > limit) errors.push(`${file.name} must be between 1 byte and ${limit/1024/1024} MB.`)
     else if (file.name.length > 255 || Array.from(file.name).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) errors.push('Use a filename of up to 255 characters without control characters.')
     else if (attachments.some(({ fieldKey: key, file: added }) =>
       key === fieldKey && added.name === file.name && added.size === file.size && added.lastModified === file.lastModified)) {

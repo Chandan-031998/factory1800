@@ -1,3 +1,4 @@
+import { CommerceSettingsPanel } from '../studio-commerce/AdminCommerce'
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -252,7 +253,7 @@ export function StudioAdminSettings() {
   const settings=useQuery({queryKey:[...managementKey,'settings'],queryFn:studioManagement.settings})
   return <><AdminHeader title="Custom Studio settings"/><ErrorText error={settings.error}/>
     {settings.isLoading&&<p role="status">Loading settings…</p>}
-    {settings.data&&<SettingsForm settings={settings.data}/>}</>
+    {settings.data&&<SettingsForm settings={settings.data}/>}<CommerceSettingsPanel/></>
 }
 function SettingsForm({settings}:{settings:StudioSettings}) {
   const client=useQueryClient()

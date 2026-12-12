@@ -36,6 +36,8 @@ const StudioAdminSettings = lazy(() => import('./features/studio-management/Conf
 const SellerStudio = lazy(() => import('./features/studio-manufacturing/SellerStudio'))
 const StudioManufacturers = lazy(() => import('./features/studio-manufacturing/AdminManufacturing'))
 
+const StudioFinancialReports = lazy(() => import('./features/studio-commerce/AdminCommerce'))
+
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
 export default function App() {
@@ -63,6 +65,7 @@ export default function App() {
       <Route path="requests/:id" element={<StudioAdminRequest/>}/>
       <Route path="categories" element={<StudioAdminCategories/>}/>
       <Route path="manufacturers" element={<StudioManufacturers/>}/>
+      <Route path="finances" element={<StudioFinancialReports/>}/>
       <Route path="forms" element={<StudioAdminForms/>}/>
       <Route path="settings" element={<StudioAdminSettings/>}/>
     </Route>

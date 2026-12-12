@@ -13,6 +13,7 @@ import { clearStudioDraft, isStudioId, readStudioDraft, restoreStudioDraft, save
 import { DynamicField, StudioFileInput, StudioInput, StudioSelect } from './Fields'
 import { OriginalProduct, ProductPicker } from './ProductSelection'
 import { AttachmentList, ReferenceUploader } from './References'
+import { commerceKey, studioCommerce } from '../studio-commerce/api'
 import { collectReferenceFiles, referenceFileAccept } from './files'
 import { Delivery, Measurements, ProductName, Quantity, Review } from './WizardSections'
 import { StudioSignIn } from './StudioSignIn'
@@ -104,7 +105,9 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
   const category = (matchedProduct ? productConfiguration.data?.categories : configuration.categories)?.find(({ id }) => id === draft.categoryId)
   const product = matchedProduct ? productQuery.data : undefined
   const productSettings = product ? productConfiguration.data?.productSettings : null
-  const minimumQuantity = Math.max(category?.minimumQuantity ?? 1, productSettings?.minimumQuantity ?? 1)
+  const policy=useQuery({queryKey:[...commerceKey,'policy'],queryFn:studioCommerce.policy,retry:false})
+  const filePolicy=policy.data?.allowed_types?policy.data:undefined
+  const minimumQuantity = Math.max(filePolicy?.minimum_order_quantity ?? 1, category?.minimumQuantity ?? 1, productSettings?.minimumQuantity ?? 1)
   const activeSteps = steps.filter(({ id }) => id !== 'measurements' || Boolean(category?.measurements?.length))
   const index = Math.max(0, activeSteps.findIndex(({ id }) => id === current))
   const section = activeSteps[index]
@@ -320,8 +323,8 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
           {designFields.map((field) => <div key={field.id} className={['textarea', 'file'].includes(field.type) ? 'studio-wide' : undefined}>
             {field.type === 'file' ? <>
               <StudioFileInput id={`studio-${field.id}`} label={field.label} describedBy={errors[field.id] ? `studio-${field.id}-error` : undefined}
-                accept={referenceFileAccept} multiple onFiles={(files) => {
-                  const result = collectReferenceFiles(attachments, files, availableFileSlots, field.id)
+                accept={filePolicy?.allowed_types.join(',')??referenceFileAccept} multiple onFiles={(files) => {
+                  const result = collectReferenceFiles(attachments, files, availableFileSlots, field.id, filePolicy)
                   setAttachments(result.attachments)
                   setActionError(result.errors.join(' '))
                 }} />
@@ -335,7 +338,7 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
 
         {current === 'measurements' && category && <Measurements draft={draft} category={category} errors={errors} update={update} />}
         {current === 'references' && <>
-          <ReferenceUploader attachments={attachments} description={draft.referenceDescription} maxFiles={availableFileSlots}
+          <ReferenceUploader attachments={attachments} description={draft.referenceDescription} maxFiles={availableFileSlots} policy={filePolicy}
             onChange={(files) => { setAttachments(files); update({}) }} onDescription={(referenceDescription) => update({ referenceDescription })} />
           {savedAttachments.length > 0 && <ul className="studio-attachments" aria-label="Uploaded references">
             {savedAttachments.map((attachment) => <li key={attachment.id}><span>{attachment.filename}</span>

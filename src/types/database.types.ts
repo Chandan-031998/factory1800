@@ -87,6 +87,21 @@ export type Database = {
       studio_vendor_accounts: { Args: Record<string, never>; Returns: Json }
       studio_vendor_portal: { Args: { target: string }; Returns: Json }
       studio_manufacturing_admin: { Args: { target?: string }; Returns: Json }
+      studio_order_billing: { Args: {target:string;address:Json}; Returns: undefined }
+      studio_send_specification: { Args: {target:string;design:string}; Returns: undefined }
+      studio_commerce_detail: { Args: { target:string }; Returns: Json }
+      studio_customer_metrics: { Args: Record<string,never>; Returns: Json }
+      studio_public_commerce_settings: { Args: Record<string,never>; Returns: Json }
+      studio_order_reference_lookup: { Args: { reference:string }; Returns: string|null }
+      studio_record_payment: { Args: { target:string;operation:string;amount:number;reference:string;original?:string;remark?:string }; Returns: string }
+      studio_order_service: { Args: { target:string;operation:string;body:string;service_id?:string }; Returns: string }
+      studio_record_cost: { Args: { target:string;component:string;amount:number;reference:string;explanation:string }; Returns: string }
+      studio_vendor_outstanding: { Args: { page_number: number }; Returns: Json }
+      studio_financial_report: { Args: { first_day:string;last_day:string;report_group:string }; Returns: Json }
+      studio_commerce_settings: { Args: { payload?:Json }; Returns: Json }
+      studio_settlement_extras: { Args: { target:string }; Returns: Json }
+      studio_settlement_adjust: { Args: { payment:string;amount:number;reference:string;reason:string }; Returns: string }
+      studio_settlement_proof: { Args: { payment:string }; Returns: string }
       studio_customer_shipping: { Args: { target: string }; Returns: Json }
       studio_capability_save: { Args: { target: string; payload: Json }; Returns: undefined }
       studio_capability_review: { Args: { target: string; approved: boolean; note: string }; Returns: undefined }

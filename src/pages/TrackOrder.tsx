@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { orderService } from '../services/orders'
+import { studioCommerce } from '../features/studio-commerce/api'
 import { manufacturing } from '../features/studio-manufacturing/api'
 import { ShipmentTracking } from '../features/studio-manufacturing/ProductionDesk'
 import { stageName } from '../features/studio-manufacturing/format'
@@ -13,6 +14,11 @@ const steps = ['confirmed','processing','packed','shipped','out_for_delivery','d
 
 async function findOrder(number: string) {
   const reference = number.trim().toUpperCase()
+  if (/^F18-CO-\d{6,}$/.test(reference)) {
+    const id=await studioCommerce.lookup(reference)
+    if (!id) throw new Error('Custom order unavailable for this account.')
+    return { kind:'custom' as const, reference, shipping:await manufacturing.shipping(id) }
+  }
   if (/^F18-CUS-\d{6,}$/.test(reference)) {
     return { kind: 'custom' as const, reference, shipping: await manufacturing.track(reference) }
   }
@@ -31,7 +37,7 @@ export default function TrackOrder() {
   return <div className="page-shell track-page">
     <header className="simple-page-header"><span>Your order</span><h1>Track your order</h1><p>Only orders belonging to your signed-in account can be viewed.</p></header>
     <form onSubmit={event => { event.preventDefault(); track.mutate(number) }}>
-      <label>Order number<input value={number} onChange={event => setNumber(event.target.value)} placeholder="F18-20261206-100001 or F18-CUS-000001" required/></label>
+      <label>Order number<input value={number} onChange={event => setNumber(event.target.value)} placeholder="F18-20261206-100001 or F18-CO-000001" required/></label>
       <button className="button button--primary" disabled={track.isPending}><Search/>{track.isPending?'Checking…':'Track order'}</button>
       {track.error && <p role="alert">{track.error.message}</p>}
     </form>

@@ -5,6 +5,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Undo2,Star,Mail,UserRound,Image,TicketPercent,ChevronDown} from 'lucide-react'
 import {BrandLogo} from '../BrandLogo'
 import {VendorNavigation} from './VendorNavigation'
+import {isStudioId} from '../../features/custom-studio/draft'
 import {StudioNavigation} from '../../features/studio-management/Navigation'
 import {AdminProvider} from '../../context/AdminContext'
 import {useAuth} from '../../context/AuthContext'
@@ -35,7 +36,7 @@ function AdminShell(){
       setNoticeError('')
       await notificationService.markRead(id)
       void client.invalidateQueries({queryKey:['admin','notifications',user?.id]})
-      if(destination?.startsWith('/admin/vendors/'))navigate(destination)
+      if(destination)navigate(destination)
     }catch{
       setNoticeError('Could not mark the notification as read.')
     }
@@ -58,8 +59,12 @@ function AdminShell(){
       <div className="admin-search" ref={searchRef}><Search/><input value={search} onFocus={()=>setSearchOpen(true)} onChange={event=>setSearch(event.target.value)} placeholder="Search products, orders, customers…" aria-label="Global admin search"/><kbd>⌘ K</kbd>{searchOpen&&search.length>1&&<div className="admin-search-results">{results.isLoading?<p>Searching live records…</p>:results.data?.length?results.data.map(item=><button key={`${item.type}-${item.id}`} onClick={()=>{navigate(item.url);setSearchOpen(false);setSearch('')}}><span>{item.label}</span><small>{item.type}</small></button>):<p>No matching records.</p>}</div>}</div>
       <div className="admin-top-actions"><a className="admin-view-site" href="/" target="_blank" rel="noreferrer">View Website<ExternalLink/></a><button onClick={()=>{setNotices(value=>!value);setProfileOpen(false);setNoticeError('')}} className="admin-notification-trigger" aria-expanded={notices} aria-label={unread.data?`Notifications, ${unread.data} unread`:'Notifications'}><Bell/>{Boolean(unread.data)&&<b aria-hidden="true">{unread.data}</b>}</button><button className="admin-profile-trigger" onClick={()=>{setProfileOpen(value=>!value);setNotices(false)}} aria-expanded={profileOpen}><span className="admin-avatar">{name[0].toUpperCase()}</span><span><strong>{name}</strong><small>{user?.email}</small></span><ChevronDown/></button>
         {notices&&<div className="admin-notifications"><h3>Notifications</h3>{noticeError&&<p role="alert">{noticeError}</p>}{notifications.isLoading?<p>Loading…</p>:notifications.isError?<p role="alert">Notifications could not be loaded.</p>:notifications.data?.length?notifications.data.map(item=>{
-          const destination=item.data&&typeof item.data==='object'&&!Array.isArray(item.data)&&typeof item.data.url==='string'?item.data.url:undefined
-          return <article key={item.id}><strong>{String(item.title??'Notification')}</strong><p>{String(item.body??'')}</p>{(!item.read_at||destination?.startsWith('/admin/vendors/'))&&<button type="button" onClick={()=>void readNotice(item.id,destination)}>{destination?.startsWith('/admin/vendors/')?'Open record':'Mark as read'}</button>}</article>
+          const data=item.data&&typeof item.data==='object'&&!Array.isArray(item.data)?item.data:null
+          const studioId=data?.customisation_request_id
+          const isStudioAdminNotice=String(item.type).startsWith('studio.')&&data?.audience==='admin'&&typeof studioId==='string'&&isStudioId(studioId)
+          const destination=isStudioAdminNotice ? `/admin/custom-studio/requests/${studioId}${item.type==='studio.support_received'?'?tab=production':''}`
+            : typeof data?.url==='string'&&data.url.startsWith('/admin/vendors/')?data.url:undefined
+          return <article key={item.id}><strong>{String(item.title??'Notification')}</strong><p>{String(item.body??'')}</p>{(!item.read_at||destination)&&<button type="button" onClick={()=>void readNotice(item.id,destination)}>{destination?'Open record':'Mark as read'}</button>}</article>
         }):<p>No new notifications.</p>}</div>}
         {profileOpen&&<div className="admin-profile-menu"><header><strong>{name}</strong><span>{user?.email}</span><small>Admin</small></header><NavLink to="/admin/profile"><UserRound/>My Profile</NavLink><NavLink to="/admin/profile#security"><Settings/>Security & password</NavLink><button onClick={()=>void logout()}><LogOut/>Logout</button></div>}
       </div></header>

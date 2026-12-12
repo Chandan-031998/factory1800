@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const projectRef = 'xfrrpvwaenbagwdguxbn'
+const projectRef = process.env.E2E_SUPABASE_REF ?? 'xfrrpvwaenbagwdguxbn'
 const user = {
   id: '00000000-0000-4000-8000-000000000018',
   aud: 'authenticated',
@@ -13,7 +13,7 @@ const user = {
 
 function token() {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: user.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.signature`
+  return `${encode({ alg: 'none', typ: 'JWT' })}.${encode({ sub: user.id, role: 'authenticated', aal: 'aal2', exp: Math.floor(Date.now() / 1000) + 3600 })}.signature`
 }
 
 async function mockAdmin(page: Page) {

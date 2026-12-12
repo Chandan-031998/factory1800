@@ -7,6 +7,7 @@ import type { Json } from '../../types/database.types'
 import { inspections, manufacturing, type Production, type Settlement, type Shipment } from './api'
 import { readField, safeTracking, stageName, today } from './format'
 import { Evidence } from './Evidence'
+import { SettlementTools } from '../studio-commerce/SettlementTools'
 import './manufacturing.css'
 
 const progressKinds = [
@@ -220,6 +221,7 @@ export function SettlementCard({settlement,admin=false,status,action,busy=false}
     </dl>
     {settlement.payments.length>0&&<ul className="studio-management-history">{settlement.payments.map(item=>
       <li key={item.id}><strong>{money(item.amount_paise)} · {item.kind}</strong> · {item.reference} · {dateLabel(item.recorded_at,true)}</li>)}</ul>}
+    <SettlementTools settlement={settlement} admin={admin}/>
     {admin&&action&&settlement.outstanding_paise>0&&['in_production','completed'].includes(status)&&
       <form className="studio-management-form" onSubmit={event=>{
         event.preventDefault()
