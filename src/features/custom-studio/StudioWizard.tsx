@@ -6,6 +6,7 @@ import { Button } from '../../components/common/Button'
 import { useAuth } from '../../context/AuthContext'
 import { useProduct } from '../../hooks/useCatalog'
 import { usePageMeta } from '../../hooks/usePageMeta'
+import { formatPrice } from '../../lib/format'
 import { fieldValue, selectOptions, requestTypes, studioPath, visibleFields, type RequestType, type StudioConfiguration } from './config'
 import { clearStudioDraft, isStudioId, readStudioDraft, restoreStudioDraft, saveStudioDraft, steps, validateStep,
   type ReferenceAttachment, type StepErrors, type StepId, type StudioDraft } from './draft'
@@ -97,10 +98,13 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
   const navigate = useNavigate()
   const client = useQueryClient()
 
-  const category = configuration.categories.find(({ id }) => id === draft.categoryId)
   const productQuery = useProduct(draft.type === 'existing' ? draft.productSlug || undefined : undefined)
   const productConfiguration = useStudioConfiguration(productQuery.data?.id)
-  const product = productQuery.data && productConfiguration.data?.productCategory === category?.id ? productQuery.data : undefined
+  const matchedProduct = productQuery.data && productConfiguration.data?.productCategory === draft.categoryId
+  const category = (matchedProduct ? productConfiguration.data?.categories : configuration.categories)?.find(({ id }) => id === draft.categoryId)
+  const product = matchedProduct ? productQuery.data : undefined
+  const productSettings = product ? productConfiguration.data?.productSettings : null
+  const minimumQuantity = Math.max(category?.minimumQuantity ?? 1, productSettings?.minimumQuantity ?? 1)
   const activeSteps = steps.filter(({ id }) => id !== 'measurements' || Boolean(category?.measurements?.length))
   const index = Math.max(0, activeSteps.findIndex(({ id }) => id === current))
   const section = activeSteps[index]
@@ -137,7 +141,7 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
   }
 
   function validate(step: StepId) {
-    return validateStep(step, draft, Boolean(product), category, configuration.maxQuantity, suppliedFileKeys)
+    return validateStep(step, draft, Boolean(product), category, configuration.maxQuantity, suppliedFileKeys, minimumQuantity)
   }
 
   function findInvalidStep() {
@@ -299,9 +303,17 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
           {draft.type === 'existing' && productConfiguration.isError && <p role="alert">Couldn’t check product eligibility. <button className="text-link" type="button" onClick={() => void productConfiguration.refetch()}>Retry</button></p>}
           {draft.type === 'existing' && productQuery.isError && <p className="studio-wide" role="alert">The original product couldn’t be loaded. <button className="text-link" type="button" onClick={() => void productQuery.refetch()}>Retry</button> or select another piece.</p>}
           {draft.type === 'existing' && product && <ProductName value={product.name} />}
+          {category && (productSettings?.instructions || productSettings?.additionalPricePaise != null ||
+            category.indicativePricePaise != null || productSettings?.productionDays || category.productionDays) && <div className="studio-wide">
+            {productSettings?.instructions && <p>{productSettings.instructions}</p>}
+            {productSettings?.additionalPricePaise != null ? <p>Indicative customisation charge {formatPrice(productSettings.additionalPricePaise/100)}</p>
+              : category.indicativePricePaise != null && <p>Indicative price {formatPrice(category.indicativePricePaise/100)}</p>}
+            {(productSettings?.productionDays || category.productionDays) &&
+              <p>Estimated production time {productSettings?.productionDays ?? category.productionDays} days.</p>}
+          </div>}
           <StudioInput id="studio-occasion" label="Occasion" value={draft.occasion} maxLength={120} placeholder="E.g. wedding reception"
             onChange={(occasion) => update({ occasion })} />
-          <Quantity value={draft.quantity} error={errors.quantity} onChange={(quantity) => update({ quantity })} />
+          <Quantity minimum={minimumQuantity} value={draft.quantity} error={errors.quantity} onChange={(quantity) => update({ quantity })} />
         </div>}
 
         {current === 'design' && <div className="studio-field-grid">

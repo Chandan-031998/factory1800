@@ -116,7 +116,7 @@ test('vendor section follows Sales and keeps the scroll pane independent of the 
   const nav = page.getByRole('navigation',{name:'Admin navigation'})
   const toggle = nav.getByRole('button',{name:'Vendor Management'})
   await expect(toggle).toHaveAttribute('aria-expanded','false')
-  await expect(nav.getByRole('heading')).toHaveText(['Overview','Catalogue','Sales','Vendor Management','Marketing','Management'])
+  await expect(nav.getByRole('heading')).toHaveText(['Overview','Catalogue','Sales','Vendor Management','Custom Studio','Marketing','Management'])
   await page.getByRole('button',{name:'Collapse sidebar',exact:true}).click()
   await expect(page.locator('.admin-shell')).toHaveClass(/is-collapsed/)
   await toggle.click()

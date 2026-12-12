@@ -26,6 +26,13 @@ const StudioWizard = lazy(() => import('./features/custom-studio/StudioWizard'))
 const StudioConfirmation = lazy(() => import('./features/custom-studio/StudioConfirmation'))
 const CustomOrderDetail = lazy(() => import('./features/custom-studio/CustomOrders').then((module) => ({ default: module.CustomOrderDetail })))
 
+const StudioAdminOverview = lazy(() => import('./features/studio-management/Queues').then(module => ({ default: module.StudioAdminOverview })))
+const StudioAdminQueue = lazy(() => import('./features/studio-management/Queues').then(module => ({ default: module.StudioAdminQueue })))
+const StudioAdminRequest = lazy(() => import('./features/studio-management/AdminRequest'))
+const StudioAdminCategories = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminCategories })))
+const StudioAdminForms = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminForms })))
+const StudioAdminSettings = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminSettings })))
+
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
 export default function App() {
@@ -47,6 +54,14 @@ export default function App() {
     <Route path="categories" element={<AdminCatalog/>}/><Route path="subcategories" element={<AdminCatalog/>}/><Route path="collections" element={<AdminCatalog/>}/><Route path="catalog" element={<Navigate to="/admin/categories" replace/>}/>
     <Route path="inventory" element={<AdminInventory/>}/><Route path="orders" element={<AdminOrders/>}/><Route path="orders/:id" element={<AdminOrders/>}/><Route path="customers" element={<AdminCustomers/>}/>
     {['complete-look','coupons','banners','content','reviews','returns','newsletters','enquiries','audit-logs'].map(path=><Route path={path} element={<AdminWorkspace/>} key={path}/>)}
+    <Route path="custom-studio">
+      <Route index element={<StudioAdminOverview/>}/>
+      {(['requests','quotations','designs','production'] as const).map(queue => <Route key={queue} path={queue} element={<StudioAdminQueue queue={queue}/>}/>)}
+      <Route path="requests/:id" element={<StudioAdminRequest/>}/>
+      <Route path="categories" element={<StudioAdminCategories/>}/>
+      <Route path="forms" element={<StudioAdminForms/>}/>
+      <Route path="settings" element={<StudioAdminSettings/>}/>
+    </Route>
     <Route path="vendors">
       <Route index element={<VendorDirectory/>}/>
       <Route path="dashboard" element={<VendorOverview/>}/>

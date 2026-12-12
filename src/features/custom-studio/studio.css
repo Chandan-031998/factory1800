@@ -248,3 +248,4 @@
 @media (max-width: 640px) {
   .studio-order-list article { display: grid; justify-items: start; }
 }
+.studio-landing-category-image { width: 2rem; height: 2rem; border-radius: 5px; object-fit: cover; margin-inline-end: .4rem; }

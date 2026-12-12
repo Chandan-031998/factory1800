@@ -11,6 +11,7 @@ import { ProductCard } from '../components/products/ProductCard'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { notificationService } from '../services/notifications'
 import { CustomOrdersPanel } from '../features/custom-studio/CustomOrders'
+import { isStudioId } from '../features/custom-studio/draft'
 
 const tabs = [['Profile', UserRound], ['Orders', Package], ['My Custom Orders', Package], ['Addresses', MapPin], ['Wishlist', Heart], ['Recently viewed', Clock], ['Returns', RotateCcw], ['Notifications', Bell], ['Security', ShieldCheck]] as const
 export default function Account() {
@@ -66,5 +67,20 @@ function SecurityPanel() {
   const [message, setMessage] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   return <form className="demo-panel" onSubmit={async (event) => { event.preventDefault(); setBusy(true); setError(''); const password = String(new FormData(event.currentTarget).get('password')); if (password.length < 8) { setError('Use at least eight characters.'); setBusy(false); return } const result = await authService.updatePassword(password); setBusy(false); if (result.error) setError(result.error.message); else setMessage('Password changed successfully.') }}><h3>Change password</h3><label>New password<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label><button className="button button--primary" disabled={busy}>{busy ? 'Updating…' : 'Change password'}</button><small role={error ? 'alert' : 'status'}>{error || message}</small></form>
 }
-function NotificationsPanel(){const client=useQueryClient(),query=useQuery({queryKey:['notifications'],queryFn:notificationService.list}),read=useMutation({mutationFn:notificationService.markRead,onSuccess:()=>void client.invalidateQueries({queryKey:['notifications']})});if(query.isError)return <ErrorState retry={()=>void query.refetch()}/>;return <div className="account-list">{query.data?.length?query.data.map((item)=><article key={item.id}><strong>{String(item.title??'Update')}</strong><span>{String(item.body??'')}</span><small>{new Date(String(item.created_at)).toLocaleString('en-IN')}</small>{!item.read_at&&<button className="text-link" onClick={()=>read.mutate(item.id)}>Mark as read</button>}</article>):<div className="empty-state"><Bell/><h3>No notifications</h3></div>}</div>}
+function NotificationsPanel() {
+  const client=useQueryClient()
+  const query=useQuery({queryKey:['notifications'],queryFn:notificationService.list})
+  const read=useMutation({mutationFn:notificationService.markRead,onSuccess:()=>void client.invalidateQueries({queryKey:['notifications']})})
+  if(query.isError)return <ErrorState retry={()=>void query.refetch()}/>
+  return <div className="account-list">{query.data?.length?query.data.map((item)=>{
+    const data=item.data
+    const studioId=String(item.type??'').startsWith('studio.')&&data&&typeof data==='object'&&!Array.isArray(data)
+      ? String(data.customisation_request_id??'') : null
+    return <article key={item.id}><strong>{String(item.title??'Update')}</strong><span>{String(item.body??'')}</span>
+      <small>{new Date(String(item.created_at??'')).toLocaleString('en-IN')}</small>
+      {isStudioId(studioId)&&<Link className="text-link" to={`/account/custom-orders/${studioId}`}>Open custom request</Link>}
+      {!item.read_at&&<button className="text-link" onClick={()=>read.mutate(item.id)}>Mark as read</button>}
+    </article>
+  }):<div className="empty-state"><Bell/><h3>No notifications</h3></div>}</div>
+}
 function ErrorState({ retry }: { retry: () => void }) { return <div className="empty-state"><h3>We couldn’t load this information.</h3><button className="button button--outline" onClick={retry}>Retry</button></div> }

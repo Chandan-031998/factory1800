@@ -27,6 +27,10 @@ export interface StudioField {
 export interface StudioCategory {
   id: string
   label: string
+  imagePath?: string | null
+  minimumQuantity?: number
+  indicativePricePaise?: number | null
+  productionDays?: number | null
   subcategories: readonly string[]
   fields: readonly StudioField[]
   measurements?: readonly StudioField[] | null
@@ -38,6 +42,7 @@ export interface StudioConfiguration {
   maxQuantity: number
   maxAttachments: number
   productCategory?: string | null
+  productSettings?: { minimumQuantity: number; additionalPricePaise: number | null; productionDays: number | null; instructions: string | null } | null
   categories: StudioCategory[]
 }
 

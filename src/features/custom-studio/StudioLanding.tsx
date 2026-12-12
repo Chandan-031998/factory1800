@@ -2,6 +2,7 @@ import { ArrowDown, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
 import { usePageMeta } from '../../hooks/usePageMeta'
+import { storageService } from '../../services/storage'
 import { studioPath } from './config'
 import { useStudioConfiguration } from './api'
 import './studio.css'
@@ -74,8 +75,8 @@ export default function StudioLanding() {
         {configuration.isPending && <p role="status">Loading categories…</p>}
         {configuration.isError && <p role="alert">Categories could not be loaded. <button className="text-link" type="button" onClick={() => void configuration.refetch()}>Retry</button></p>}
         {configuration.isSuccess && !categories.length && <p>Customisation requests are currently unavailable.</p>}
-        <ul>{categories.map(({ id, label }) => <li key={id}>
-          <Link to={`${studioPath}/create-design?category=${id}`}>{label}<ArrowRight size={16} aria-hidden="true" /></Link>
+        <ul>{categories.map(({ id, label, imagePath }) => <li key={id}>
+          <Link to={`${studioPath}/create-design?category=${id}`}>{imagePath && <img className="studio-landing-category-image" src={storageService.publicUrl('category-images',imagePath)} alt="" loading="lazy"/>}{label}<ArrowRight size={16} aria-hidden="true" /></Link>
         </li>)}</ul>
       </div>
     </section>

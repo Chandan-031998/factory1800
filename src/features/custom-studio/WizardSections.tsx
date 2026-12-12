@@ -48,8 +48,8 @@ export function Measurements({ draft, category, update, errors }: {
   </>
 }
 
-export function Quantity({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
-  return <StudioInput id="studio-quantity" label="Quantity" type="number" required min={1} step={1} value={value} onChange={onChange} error={error} />
+export function Quantity({ value, onChange, error, minimum = 1 }: { value: string; minimum?: number; onChange: (value: string) => void; error?: string }) {
+  return <StudioInput id="studio-quantity" label="Quantity" type="number" required min={minimum} step={1} value={value} onChange={onChange} error={error} />
 }
 
 export function Delivery({ draft, update, errors }: { draft: StudioDraft; update: UpdateDraft; errors: StepErrors }) {

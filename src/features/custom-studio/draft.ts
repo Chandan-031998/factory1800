@@ -118,7 +118,7 @@ export const isQuantityValid = (value: string) => Number.isSafeInteger(Number(va
 
 export function validateStep(
   step: StepId, draft: StudioDraft, productReady: boolean, category: StudioCategory | undefined,
-  maxQuantity: number, fileFields: ReadonlySet<string>,
+  maxQuantity: number, fileFields: ReadonlySet<string>, minimumQuantity = 1,
 ): StepErrors {
   const errors: StepErrors = {}
   if (step === 'product') {
@@ -126,7 +126,7 @@ export function validateStep(
     if (!category) errors.categoryId = 'Choose a category.'
     if (draft.type === 'existing' && category && !productReady) errors.product = 'Select an available catalogue listing.'
     if (draft.type === 'original' && !draft.productName.trim()) errors.productName = 'Enter a name for your piece.'
-    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from 1 to ${maxQuantity}.`
+    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) < minimumQuantity || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from ${minimumQuantity} to ${maxQuantity}.`
   }
 
   if (step === 'design' || (step === 'measurements' && draft.measurementMode === measurementModes[1])) {
@@ -191,7 +191,7 @@ export function validateStep(
     if (!errors.deliveryDate && !errors.occasionDate && draft.deliveryDate && draft.occasionDate && draft.deliveryDate > draft.occasionDate) {
       errors.deliveryDate = 'Choose a delivery date on or before your occasion.'
     }
-    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from 1 to ${maxQuantity}.`
+    if (!isQuantityValid(draft.quantity) || Number(draft.quantity) < minimumQuantity || Number(draft.quantity) > maxQuantity) errors.quantity = `Enter a whole quantity from ${minimumQuantity} to ${maxQuantity}.`
     if (!/^[1-9]\d{5}$/.test(draft.pin.trim())) errors.pin = 'Enter a valid 6-digit delivery PIN code.'
     if (!draft.name.trim()) errors.name = 'Enter your name.'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) errors.email = 'Enter a valid email address.'

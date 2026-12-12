@@ -15,6 +15,9 @@ type LooseRow = { id: string; [key: string]: Json | undefined }
 export type Database = {
   public: {
     Tables: {
+      customisation_categories: Table<LooseRow>
+      customisation_settings: Table<LooseRow>
+      product_customisation_settings: Table<LooseRow>
       customisation_requests: Table<{
         id: string; customer_id: string; reference: string | null; status: string;
         draft: Json; submitted_at: string | null
@@ -81,6 +84,12 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      customisation_workflow_detail: { Args: { target: string }; Returns: Json }
+      customisation_workflow_action: { Args: { target: string; operation: string; payload: Json }; Returns: Json }
+      customisation_admin_overview: { Args: Record<string, never>; Returns: Json }
+      customisation_admin_requests: { Args: { filters: Json }; Returns: Json }
+      customisation_admin_form: { Args: { target: string }; Returns: Json }
+      customisation_admin_save_form: { Args: { target: string; fields: Json; publish: boolean }; Returns: undefined }
       customisation_catalogue_options: { Args: { category: string; page_number: number }; Returns: Json }
       customisation_configuration: { Args: { product?: string }; Returns: Json }
       customisation_save_draft: { Args: { target: string; payload: Json }; Returns: Json }

@@ -33,3 +33,12 @@ export function collectReferenceFiles(existing: ReferenceAttachment[], files: Fi
   return { attachments, errors }
 }
 
+export async function hasReferenceSignature(file: File, mime: string) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const text = new TextDecoder('ascii').decode(bytes)
+  if (mime === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+  if (mime === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value)
+  if (mime === 'image/webp') return text.startsWith('RIFF') && text.slice(8) === 'WEBP'
+  return text.startsWith('%PDF-')
+}
+

@@ -8,15 +8,18 @@ import { usePageMeta } from '../../hooks/usePageMeta'
 import { formatPrice } from '../../lib/format'
 import type { Json } from '../../types/database.types'
 import { cancelStudioRequest, listStudioRequests, loadStudioRequest, studioAttachmentUrl, studioOrdersKey,
-  useStudioConfiguration, type StudioAttachment, type StudioRequest } from './api'
+  useStudioConfiguration, type StudioAttachment } from './api'
 import { studioPath } from './config'
 import { isStudioId } from './draft'
+import { customerCanCancel, managementKey, statusLabel, studioManagement } from '../studio-management/api'
+import { QuotePanel } from '../studio-management/QuotePanel'
+import { DesignPanel } from '../studio-management/DesignPanel'
+import { Conversation } from '../studio-management/Conversation'
+import { ErrorText } from '../studio-management/shared'
+import '../studio-management/management.css'
 import './studio.css'
 
 const ordersPath = '/account?tab=custom-orders'
-const labels: Record<StudioRequest['status'], string> = {
-  draft: 'Draft', submitted: 'Submitted', under_review: 'Under review', cancelled: 'Cancelled', closed: 'Closed',
-}
 const dateFormat = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' })
 const dateLabel = (value: string | null) => value ? dateFormat.format(new Date(value)) : undefined
 const detailPath = (id: string) => `/account/custom-orders/${id}`
@@ -70,7 +73,7 @@ export function CustomOrdersPanel({ customer }: { customer: string }) {
         <div><strong>{request.product_name || request.draft.productName || 'Custom design'}</strong>
           <span>{request.category_label ?? draftCategory ?? 'Custom Studio'}</span></div>
         <span>{request.reference ?? 'Draft'}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</span>
-        <span>{labels[request.status]}</span>
+        <span>{statusLabel(request.status)}</span>
         <Link className="text-link" to={detailPath(request.id)}>View details</Link>
       </article>
     })}</div>
@@ -111,11 +114,23 @@ export function CustomOrderDetail() {
     retry: false,
   })
   const configuration = useStudioConfiguration()
+  const workflow = useQuery({
+    queryKey: [...managementKey, 'customer', customer, id],
+    queryFn: () => studioManagement.workflow(id),
+    enabled: Boolean(customer && isStudioId(id) && detail.data?.submitted_at),
+    retry: false,
+  })
+  async function refreshWorkflow() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: studioOrdersKey }),
+      queryClient.invalidateQueries({ queryKey: managementKey }),
+    ])
+  }
   const cancel = useMutation({
     mutationFn: () => cancelStudioRequest(id),
     onSuccess: async () => {
       setConfirmCancel(false)
-      await queryClient.invalidateQueries({ queryKey: studioOrdersKey })
+      await refreshWorkflow()
     },
   })
   usePageMeta('Custom order details', 'View your Factory1800 Custom Studio request.', { noindex: true })
@@ -129,7 +144,7 @@ export function CustomOrderDetail() {
   return <article className="shell studio-wizard studio-order-detail">
     <Link className="studio-backlink" to={ordersPath}>My Custom Orders</Link>
     <h1>{request.product_name || request.draft.productName || 'Custom design'}</h1>
-    <p>{request.reference ?? 'Draft'} · {labels[request.status]}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
+    <p>{request.reference ?? 'Draft'} · {statusLabel(request.status)}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
     {image && <AttachmentPreview attachment={image} customer={customer} />}
     <div className="studio-review">
       <Details title="Product" rows={[
@@ -137,6 +152,7 @@ export function CustomOrderDetail() {
         ['Customisation type', (request.customisation_type ?? request.draft.type) === 'existing' ? 'Existing product' : 'Original design'],
         ['Quantity', request.quantity ?? request.draft.quantity], ['Occasion', request.design_specifications.occasion ?? request.draft.occasion],
       ]} />
+      {request.design_specifications.amendment && <Details title="Authorised specification update" rows={[["Amendment",request.design_specifications.amendment]]}/>}
       <Details title="Design preferences" rows={request.status === 'draft'
         ? Object.entries(request.draft.design ?? {}).map(([key, value]) => [category?.fields.find((field) => field.id === key)?.label ?? key, displayValue(value)])
         : request.customisation_responses.filter(({ section }) => section === 'design').map(({ definition, value }) => [definition.label, displayValue(value)])} />
@@ -161,11 +177,17 @@ export function CustomOrderDetail() {
       </section>}
       <Details title="Status history" rows={[...request.customisation_status_history]
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .map((event) => [labels[event.status], dateLabel(event.created_at)])} />
+        .map((event) => [statusLabel(event.status), dateLabel(event.created_at)])} />
     </div>
+    {workflow.data && Array.isArray(workflow.data.quotes) && <div className="studio-customer-workflow">
+      <QuotePanel id={request.id} status={request.status} quotes={workflow.data.quotes} admin={false} refresh={refreshWorkflow}/>
+      <DesignPanel request={request.id} status={request.status} designs={workflow.data.designs} admin={false} refresh={refreshWorkflow}/>
+      <Conversation request={request.id} status={request.status} messages={workflow.data.messages} refresh={refreshWorkflow}/>
+    </div>}
+    <ErrorText error={workflow.error}/>
     <div className="studio-actions">
       {request.status === 'draft' && <Button to={`${studioPath}/request?draft=${id}`}>Edit draft</Button>}
-      {['draft', 'submitted'].includes(request.status) && !confirmCancel &&
+      {customerCanCancel(request.status) && !confirmCancel &&
         <Button type="button" variant="outline" onClick={() => setConfirmCancel(true)}>Cancel request</Button>}
       {confirmCancel && <><p>Cancel this request?</p>
         <Button type="button" variant="outline" onClick={() => setConfirmCancel(false)} disabled={cancel.isPending}>Keep request</Button>

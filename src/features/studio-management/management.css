@@ -1,0 +1,73 @@
+.studio-management-columns,.studio-metric-grid{display:grid;gap:1rem;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:1rem}
+.studio-metric-grid{grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))}
+.studio-metric{display:grid;gap:.6rem;padding:1rem 1.15rem}
+.studio-metric span,.studio-management-terms,.studio-message-meta span,.studio-brief-fields dt{color:var(--muted,#665a60);font-size:.88rem}
+.studio-metric strong{font-size:1.5rem}
+.studio-management-panel{padding:1.15rem;margin:0 0 1rem;min-width:0}
+.studio-management-panel>header{padding:0;margin:0 0 1rem;display:flex;gap:.8rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.studio-management-panel h2{margin:0;font-size:1.24rem}
+.studio-management-panel h3{font-size:1.08rem;margin:.35rem 0}
+.studio-management-panel p{overflow-wrap:anywhere}
+.studio-management-chart,.studio-management-recent,.studio-management-history,.studio-message-list,.studio-workflow-files{list-style:none;padding:0;margin:.75rem 0}
+.studio-management-chart li{display:grid;grid-template-columns:minmax(5.5rem,1fr) minmax(4rem,2fr) 2rem;align-items:center;gap:.65rem;margin:.5rem 0;font-size:.88rem}
+.studio-management-chart meter{width:100%;accent-color:var(--burgundy,#73172d)}
+.studio-management-chart meter::-webkit-meter-optimum-value{background:var(--burgundy,#73172d)}
+.studio-management-recent li,.studio-management-history li{padding:.65rem 0;border-bottom:1px solid var(--border,#e6dde0)}
+.studio-management-recent li{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
+.studio-management-recent li div{display:grid}
+.studio-management-history pre{font-size:.82rem;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.studio-management-status{display:inline-block;border-radius:999px;padding:.25rem .65rem;background:#f3e8eb;color:#69233a;font-size:.78rem;font-weight:650}
+.studio-management-filters,.studio-management-fields,.studio-quote-line{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));align-items:end}
+.studio-management-filters{padding:1rem;margin-bottom:1rem}
+.studio-management-form{display:grid;gap:.8rem;margin:.75rem 0}
+.studio-management-form>button{justify-self:start}
+.studio-management-filters label,.studio-management-form label,.studio-management-select{display:grid;gap:.32rem;font-size:.86rem;font-weight:600}
+.studio-management-form input:not([type=checkbox]),.studio-management-form select,.studio-management-form textarea,
+.studio-management-filters input,.studio-management-filters select,.studio-management-select select{
+  width:100%;min-width:0;min-height:40px;background:white;border:1px solid #ddd3d7;border-radius:7px;padding:.46rem .6rem;color:#2b2026
+}
+.studio-management-form textarea{min-height:82px;resize:vertical}
+.studio-management-select{max-width:24rem;margin-bottom:.85rem}
+.studio-management-actions,.studio-management-pagination,.studio-management-terms{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.studio-management-pagination{margin:1rem 0;justify-content:flex-end}
+.studio-management-empty{padding:2rem;text-align:center}
+.studio-management-error{margin:.65rem 0;color:#9e232b}
+.studio-management-tabs{display:flex;gap:.45rem;flex-wrap:wrap;margin:0 0 1rem;border-bottom:1px solid #e6dde0}
+.studio-management-tabs button{padding:.65rem .85rem;background:transparent;border:0;border-bottom:2px solid transparent;font:inherit;color:inherit;cursor:pointer}
+.studio-management-tabs button[aria-pressed=true]{border-color:#73172d;color:#73172d;font-weight:650}
+.studio-request-intro{margin:0 0 1rem}
+.studio-brief-fields{display:grid;gap:.55rem;margin:0}
+.studio-brief-fields>div{display:grid;grid-template-columns:minmax(6rem,1fr) minmax(8rem,2fr);gap:.6rem}
+.studio-brief-fields dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.studio-decision,.studio-builder-field,.studio-form-preview{padding:.9rem;border:1px solid #e6dde0;border-radius:8px;margin-top:.8rem;background:#fffcfb}
+.studio-builder-field{min-width:0}
+.studio-builder-field>label,.studio-builder-field>details,.studio-builder-field>.studio-management-actions{margin-top:.65rem}
+.studio-builder-field summary{cursor:pointer;margin:.55rem 0}
+.studio-preserve-lines{white-space:pre-wrap}
+.studio-quote-preview header,.studio-message-meta{display:flex;gap:.65rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.studio-quote-preview header p{margin:.2rem 0 .65rem}
+.studio-management-terms{margin-bottom:.75rem}
+.studio-quote-totals{width:min(100%,23rem);margin:1rem 0 1rem auto}
+.studio-quote-totals div{display:flex;justify-content:space-between;gap:.65rem;padding:.4rem .25rem;border-bottom:1px solid #e6dde0}
+.studio-quote-totals div:nth-child(4){font-weight:750;background:#f3e8eb}
+.studio-quote-totals dd{margin:0;font-variant-numeric:tabular-nums}
+.studio-reset-fieldset{display:grid;gap:.8rem;border:0;padding:0;min-width:0;margin:0}
+.studio-reset-fieldset>button{justify-self:start}
+.studio-quote-line{padding:.65rem;border-bottom:1px solid #e6dde0}
+.studio-message-list li{padding:.7rem .8rem;border:1px solid #e6dde0;margin:.5rem 0;border-radius:8px}
+.studio-message-list li.studio-message-unread{border-inline-start:4px solid #73172d}
+.studio-message-list li p{margin:.4rem 0}
+.studio-workflow-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.7rem}
+.studio-workflow-files li{display:grid;justify-items:start;gap:.4rem;min-width:0;overflow-wrap:anywhere;padding:.55rem;border:1px solid #e6dde0;border-radius:8px}
+.studio-workflow-files button.text-link{text-align:left}
+.studio-workflow-files img{display:block;width:100%;height:150px;object-fit:contain;background:#f5eff0;border-radius:5px}
+.studio-category-name img,.studio-category-edit-image{width:4rem;height:4rem;object-fit:cover;border-radius:6px;margin-inline-end:.6rem;vertical-align:middle}
+.studio-management-form label.studio-manage-check{display:flex;gap:.5rem;align-items:center}
+.studio-form-preview{display:grid;gap:.75rem}
+.studio-customer-workflow{display:grid;gap:.75rem;margin:1.25rem 0}
+.studio-customer-workflow .studio-management-panel{background:white;border:1px solid #e6dde0;border-radius:10px;margin:0}
+.studio-customer-workflow button.admin-button{border:1px solid #ddd3d7;border-radius:6px;padding:.55rem .8rem;background:#fff;color:#451522;font:inherit;cursor:pointer}
+.studio-customer-workflow button.admin-button.primary{background:#73172d;color:white;border-color:#73172d}
+.studio-customer-workflow button:disabled{opacity:.6;cursor:not-allowed}
+@media(max-width:650px){.studio-management-columns{grid-template-columns:minmax(0,1fr)}.studio-management-panel{padding:.9rem}.studio-management-filters,.studio-management-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-quote-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:400px){.studio-management-filters,.studio-management-fields{grid-template-columns:minmax(0,1fr)}}

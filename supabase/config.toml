@@ -27,3 +27,6 @@ verify_jwt = true
 
 [functions.customisation-cleanup]
 verify_jwt = false
+
+[functions.customisation-quotation-pdf]
+verify_jwt = false

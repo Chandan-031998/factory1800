@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { requireSupabase } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import type { StudioConfiguration, StudioField } from './config'
+import type { WorkflowStatus } from '../studio-management/api'
 import type { ReferenceAttachment, StudioDraft } from './draft'
-import { referenceFileType } from './files'
+import { hasReferenceSignature, referenceFileType } from './files'
 
 export const studioBucket = 'customisation-references'
 export const studioOrdersKey = ['customisation-orders'] as const
@@ -21,7 +22,8 @@ export interface StudioAttachment {
 export interface StudioRequest {
   id: string
   reference: string | null
-  status: 'draft' | 'submitted' | 'under_review' | 'cancelled' | 'closed'
+  status: WorkflowStatus
+  product_id?: string | null
   product_name: string | null
   category_label: string | null
   subcategory: string | null
@@ -40,7 +42,7 @@ export interface StudioRequest {
   submitted_at: string | null
   draft_revision: string
   draft: Partial<StudioDraft>
-  design_specifications: { occasion?: string; references?: string }
+  design_specifications: { occasion?: string; references?: string; amendment?: string }
   customisation_attachments?: StudioAttachment[]
 }
 
@@ -115,15 +117,6 @@ export async function uploadStudioAttachment(target: string, attachment: Referen
     }
   }
   return reserved
-}
-
-async function hasReferenceSignature(file: File, mime: string) {
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  const text = new TextDecoder('ascii').decode(bytes)
-  if (mime === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
-  if (mime === 'image/png') return [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value)
-  if (mime === 'image/webp') return text.startsWith('RIFF') && text.slice(8) === 'WEBP'
-  return text.startsWith('%PDF-')
 }
 
 export async function removeStudioAttachment(target: string, attachment: StudioAttachment) {

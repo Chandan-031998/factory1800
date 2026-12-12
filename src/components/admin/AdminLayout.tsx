@@ -5,6 +5,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query'
 import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Undo2,Star,Mail,UserRound,Image,TicketPercent,ChevronDown} from 'lucide-react'
 import {BrandLogo} from '../BrandLogo'
 import {VendorNavigation} from './VendorNavigation'
+import {StudioNavigation} from '../../features/studio-management/Navigation'
 import {AdminProvider} from '../../context/AdminContext'
 import {useAuth} from '../../context/AuthContext'
 import {authService} from '../../services/auth'
@@ -48,7 +49,7 @@ function AdminShell(){
   return <div className={`admin-shell ${sidebarCollapsed?'is-collapsed':''}`}>
     <aside className={`admin-sidebar ${mobile?'is-open':''}`}><header><BrandLogo alt="FACTORY1800"/><button onClick={()=>setCollapsed(value=>!value)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</button><button className="admin-mobile-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><X/></button></header>
       <nav aria-label="Admin navigation">
-        {groups.map(group=><Fragment key={group.label}><section><h2>{group.label}</h2>{group.items.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>{group.label==='Sales'&&<VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/>}</Fragment>)}
+        {groups.map(group=><Fragment key={group.label}><section><h2>{group.label}</h2>{group.items.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>{group.label==='Sales'&&<><VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/><StudioNavigation collapsed={sidebarCollapsed} expand={()=>setCollapsed(false)}/></>}</Fragment>)}
       </nav>
       <footer><a className="admin-sidebar-website" aria-label="View Website" href="/" target="_blank" rel="noreferrer"><ExternalLink/><span>View Website</span></a><button className="admin-sidebar-logout" aria-label={loggingOut?'Signing out…':'Logout'} onClick={()=>void logout()} disabled={loggingOut}><LogOut/><span>{loggingOut?'Signing out…':'Logout'}</span></button></footer>
     </aside>
