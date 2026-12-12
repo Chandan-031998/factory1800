@@ -33,6 +33,9 @@ const StudioAdminCategories = lazy(() => import('./features/studio-management/Co
 const StudioAdminForms = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminForms })))
 const StudioAdminSettings = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminSettings })))
 
+const SellerStudio = lazy(() => import('./features/studio-manufacturing/SellerStudio'))
+const StudioManufacturers = lazy(() => import('./features/studio-manufacturing/AdminManufacturing'))
+
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
 export default function App() {
@@ -46,7 +49,7 @@ export default function App() {
     <Route path="request" element={<StudioWizard/>}/>
     <Route path="confirmation" element={<StudioConfirmation/>}/>
   </Route>
-  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/></Route>{['about','contact','faqs','shipping','returns','privacy','terms','saree-care','size-guide','cancellation'].map(path=><Route key={path} path={path} element={<InfoPage/>}/>) }<Route path="*" element={<NotFound/>}/></Route>
+  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/><Route path="seller/custom-orders/:section?/:assignment?" element={<SellerStudio/>}/></Route>{['about','contact','faqs','shipping','returns','privacy','terms','saree-care','size-guide','cancellation'].map(path=><Route key={path} path={path} element={<InfoPage/>}/>) }<Route path="*" element={<NotFound/>}/></Route>
   <Route path="login" element={<Auth/>}/><Route path="register" element={<Auth/>}/><Route path="forgot-password" element={<Auth/>}/><Route path="reset-password" element={<Auth/>}/><Route path="auth/callback" element={<AuthCallback/>}/><Route path="admin/login" element={<AdminLogin/>}/>
   <Route element={<AdminRoute/>}><Route path="admin" element={<AdminLayout/>}>
     <Route index element={<Navigate to="dashboard" replace/>}/><Route path="dashboard" element={<AdminOverview/>}/>
@@ -59,6 +62,7 @@ export default function App() {
       {(['requests','quotations','designs','production'] as const).map(queue => <Route key={queue} path={queue} element={<StudioAdminQueue queue={queue}/>}/>)}
       <Route path="requests/:id" element={<StudioAdminRequest/>}/>
       <Route path="categories" element={<StudioAdminCategories/>}/>
+      <Route path="manufacturers" element={<StudioManufacturers/>}/>
       <Route path="forms" element={<StudioAdminForms/>}/>
       <Route path="settings" element={<StudioAdminSettings/>}/>
     </Route>

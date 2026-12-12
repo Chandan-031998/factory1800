@@ -10,11 +10,14 @@ import { useTask } from './useTask'
 import { Conversation } from './Conversation'
 import { QuotePanel } from './QuotePanel'
 import { DesignPanel } from './DesignPanel'
+import { RequestManufacturing } from '../studio-manufacturing/AdminManufacturing'
+import { manufacturing, manufacturingKey } from '../studio-manufacturing/api'
+import { ProductionDesk } from '../studio-manufacturing/ProductionDesk'
 import './management.css'
 
-type Tab = 'brief' | 'quotations' | 'designs' | 'communication' | 'production'
+type Tab = 'brief' | 'quotations' | 'designs' | 'communication' | 'manufacturing' | 'production'
 const tabs: [Tab, string][] = [['brief','Request details'],['quotations','Quotations'],['designs','Design approvals'],
-  ['communication','Communication'],['production','Production']]
+  ['communication','Communication'],['manufacturing','Manufacturing'],['production','Production']]
 export default function AdminRequest() {
   const { id = '' } = useParams()
   const client = useQueryClient()
@@ -23,7 +26,8 @@ export default function AdminRequest() {
   const request = useQuery({ queryKey: [...managementKey,'request',id], queryFn: () => studioManagement.request(id), enabled: isStudioId(id), retry: false })
   const workflow = useQuery({ queryKey: [...managementKey,'workflow',id], queryFn: () => studioManagement.workflow(id), enabled: isStudioId(id), retry: false })
   async function refresh() {
-    await Promise.all([client.invalidateQueries({ queryKey: managementKey }), client.invalidateQueries({ queryKey: studioOrdersKey })])
+    await Promise.all([client.invalidateQueries({ queryKey: managementKey }), client.invalidateQueries({ queryKey: studioOrdersKey }),
+      client.invalidateQueries({ queryKey: manufacturingKey })])
   }
   if (!isStudioId(id)) return <p role="alert">Invalid Custom Studio request.</p>
   const error = request.error ?? workflow.error
@@ -58,6 +62,7 @@ export default function AdminRequest() {
     {tab === 'designs' && <DesignPanel request={id} status={r.status} designs={w.designs} admin refresh={refresh}/>}
     {tab === 'communication' && <><Conversation request={id} status={r.status} messages={w.messages} refresh={refresh}/>
       <InternalNotes request={id} workflow={w} refresh={refresh}/></>}
+    {tab === 'manufacturing' && <RequestManufacturing request={r} refresh={refresh}/>}
     {tab === 'production' && <Production request={r} workflow={w} refresh={refresh}/>}
   </>
 }
@@ -182,14 +187,16 @@ function InternalNotes({ request, workflow, refresh }: { request: string; workfl
 }
 
 function Production({ request, workflow, refresh }: { request: StudioRequestDetail; workflow: Workflow; refresh: () => Promise<unknown> }) {
-  const [confirm, setConfirm] = useState<'await_payment'|'confirm_payment'|'start_production'|'complete_production'|null>(null)
+  const [confirm, setConfirm] = useState<'await_payment'|'confirm_payment'|'start_production'|null>(null)
   const { busy,error,run } = useTask()
   const quote = workflow.quotes.find(item => item.status==='accepted')
   const design = workflow.designs.find(item => item.sent_at)
   const order = workflow.production
+  const production = useQuery({ queryKey: [...manufacturingKey,'admin',request.id],
+    queryFn: () => manufacturing.admin(request.id), enabled: Boolean(order), retry: false })
   const actions = { await_payment:'Mark awaiting payment',confirm_payment:'Verify payment and confirm order',
-    start_production:'Start production',complete_production:'Complete production' } as const
-  return <AdminSection title="Production and payment">
+    start_production:'Start production' } as const
+  return <><AdminSection title="Production and payment">
     <BriefFields fields={[
       ['Accepted quotation',quote?.number],['Latest design',design ? `Version ${design.version} · ${design.status.replaceAll('_',' ')}` : null],
       ['Required advance',money(quote?.advance_paise)],['Production status',order ? <Status value={order.status}/> : null],
@@ -201,7 +208,6 @@ function Production({ request, workflow, refresh }: { request: StudioRequestDeta
       {['design_approved','awaiting_payment'].includes(request.status) && <button type="button" className="admin-button primary"
         onClick={() => setConfirm('confirm_payment')}>{actions.confirm_payment}</button>}
       {request.status==='confirmed' && <button type="button" className="admin-button primary" onClick={() => setConfirm('start_production')}>{actions.start_production}</button>}
-      {request.status==='in_production' && <button type="button" className="admin-button primary" onClick={() => setConfirm('complete_production')}>{actions.complete_production}</button>}
     </div>
     {confirm && <form className="studio-management-form studio-decision" key={confirm} onSubmit={event => {
       event.preventDefault()
@@ -226,4 +232,8 @@ function Production({ request, workflow, refresh }: { request: StudioRequestDeta
     </form>}
     <ErrorText error={error}/>
   </AdminSection>
+    {order && production.isLoading && <p role="status">Loading manufacturing progress…</p>}
+    <ErrorText error={production.error}/>
+    {production.data?.production && <ProductionDesk order={production.data.production} admin refresh={refresh}/>}
+  </>
 }

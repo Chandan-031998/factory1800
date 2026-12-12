@@ -1,0 +1,30 @@
+.studio-seller{padding-top:2rem;padding-bottom:3rem}
+.studio-seller-header{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.2rem}
+.studio-seller-header h1{margin:.1rem 0;font-size:clamp(1.8rem,4vw,2.8rem)}
+.studio-seller-header p{margin:0;color:#665a60}
+.studio-seller-header label{display:grid;gap:.35rem;min-width:min(100%,15rem)}
+.studio-seller-header select{background:white;border:1px solid #ddd3d7;border-radius:7px;padding:.55rem .65rem}
+.studio-seller-nav,.studio-production-stages{display:flex;flex-wrap:wrap;gap:.55rem;padding:0;margin:0 0 1.1rem;list-style:none}
+.studio-seller-nav a,.studio-production-stages li{font-size:.83rem;padding:.5rem .7rem;border:1px solid #e6dde0;border-radius:6px;background:white}
+.studio-seller-nav a.active,.studio-production-stages [aria-current=step]{background:#73172d;color:white;border-color:#73172d}
+.studio-production-stages li[data-complete=true]{background:#e8f1ea;color:#265033;border-color:#cadfce}
+.studio-seller .studio-management-panel{background:#fff;border:1px solid #e6dde0;border-radius:10px}
+.studio-seller button.admin-button{border:1px solid #ddd3d7;border-radius:6px;padding:.55rem .8rem;background:#fff;color:#451522;font:inherit;cursor:pointer}
+.studio-seller button.admin-button.primary{background:#73172d;color:white;border-color:#73172d}
+.studio-seller button:disabled{opacity:.55;cursor:not-allowed}
+.studio-seller-assignments{list-style:none;padding:0;margin:0}
+.studio-seller-assignments li{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem .2rem;border-bottom:1px solid #e6dde0}
+.studio-seller-assignments li>div{display:grid;gap:.2rem}
+.studio-category-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.5rem}
+.studio-evidence-picker{display:grid;gap:.35rem;font-size:.85rem;margin:.7rem 0}
+.studio-evidence-picker input{width:100%;border:1px solid #ddd3d7;border-radius:7px;padding:.45rem}
+.studio-manufacturing-table td small{display:block}
+.studio-vendor-checks{display:grid;gap:.55rem}
+.studio-vendor-checks label{display:flex;align-items:start;gap:.6rem;font-weight:500}
+.studio-manufacturing-filter{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}
+.studio-manufacturing-filter label{flex:1 1 11rem}
+.studio-capability-review-list{display:grid;gap:.8rem}
+.studio-capability-review-list details{border:1px solid #e6dde0;border-radius:8px;padding:.7rem}
+.studio-capability-review-list summary{cursor:pointer;padding:.45rem}
+.studio-management-panel address{font-style:normal;line-height:1.5;padding:.7rem;background:#fff8f9;border-radius:8px}
+@media(max-width:520px){.studio-seller-header{align-items:start}.studio-seller-assignments li{align-items:start}.studio-seller-nav a{font-size:.8rem;padding:.42rem .55rem}}

@@ -16,6 +16,9 @@ import { QuotePanel } from '../studio-management/QuotePanel'
 import { DesignPanel } from '../studio-management/DesignPanel'
 import { Conversation } from '../studio-management/Conversation'
 import { ErrorText } from '../studio-management/shared'
+import { manufacturing, manufacturingKey } from '../studio-manufacturing/api'
+import { ShipmentTracking } from '../studio-manufacturing/ProductionDesk'
+import { stageName } from '../studio-manufacturing/format'
 import '../studio-management/management.css'
 import './studio.css'
 
@@ -120,10 +123,15 @@ export function CustomOrderDetail() {
     enabled: Boolean(customer && isStudioId(id) && detail.data?.submitted_at),
     retry: false,
   })
+  const shipping = useQuery({ queryKey: [...manufacturingKey,'shipping',customer,id],
+    queryFn: () => manufacturing.shipping(id),
+    enabled: Boolean(customer && detail.data?.submitted_at && ['confirmed','in_production','completed'].includes(detail.data.status)),
+    retry: false })
   async function refreshWorkflow() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: studioOrdersKey }),
       queryClient.invalidateQueries({ queryKey: managementKey }),
+      queryClient.invalidateQueries({ queryKey: manufacturingKey }),
     ])
   }
   const cancel = useMutation({
@@ -174,6 +182,12 @@ export function CustomOrderDetail() {
       ]} />
       {attachments.length > 0 && <section className="studio-review__section"><h2>Reference files</h2>
         <ul>{attachments.map((attachment) => <DownloadReference key={attachment.id} attachment={attachment} />)}</ul>
+      </section>}
+      {shipping.data?.stage && <section className="studio-review__section">
+        <h2>Production and delivery</h2>
+        <p>{stageName(shipping.data.stage)}{shipping.data.planned_delivery_date && <> · Expected {dateLabel(shipping.data.planned_delivery_date)}</>}</p>
+        {shipping.data.shipment && <ShipmentTracking shipment={shipping.data.shipment}/>}
+        {request.reference && <Link className="text-link" to={`/track-order?number=${encodeURIComponent(request.reference)}`}>Track this order</Link>}
       </section>}
       <Details title="Status history" rows={[...request.customisation_status_history]
         .sort((a, b) => a.created_at.localeCompare(b.created_at))

@@ -11,6 +11,7 @@ import { ProductCard } from '../components/products/ProductCard'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { notificationService } from '../services/notifications'
 import { CustomOrdersPanel } from '../features/custom-studio/CustomOrders'
+import { manufacturing, manufacturingKey, sellerStudioPath } from '../features/studio-manufacturing/api'
 import { isStudioId } from '../features/custom-studio/draft'
 
 const tabs = [['Profile', UserRound], ['Orders', Package], ['My Custom Orders', Package], ['Addresses', MapPin], ['Wishlist', Heart], ['Recently viewed', Clock], ['Returns', RotateCcw], ['Notifications', Bell], ['Security', ShieldCheck]] as const
@@ -18,6 +19,8 @@ export default function Account() {
   usePageMeta('My Account', 'Manage your factory1800 account, orders, addresses and security.')
   const [search, setSearch] = useSearchParams()
   const [selected, setSelected] = useState('Profile'), { user } = useAuth(), navigate = useNavigate()
+  const vendorAccounts = useQuery({ queryKey: [...manufacturingKey,'vendor-accounts',user?.id],
+    queryFn: manufacturing.accounts, enabled: Boolean(user), retry: false })
   const tab = search.get('tab') === 'custom-orders' ? 'My Custom Orders' : selected
   const setTab = (label: string) => {
     setSelected(label)
@@ -25,7 +28,7 @@ export default function Account() {
     else if (search.has('tab')) setSearch({}, { replace: true })
   }
   const signOut = async () => { await authService.signOut(); navigate('/') }
-  return <div className="page-shell account-page"><header className="simple-page-header"><span>Your factory1800 space</span><h1>My account</h1><p>{user?.email}</p></header><div className="account-layout"><nav>{tabs.map(([label, Icon]) => <button className={tab === label ? 'is-active' : ''} onClick={() => setTab(label)} key={label}><Icon />{label}</button>)}<button onClick={() => void signOut()}><LogOut />Sign out</button></nav><section><h2>{tab}</h2>{tab === 'Profile' && <ProfilePanel />}{tab === 'Orders' && <OrdersPanel />}{tab === 'My Custom Orders' && <CustomOrdersPanel customer={user!.id} />}{tab === 'Addresses' && <AddressesPanel userId={user!.id} />}{tab === 'Wishlist' && <div className="demo-panel"><p>Your saved pieces are available in the dedicated wishlist.</p><Link className="button button--outline" to="/wishlist">Open wishlist</Link></div>}{tab === 'Recently viewed' && <RecentPanel />}{tab === 'Returns' && <ReturnsPanel />}{tab === 'Notifications'&&<NotificationsPanel/>}{tab === 'Security' && <SecurityPanel />}</section></div></div>
+  return <div className="page-shell account-page"><header className="simple-page-header"><span>Your factory1800 space</span><h1>My account</h1><p>{user?.email}</p></header><div className="account-layout"><nav>{tabs.map(([label, Icon]) => <button className={tab === label ? 'is-active' : ''} onClick={() => setTab(label)} key={label}><Icon />{label}</button>)}{Boolean(vendorAccounts.data?.length) && <button type="button" onClick={() => navigate(sellerStudioPath)}><Package />Seller Custom Orders</button>}<button onClick={() => void signOut()}><LogOut />Sign out</button></nav><section><h2>{tab}</h2>{tab === 'Profile' && <ProfilePanel />}{tab === 'Orders' && <OrdersPanel />}{tab === 'My Custom Orders' && <CustomOrdersPanel customer={user!.id} />}{tab === 'Addresses' && <AddressesPanel userId={user!.id} />}{tab === 'Wishlist' && <div className="demo-panel"><p>Your saved pieces are available in the dedicated wishlist.</p><Link className="button button--outline" to="/wishlist">Open wishlist</Link></div>}{tab === 'Recently viewed' && <RecentPanel />}{tab === 'Returns' && <ReturnsPanel />}{tab === 'Notifications'&&<NotificationsPanel/>}{tab === 'Security' && <SecurityPanel />}</section></div></div>
 }
 
 function ProfilePanel() {

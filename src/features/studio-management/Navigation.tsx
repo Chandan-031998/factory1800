@@ -1,12 +1,12 @@
 import { useId, useState } from 'react'
 import { NavLink, useMatch } from 'react-router-dom'
-import { ChevronDown, ClipboardList, Factory, FileCheck, FileText, FolderTree, LayoutDashboard, Settings, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ChevronDown, ClipboardList, Factory, FileCheck, FileText, FolderTree, LayoutDashboard, Settings, SlidersHorizontal, Sparkles, Store } from 'lucide-react'
 import { managementPath } from './api'
 
 const links = [
   ['Overview', '', LayoutDashboard], ['Customisation Requests', 'requests', ClipboardList], ['Quotations', 'quotations', FileText],
   ['Design Approvals', 'designs', FileCheck], ['Production Orders', 'production', Factory], ['Categories', 'categories', FolderTree],
-  ['Form Builder', 'forms', SlidersHorizontal], ['Settings', 'settings', Settings],
+  ['Manufacturers', 'manufacturers', Store], ['Form Builder', 'forms', SlidersHorizontal], ['Settings', 'settings', Settings],
 ] as const
 
 export function StudioNavigation({ collapsed, expand }: { collapsed: boolean; expand: () => void }) {

@@ -84,6 +84,17 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      studio_vendor_accounts: { Args: Record<string, never>; Returns: Json }
+      studio_vendor_portal: { Args: { target: string }; Returns: Json }
+      studio_manufacturing_admin: { Args: { target?: string }; Returns: Json }
+      studio_customer_shipping: { Args: { target: string }; Returns: Json }
+      studio_capability_save: { Args: { target: string; payload: Json }; Returns: undefined }
+      studio_capability_review: { Args: { target: string; approved: boolean; note: string }; Returns: undefined }
+      studio_production_template_save: { Args: { target: string; plan: string[]; inspect: boolean }; Returns: undefined }
+      studio_assignment_action: { Args: { target: string; operation: string; payload: Json }; Returns: Json }
+      studio_production_action: { Args: { target: string; operation: string; payload: Json }; Returns: Json }
+      studio_manufacturing_file_reserve: { Args: { parent: string; target: string; payload: Json }; Returns: Json }
+      studio_manufacturing_file_remove: { Args: { target: string }; Returns: undefined }
       customisation_workflow_detail: { Args: { target: string }; Returns: Json }
       customisation_workflow_action: { Args: { target: string; operation: string; payload: Json }; Returns: Json }
       customisation_admin_overview: { Args: Record<string, never>; Returns: Json }
