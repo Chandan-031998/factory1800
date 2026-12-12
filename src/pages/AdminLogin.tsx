@@ -6,41 +6,36 @@ import { authService } from '../services/auth'
 import { adminService } from '../services/admin'
 import { useAuth } from '../context/AuthContext'
 import { BrandLogo } from '../components/BrandLogo'
+import { adminReturnPath, hasAdminMfa, requiresAdminMfa } from '../lib/adminMfa'
 import { usePageMeta } from '../hooks/usePageMeta'
 import '../styles/admin.css'
 
 export default function AdminLogin() {
-  const { user } = useAuth()
+  const { user, session } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [error, setError] = useState(String(location.state?.accessError ?? ''))
   const [busy, setBusy] = useState(false)
-  const [mfaReady, setMfaReady] = useState(Boolean(location.state?.mfaRequired))
-  const [authenticatedAdmin, setAuthenticatedAdmin] = useState(false)
-  const requiresMfa = import.meta.env.PROD || mfaReady
+  const returnTo = adminReturnPath(location.state?.returnTo)
+  const requiresMfa = requiresAdminMfa(new URL(returnTo, window.location.origin).pathname) || Boolean(location.state?.mfaRequired)
+  const mfaVerified = hasAdminMfa(session)
   const sessionAccess = useQuery({
     queryKey: ['admin-login-access', user?.id],
     queryFn: () => adminService.verifyAccess(),
     enabled: Boolean(user),
     retry: false,
   })
-  const sessionMfa = useQuery({
-    queryKey: ['admin-login-mfa', user?.id],
-    queryFn: () => adminService.requireMfa(),
-    enabled: Boolean(user) && Boolean(sessionAccess.data?.allowed) && requiresMfa,
-    retry: false,
-  })
   usePageMeta('Admin sign in', 'Secure role-verified access to factory1800 administration.', { noindex: true })
 
-  if (user && (sessionAccess.isPending || (sessionAccess.data?.allowed && requiresMfa && sessionMfa.isLoading))) return <div className="page-loader" role="status"><span /><span /><span /><p>Verifying admin access…</p></div>
-  if (user && sessionAccess.data?.allowed && (!requiresMfa || sessionMfa.data)) return <Navigate to="/admin/dashboard" replace />
+  if (user && sessionAccess.isPending) return <div className="page-loader" role="status"><span /><span /><span /><p>Verifying admin access…</p></div>
+  if (user && sessionAccess.data?.allowed && (!requiresMfa || mfaVerified)) return <Navigate to={returnTo} replace />
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setBusy(true)
     setError('')
     const form = new FormData(event.currentTarget)
-    const { error: signInError } = await authService.signIn(String(form.get('email')).trim(), String(form.get('password')))
+    const { data, error: signInError } = await authService.signIn(String(form.get('email')).trim(), String(form.get('password')))
     if (signInError) {
       setError(signInError.message)
       setBusy(false)
@@ -54,16 +49,11 @@ export default function AdminLogin() {
         setBusy(false)
         return
       }
-      setAuthenticatedAdmin(true)
-      if (import.meta.env.PROD) {
-        const hasMfa = await adminService.requireMfa()
-        if (!hasMfa) {
-          setMfaReady(true)
-          setBusy(false)
-          return
-        }
+      if (requiresMfa && !hasAdminMfa(data.session)) {
+        setBusy(false)
+        return
       }
-      navigate('/admin/dashboard', { replace: true })
+      navigate(returnTo, { replace: true })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to verify admin access.')
       setBusy(false)
@@ -74,14 +64,9 @@ export default function AdminLogin() {
     ? 'This signed-in account does not have an assigned FACT18 admin role.'
     : user && sessionAccess.isError
       ? `Unable to verify this account’s admin role: ${sessionAccess.error.message}`
-      : user && sessionMfa.isError
-        ? `Unable to verify multi-factor authentication: ${sessionMfa.error.message}`
       : error
 
-  const showMfa = Boolean(
-    (requiresMfa && user && sessionAccess.data?.allowed && sessionMfa.data === false)
-    || (mfaReady && authenticatedAdmin),
-  )
+  const showMfa = requiresMfa && Boolean(user && sessionAccess.data?.allowed) && !mfaVerified
 
   return <div className="admin-login">
     <aside className="admin-login__editorial">
@@ -100,7 +85,7 @@ export default function AdminLogin() {
       </header>
 
       <div className="admin-login__content">
-        {showMfa ? <MfaVerification onVerified={() => navigate('/admin/dashboard', { replace: true })} /> : <>
+        {showMfa ? <MfaVerification /> : <>
           <div className="admin-login__heading">
             <h1>Welcome back.</h1>
             <p>Sign in with your assigned administrator account to continue.</p>
@@ -135,7 +120,7 @@ export default function AdminLogin() {
 
 type TotpEnrollment = { id: string; qrCode: string; secret: string }
 
-function MfaVerification({ onVerified }: { onVerified: () => void }) {
+function MfaVerification() {
   const [factorId, setFactorId] = useState('')
   const [enrollment, setEnrollment] = useState<TotpEnrollment | null>(null)
   const [loading, setLoading] = useState(true)
@@ -190,13 +175,16 @@ function MfaVerification({ onVerified }: { onVerified: () => void }) {
       setBusy(false)
       return
     }
-    onVerified()
+    // AuthProvider receives the upgraded session before redirecting.
   }
 
   const signOut = async () => {
     setBusy(true)
-    await authService.signOut()
-    window.location.assign('/admin/login')
+    const { error: signOutError } = await authService.signOut()
+    if (signOutError) {
+      setError(signOutError.message)
+      setBusy(false)
+    }
   }
 
   if (loading) return <div className="admin-login__mfa-loading" role="status">Checking multi-factor authentication…</div>
@@ -205,7 +193,7 @@ function MfaVerification({ onVerified }: { onVerified: () => void }) {
     <div className="admin-login__heading">
       <KeyRound aria-hidden="true" />
       <h1>{factorId ? (enrollment ? 'Secure your account.' : 'Verify it’s you.') : 'Secure your account.'}</h1>
-      <p>{factorId ? (enrollment ? 'Scan this QR code in an authenticator app, then enter its six-digit code.' : 'Enter the six-digit code from your authenticator app.') : 'Production administration requires an authenticator app before access can be granted.'}</p>
+      <p>{factorId ? (enrollment ? 'Scan this QR code in an authenticator app, then enter its six-digit code.' : 'Enter the six-digit code from your authenticator app.') : 'Set up an authenticator app to continue to this admin page.'}</p>
     </div>
 
     {!factorId && <button className="admin-login__setup" type="button" disabled={busy} onClick={() => void beginEnrollment()}>

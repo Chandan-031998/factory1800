@@ -1,5 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { hasAdminMfa, requiresAdminMfa } from '../../lib/adminMfa'
 import { adminService } from '../../services/admin'
-export function AdminRoute(){const {user,loading}=useAuth();const access=useQuery({queryKey:['admin-access',user?.id],queryFn:()=>adminService.verifyAccess(),enabled:Boolean(user),retry:false});const mfa=useQuery({queryKey:['admin-mfa',user?.id],queryFn:()=>adminService.requireMfa(),enabled:Boolean(user)&&Boolean(access.data?.allowed),retry:false});if(loading||access.isLoading||mfa.isLoading)return <div className="page-loader" role="status"><span/><span/><span/><p>Verifying admin access…</p></div>;if(!user)return <Navigate to="/admin/login" replace/>;if(access.isError)return <Navigate to="/admin/login" replace state={{accessError:access.error.message}}/>;if(!access.data?.allowed)return <Navigate to="/admin/login" replace state={{accessError:'This account does not have an assigned FACT18 admin role.'}}/>;if(import.meta.env.PROD&&!mfa.data)return <Navigate to="/admin/login" replace state={{mfaRequired:true}}/>;return <Outlet/>}
+
+export function AdminRoute() {
+  const { user, session, loading } = useAuth()
+  const { pathname, search, hash } = useLocation()
+  const returnTo = pathname + search + hash
+  const mfaRequired = requiresAdminMfa(pathname)
+  const access = useQuery({
+    queryKey: ['admin-access', user?.id],
+    queryFn: () => adminService.verifyAccess(),
+    enabled: Boolean(user),
+    retry: false,
+  })
+
+  if (loading || access.isLoading) return <div className="page-loader" role="status"><span/><span/><span/><p>Verifying admin access…</p></div>
+  if (!user) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired }} />
+  if (access.isError) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired, accessError: access.error.message }} />
+  if (!access.data?.allowed) return <Navigate to="/admin/login" replace state={{ accessError: 'This account does not have an assigned FACT18 admin role.' }} />
+  if (mfaRequired && !hasAdminMfa(session)) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired }} />
+  return <Outlet />
+}

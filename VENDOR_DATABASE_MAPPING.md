@@ -1,0 +1,25 @@
+# Factory1800 vendor database mapping
+
+The storefront environment and Supabase CLI resolve to the same linked project. The CLI generated database types and inspected PostgreSQL catalog metadata in a read-only transaction. The unauthenticated schema endpoint requires a secret key, while ordinary catalogue queries accept the storefront publishable key. No vendor identities, document contents, or bank account values were fetched during inspection.
+
+| Area | Confirmed linked schema | Integration implications |
+| --- | --- | --- |
+| Identity | `vendors.created_by_user_id` references Auth. `vendor_users` ties a user to a vendor with `owner` or `member`. The storefront uses `get_my_roles()` and `is_administrator()` against its existing `admin` role. | Seller membership and admin access are independent. The admin review endpoint must reject self-review. |
+| Account status | `vendors.status` is checked text with `draft`, `pending_verification`, `under_review`, `approved`, `rejected` and `suspended`. Onboarding uses `onboarding_completed` and `onboarding_step` (1–7). | There was no matching approval RPC, submission timestamp, reviewer or separate active flag. |
+| Verification evidence | `vendor_addresses` uses `registered`, `pickup`, `return`. `vendor_documents` has `document_type`, `storage_path` and `pending`, `verified`, `rejected` statuses. `vendor_bank_accounts.encrypted_account_number` is the stored account field. `vendor_agreements` records agreement version, acceptance time and signer. | The schema has no dedicated GSTIN, PAN, account verification or document version fields. Review must use actual supporting evidence and avoid returning bank secrets. |
+| Categories | `vendor_categories(vendor_id, category_id)` links existing `categories`. Subcategories use `categories.parent_id`. The linked attribute engine uses `category_attribute_groups`, `category_attributes` and `vendor_product_attributes`. | Vendor category links currently carry no approval state. Preserve the existing category IDs. |
+| Products and inventory | `vendor_products` has its own SKU, submitted price, quantity and `approval_status` (`draft`, `submitted`, `under_review`, `approved`, `rejected`, `archived`, `inactive`). Children include `vendor_product_variants`, `vendor_product_media` and `vendor_inventory_movements`. `adjust_vendor_product_stock` exists. | No confirmed mapping to public `products` or `product_variants`. The public `search_catalog` uses the storefront's published catalogue. |
+| Orders | `vendor_orders` has a per-vendor unique `source_order_reference`, with `vendor_order_items` and `vendor_order_status_history`. `vendor_shipments` and `vendor_shipment_tracking` handle logistics. | The checked schema has no trigger allocating storefront orders to vendors. The source reference is not a verified foreign key to the storefront's `orders`. |
+| Procurement and returns | `vendor_custom_requests`, `vendor_quotes`, `vendor_quote_items` and `vendor_return_cases` exist. | No purchase order relation was found. Custom Studio's checked-in submission handler stores draft state and surfaces submission feedback locally. |
+| Finance and promotions | `commission_rules`, `vendor_transactions`, `vendor_settlements` and `vendor_promotion_requests` exist. | No linked payout or marketplace publication operation was found during this inspection. The existing storefront coupons remain the public promotion engine. |
+| Notifications and support | `vendor_notifications`, `vendor_notification_preferences`, `vendor_support_tickets`, `vendor_support_messages`, and existing `audit_logs` are available. | Vendor account events can be written to the existing vendor inbox and audit log together. Vendor tables are not in the Realtime publication. |
+
+## Storage and current submission
+
+The seven hosted buckets are public `product-images`, `category-images`, `collection-images`, `website-banners` and private `customer-avatars`, `invoices`, `return-attachments`. No Seller Central document or draft-media bucket exists in the linked project. No Seller Central paths could be verified. Only catalogue and category buckets held objects at inspection time.
+
+The linked database showed one vendor with `onboarding_completed=true` and `status='pending_verification'`. It had zero linked address, document, bank account, category selection and agreement rows. The completion flag alone cannot authorize approval.
+
+## Permissions at inspection
+
+Vendor relations had RLS enabled. Vendor members could read their own records. The linked policies did not give the existing admin role review access. Vendor document and category rows allowed member writes without protecting verification fields. Product policies and the stock RPC checked membership, and product operations lacked a complete account-status gate. These are review-migration requirements. The Seller Central source and integration guides were unavailable, so its upload path, agreement-version contract and status-query refresh code could not be verified.

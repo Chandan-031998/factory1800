@@ -30,9 +30,6 @@ export const authService = {
     if (error) throw error
     return data
   },
-  getAssuranceLevel() {
-    return requireSupabase().auth.mfa.getAuthenticatorAssuranceLevel()
-  },
   listMfaFactors() {
     return requireSupabase().auth.mfa.listFactors()
   },

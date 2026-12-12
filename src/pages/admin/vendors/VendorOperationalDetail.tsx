@@ -1,0 +1,206 @@
+import { useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useParams } from 'react-router-dom'
+import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow, type SupportThread } from '../../../services/vendorAdmin'
+import { vendorDate, vendorMoney } from './format'
+import { ProductModeration } from './ProductModeration'
+import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
+
+function Fields({ properties }: { properties: [string, ReactNode][] }) {
+  return <dl className="admin-kv admin-vendor-breakable">
+    {properties.map(([label,value])=><div key={label} style={{display:'contents'}}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}
+  </dl>
+}
+
+function Details({ title, headings, fields, records }: {
+  title: string; headings: string[]; fields: string[]; records: OperationalRow[]
+}) {
+  return <section className="admin-panel admin-vendor-panel">
+    <header><h2>{title}</h2></header>
+    {records.length ? <VendorTable columns={headings}>{records.map(row=><tr key={row.id}>
+      {fields.map(key=><td key={key}>{row[key] === true ? 'Yes' : row[key] === false ? 'No'
+        : key==='created_at' ? vendorDate(String(row[key]??'')||null) : row[key]??'—'}</td>)}
+    </tr>)}</VendorTable> : <VendorEmpty>No {title.toLowerCase()} recorded.</VendorEmpty>}
+  </section>
+}
+
+function DetailStatus({ loading, error }: { loading: boolean; error: Error | null }) {
+  if (loading) return <VendorLoading />
+  return error && <p className="admin-error" role="alert">{error.message}</p>
+}
+
+function StockAdjustment({ id, close }: { id:string; close:()=>void }) {
+  const client = useQueryClient()
+  const [change,setChange] = useState('')
+  const [reason,setReason] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const delta = Number(change)
+  const valid = Number.isInteger(delta)&&delta!==0&&delta>=-2147483648&&delta<=2147483647
+
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      await adjustVendorInventory(id,delta,reason)
+      await client.invalidateQueries({queryKey:vendorQueryKey})
+      close()
+    } catch(problem) {
+      setError(problem instanceof Error?problem.message:'Stock adjustment failed.')
+      setBusy(false)
+    }
+  }
+
+  return <VendorDialog title="Adjust vendor product stock" close={close} busy={busy}>
+    <form onSubmit={event=>{event.preventDefault();void save()}}>
+      <label className="admin-field">Quantity change<input type="number" value={change} step="1" required disabled={busy}
+        onChange={event=>setChange(event.target.value)} /><small>Enter a negative number to decrease available stock.</small></label>
+      <label className="admin-field">Reason<textarea value={reason} maxLength={2000} required disabled={busy}
+        onChange={event=>setReason(event.target.value)} /></label>
+      {error&&<p className="admin-error" role="alert">{error}</p>}
+      <div className="admin-vendor-actions">
+        <button type="button" className="admin-button" onClick={close} disabled={busy}>Cancel</button>
+        <button type="submit" className="admin-button primary" disabled={busy||!valid||!reason.trim()}>{busy?'Saving…':'Record adjustment'}</button>
+      </div>
+    </form>
+  </VendorDialog>
+}
+
+export function VendorProductDetail() {
+  const { id='' } = useParams()
+  const [adjust,setAdjust] = useState(false)
+  const query = useQuery({queryKey:[...vendorQueryKey,'product',id],queryFn:()=>vendorOperations.product(id),retry:false})
+  const data = query.data
+  const product = data?.product
+
+  return <>
+    <VendorHeading title={String(product?.name??'Vendor product')}>
+      <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/products">Vendor Products</Link>
+        {product&&product.approval_status!=='archived'&&<button className="admin-button" type="button" onClick={()=>setAdjust(true)}>Adjust stock</button>}
+        <VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></div>
+    </VendorHeading>
+    <DetailStatus loading={query.isLoading} error={query.error} />
+    {adjust&&<StockAdjustment id={id} close={()=>setAdjust(false)} />}
+    {data && product && <>
+      <section className="admin-panel admin-vendor-panel">
+        <header><h2>Submission details</h2><VendorStatusBadge status={String(product.approval_status)} /></header>
+        <Fields properties={[
+          ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${product.vendor_id}`}>{product.store_name}</Link>],
+          ['SKU',product.sku],['Brand',product.brand],['Category',product.category_name],['Description',product.description],
+          ['Supply price',product.vendor_price],['Suggested price',product.suggested_price],['Stock',product.available_quantity],
+          ['Submitted',vendorDate(String(product.submitted_at??'')||null)],['Approval note',product.approval_notes],
+          ['Final marketplace price',typeof product.marketplace_price_paise==='number'?vendorMoney(product.marketplace_price_paise/100,'INR'):'—'],
+          ['Media items',data.media_count],
+        ]} />
+      </section>
+      <ProductModeration product={id} status={String(product.approval_status)} mediaCount={data.media_count} />
+      <section className="admin-panel admin-vendor-panel">
+        <header><h2>Product specifications</h2></header>
+        {data.attributes.length ? <Fields properties={data.attributes.map(attribute=>[
+          attribute.label, [typeof attribute.value==='string'?attribute.value:JSON.stringify(attribute.value),attribute.unit].filter(Boolean).join(' '),
+        ])} /> : <VendorEmpty>No recorded product specifications.</VendorEmpty>}
+      </section>
+      <Details title="Variants" headings={['SKU','Stock','Supply price','Suggested price','Weight','Active']}
+        fields={['sku','available_quantity','vendor_price','suggested_price','weight','is_active']} records={data.variants} />
+      <Details title="Stock movements" headings={['Recorded','Quantity change','Reason','Variant']}
+        fields={['created_at','quantity_delta','reason','variant_id']} records={data.stock_history} />
+    </>}
+  </>
+}
+
+export function VendorOrderDetail() {
+  const { id='' } = useParams()
+  const query = useQuery({queryKey:[...vendorQueryKey,'order',id],queryFn:()=>vendorOperations.order(id),retry:false})
+  const data = query.data
+  return <>
+    <VendorHeading title={String(data?.order.order_number??'Vendor order')}>
+      <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/orders">Vendor Orders</Link>
+        <VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></div>
+    </VendorHeading>
+    <DetailStatus loading={query.isLoading} error={query.error} />
+    {data && <>
+      <section className="admin-panel admin-vendor-panel"><header><h2>Order summary</h2><VendorStatusBadge status={String(data.order.status)} /></header>
+        <Fields properties={[
+          ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${data.order.vendor_id}`}>{data.order.store_name}</Link>],
+          ['Source order',data.order.source_order_reference],['Ordered',vendorDate(String(data.order.created_at))],
+          ['Payment',<VendorStatusBadge status={String(data.order.payment_status)} />],
+          ['Vendor earnings',typeof data.order.vendor_earnings==='number'&&data.order.currency?vendorMoney(data.order.vendor_earnings,data.order.currency):'—'],
+        ]} />
+      </section>
+      <Details title="Order items" headings={['Product','Variant','Quantity','Unit price','Status']}
+        fields={['product_name','variant_description','quantity','unit_price','status']} records={data.items} />
+      <Details title="Shipments" headings={['Fulfilment','Carrier','Tracking','Status']}
+        fields={['fulfilment_type','provider_code','awb_number','status']} records={data.shipments} />
+      <Details title="Status history" headings={['Recorded','Previous status','Status','Note']}
+        fields={['created_at','from_status','to_status','note']} records={data.history} />
+    </>}
+  </>
+}
+
+function SupportForm({ ticket }: { ticket: SupportThread['ticket'] }) {
+  const client = useQueryClient()
+  const [reply,setReply] = useState('')
+  const [priority,setPriority] = useState(ticket.priority)
+  const [status,setStatus] = useState(ticket.status)
+  const [saving,setSaving] = useState(false)
+  const [error,setError] = useState('')
+  const [saved,setSaved] = useState(false)
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    setSaved(false)
+    try {
+      await vendorOperations.updateSupport(ticket.id,reply,priority,status)
+      setReply('')
+      setSaved(true)
+      await client.invalidateQueries({queryKey:vendorQueryKey})
+    } catch (problem) {
+      setError(problem instanceof Error?problem.message:'Support update failed.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <section className="admin-panel admin-vendor-panel"><header><h2>Respond to vendor</h2></header>
+    <form className="admin-form" onSubmit={event=>{event.preventDefault();void save()}}>
+      <label className="admin-field">Priority<select value={priority} onChange={event=>setPriority(event.target.value)} disabled={saving}>
+        {['low','normal','high','urgent'].map(value=><option key={value} value={value}>{value}</option>)}
+      </select></label>
+      <label className="admin-field">Status<select value={status} onChange={event=>setStatus(event.target.value)} disabled={saving}>
+        {['open','in_progress','resolved','closed'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}
+      </select></label>
+      <label className="admin-field full">Reply<textarea value={reply} onChange={event=>setReply(event.target.value)} disabled={saving} maxLength={4000} rows={4} /></label>
+      {error && <p className="admin-error full" role="alert">{error}</p>}
+      {saved && <p className="full" role="status">Support ticket updated.</p>}
+      <div className="admin-actions full"><button type="submit" className="admin-button primary"
+        disabled={saving||(!reply.trim()&&priority===ticket.priority&&status===ticket.status)}>{saving?'Saving…':'Save support update'}</button></div>
+    </form>
+  </section>
+}
+
+export function VendorSupportDetail() {
+  const { id='' } = useParams()
+  const query = useQuery({queryKey:[...vendorQueryKey,'support',id],queryFn:()=>vendorOperations.thread(id),retry:false})
+  const data = query.data
+  return <>
+    <VendorHeading title={data?.ticket.subject??'Support ticket'}>
+      <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/support">Vendor Support</Link>
+        <VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></div>
+    </VendorHeading>
+    <DetailStatus loading={query.isLoading} error={query.error} />
+    {data && <>
+      <section className="admin-panel admin-vendor-panel"><header><h2>Conversation</h2><VendorStatusBadge status={data.ticket.status} /></header>
+        <Fields properties={[
+          ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${data.ticket.vendor_id}`}>{data.ticket.store_name}</Link>],
+          ['Category',data.ticket.category],['Priority',data.ticket.priority],['Opened',vendorDate(String(data.ticket.created_at))],
+          ['Description',data.ticket.description],
+        ]} />
+        {data.messages.length>0 && <VendorTable columns={['Author','Date','Message','Attachment']}>{data.messages.map(message=><tr key={message.id}>
+          <td>{message.author_id}</td><td>{vendorDate(message.created_at)}</td><td className="admin-vendor-breakable">{message.body}</td>
+          <td>{message.has_attachment?'File on record':'—'}</td></tr>)}</VendorTable>}
+      </section>
+      <SupportForm key={data.ticket.id} ticket={data.ticket} />
+    </>}
+  </>
+}

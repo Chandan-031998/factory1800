@@ -9,7 +9,6 @@ import AdminLogin from './AdminLogin'
 const mocks = vi.hoisted(() => ({
   user: null as { id: string; email: string } | null,
   verifyAccess: vi.fn(),
-  requireMfa: vi.fn(),
   listMfaFactors: vi.fn(),
   enrollTotp: vi.fn(),
   unenrollMfaFactor: vi.fn(),
@@ -19,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }))
-vi.mock('../services/admin', () => ({ adminService: { verifyAccess: mocks.verifyAccess, requireMfa: mocks.requireMfa } }))
+vi.mock('../services/admin', () => ({ adminService: { verifyAccess: mocks.verifyAccess } }))
 vi.mock('../services/auth', () => ({ authService: {
   signIn: mocks.signIn,
   signOut: mocks.signOut,
@@ -56,16 +55,14 @@ describe('AdminLogin role-aware redirect', () => {
     expect(screen.queryByRole('heading', { name: 'Admin dashboard' })).not.toBeInTheDocument()
   })
 
-  it('asks for a TOTP code when production MFA is required and a factor is enrolled', async () => {
+  it('asks for a TOTP code when MFA is required and a factor is enrolled', async () => {
     mocks.verifyAccess.mockResolvedValue({ allowed: true, roles: ['admin'] })
-    mocks.requireMfa.mockResolvedValue(false)
     mocks.listMfaFactors.mockResolvedValue({
       data: { all: [{ id: 'factor-1', factor_type: 'totp', status: 'verified' }], totp: [{ id: 'factor-1', factor_type: 'totp', status: 'verified' }] },
       error: null,
     })
     renderLogin({ pathname: '/admin/login', state: { mfaRequired: true } })
     await vi.waitFor(() => expect(mocks.verifyAccess).toHaveBeenCalled())
-    await vi.waitFor(() => expect(mocks.requireMfa).toHaveBeenCalled())
     expect(await screen.findByRole('heading', { name: 'Verify it’s you.' })).toBeInTheDocument()
     expect(screen.getByLabelText('Authentication code')).toHaveAttribute('autocomplete', 'one-time-code')
     expect(screen.getByRole('button', { name: /Verify and continue/ })).toBeInTheDocument()

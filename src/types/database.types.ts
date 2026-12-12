@@ -23,7 +23,7 @@ export type Database = {
       role_permissions: Table<{ role_id: string; permission_id: string; created_at: string }>
       addresses: Table<{ id: string; user_id: string; label: string; recipient_name: string; phone: string | null; line1: string; line2: string | null; city: string; state: string; postal_code: string; country_code: string; is_default: boolean } & Timestamped,
         { id?: string; user_id: string; label?: string; recipient_name: string; phone?: string | null; line1: string; line2?: string | null; city: string; state: string; postal_code: string; country_code?: string; is_default?: boolean }>
-      categories: Table<{ id: string; parent_id: string | null; name: string; slug: string; description: string | null; image_path: string | null; sort_order: number; is_active: boolean } & Timestamped>
+      categories: Table<{ id: string; parent_id: string | null; name: string; slug: string; description: string | null; image_path: string | null; sort_order: number; is_active: boolean; vendor_required_documents?: string[]; vendor_expiring_documents?: string[] } & Timestamped>
       fabrics: Table<LooseRow>
       occasions: Table<LooseRow>
       colours: Table<LooseRow>
@@ -90,6 +90,28 @@ export type Database = {
       get_my_roles: { Args: Record<never, never>; Returns: string[] }
       get_my_permissions: { Args: Record<never, never>; Returns: string[] }
       admin_dashboard: { Args: { p_from?: string; p_to?: string }; Returns: Json }
+      admin_vendor_queue_count: { Args: Record<never, never>; Returns: number }
+      admin_vendor_overview: { Args: { from_date: string; to_date: string }; Returns: Json }
+      admin_vendor_list: { Args: { q?: string; wanted_status?: string | null; category?: string | null; business_kind?: string | null; registered_from?: string | null; registered_to?: string | null; sort_by?: string; page_number?: number; page_size?: number; review_queue?: boolean }; Returns: Json }
+      admin_vendor_profile: { Args: { target: string }; Returns: Json }
+      admin_vendor_document_location: { Args: { evidence: string }; Returns: Json }
+      admin_vendor_evidence_queue: { Args: { evidence_type: string; page_number?: number; page_size?: number }; Returns: Json }
+      admin_review_vendor: { Args: { target: string; operation: string; note: string | null; attest?: boolean }; Returns: undefined }
+      admin_vendor_category_verification: { Args: { target: string }; Returns: Json }
+      admin_review_vendor_evidence_dated: { Args: { target: string; evidence: string; operation: string; note: string | null; valid_until?: string | null }; Returns: undefined }
+      admin_review_vendor_evidence: { Args: { target: string; evidence: string; operation: string; note?: string | null }; Returns: undefined }
+      admin_vendor_operational_list: { Args: { resource: string; target?: string | null; q?: string; page_number?: number; page_size?: number }; Returns: Json }
+      admin_adjust_vendor_inventory: { Args: { target: string; delta: number; reason: string }; Returns: number }
+      admin_vendor_product_detail: { Args: { target: string }; Returns: Json }
+      admin_vendor_order_detail: { Args: { target: string }; Returns: Json }
+      admin_vendor_support_thread: { Args: { target: string }; Returns: Json }
+      admin_update_vendor_support: { Args: { target: string; body: string; priority: string; state: string }; Returns: undefined }
+      admin_vendor_product_media: { Args: { target: string; evidence?: string }; Returns: Json }
+      admin_review_vendor_product: { Args: { target: string; operation: string; note: string | null; price_paise?: number | null }; Returns: undefined }
+      admin_vendor_storage_settings: { Args: Record<never, never>; Returns: Json }
+      admin_vendor_category_attributes: { Args: { category: string }; Returns: Json }
+      admin_save_vendor_category_attribute: { Args: { category: string; attribute: string | null; definition: Json; choices: Json }; Returns: string }
+      admin_set_vendor_storage: { Args: { documents: string | null; media: string | null }; Returns: undefined }
       adjust_inventory: { Args: { p_variant_id:string;p_delta:number;p_reason:string;p_type?:string }; Returns: Database['public']['Tables']['inventory']['Row'] }
       update_order_status: { Args: { p_order_id:string;p_status:Database['public']['Enums']['order_status'];p_note?:string|null }; Returns: Database['public']['Tables']['orders']['Row'] }
       search_catalog: { Args: { p_page?: number; p_page_size?: number; p_query?: string | null; p_category?: string | null; p_fabric?: string | null; p_occasion?: string | null; p_colour?: string | null; p_collection?: string | null; p_subcategory?: string | null; p_max_price_paise?: number | null; p_new_only?: boolean; p_bestsellers_only?: boolean; p_sort?: string; p_slug?: string | null; p_ids?: string[] | null }; Returns: Json }
