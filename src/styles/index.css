@@ -249,3 +249,38 @@
   .footer-support { justify-self: start; text-align: start; }
   .seo-footer-contact { flex-direction: column; }
 }
+
+.google-sign-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-block: 4px 16px;
+  padding: 8px 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px/20px "Google Sans", Arial, sans-serif;
+  cursor: pointer;
+}
+
+.google-sign-in img {
+  object-fit: contain;
+}
+
+.google-sign-in:hover:not(:disabled) {
+  box-shadow: 0 1px 3px rgb(31 31 31 / 18%);
+}
+
+.google-sign-in:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: 3px;
+}
+
+.google-sign-in:disabled {
+  opacity: .65;
+  cursor: wait;
+}

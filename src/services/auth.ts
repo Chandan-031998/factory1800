@@ -1,15 +1,25 @@
 import { requireSupabase } from '../lib/supabase'
 import { studioReturnPath } from '../features/custom-studio/returnPath'
 
+function callbackUrl(from?: string) {
+  const redirect = new URL('/auth/callback', window.location.origin)
+  const returnTo = studioReturnPath(from ?? null)
+  if (returnTo) redirect.searchParams.set('studio', returnTo)
+  return redirect.toString()
+}
+
 export const authService = {
   signUp(email: string, password: string, fullName: string, from?: string) {
-    const redirect = new URL('/auth/callback', window.location.origin)
-    const returnTo = studioReturnPath(from ?? null)
-    if (returnTo) redirect.searchParams.set('studio', returnTo)
-    return requireSupabase().auth.signUp({ email, password, options: { data: { full_name: fullName }, emailRedirectTo: redirect.toString() } })
+    return requireSupabase().auth.signUp({ email, password, options: { data: { full_name: fullName }, emailRedirectTo: callbackUrl(from) } })
   },
   signIn(email: string, password: string) {
     return requireSupabase().auth.signInWithPassword({ email, password })
+  },
+  signInWithGoogle(from?: string) {
+    return requireSupabase().auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: callbackUrl(from) },
+    })
   },
   signOut() {
     return requireSupabase().auth.signOut()
