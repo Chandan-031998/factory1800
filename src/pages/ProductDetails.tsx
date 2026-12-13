@@ -1,3 +1,6 @@
+import { ResponsiveSources } from '../features/seo/images'
+import { Breadcrumbs } from '../features/seo/Breadcrumbs'
+import { categoryPath, config, productDescription } from '../features/seo/metadata.mjs'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Heart, Minus, Plus, Share2, ShoppingBag, Truck, RotateCcw, ZoomIn } from 'lucide-react'
@@ -23,21 +26,18 @@ export default function ProductDetails() {
   const relatedQuery = useProducts({ category: product?.category.toLowerCase().replaceAll(' ', '-'), pageSize: 5 })
   const [quantity, setQuantity] = useState(1), [colour, setColour] = useState(''), [size, setSize] = useState(''), [zoom, setZoom] = useState(false), [activeImage, setActiveImage] = useState('')
   const { addToCart, toggleWishlist, wishlist, addRecentlyViewed } = useShopStore()
-  const productSchema=product?[{
-    '@context':'https://schema.org','@type':'Product',name:product.name,description:product.description,
-    sku:product.variants[0]?.sku??product.externalId,image:[product.image,product.alternateImage].filter(Boolean),
-    offers:{'@type':'Offer',priceCurrency:'INR',price:product.price,availability:product.available?'https://schema.org/InStock':'https://schema.org/OutOfStock',url:window.location.href},
-  },{
-    '@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
-      {'@type':'ListItem',position:1,name:'Home',item:window.location.origin},
-      {'@type':'ListItem',position:2,name:product.category,item:`${window.location.origin}/${product.category.toLowerCase().replaceAll(' ','-')}`},
-      {'@type':'ListItem',position:3,name:product.name,item:window.location.href},
-    ],
-  }]:undefined
-  usePageMeta(product?.name ?? 'Product', product?.description ?? 'factory1800 product details',{structuredData:productSchema})
-  useEffect(() => { if (product) { addRecentlyViewed(product.id); if (user) void profileService.recordView(product.id) } }, [product, user, addRecentlyViewed])
+  const breadcrumbs = product ? [
+    { name:'Home',path:'/' }, { name:product.category,path:categoryPath(product.category) },
+    { name:product.name,path:`/products/${product.slug}` },
+  ] : undefined
+  usePageMeta(product?.name ?? 'Product', product ? product.seoDescription || productDescription(product) : 'Discover the Factory1800 collection.', {
+    product, breadcrumbs, type:'product', image:product?.images?.[0], ready:!query.isPending,
+    noindex:!product, exactTitle:product?.seoTitle ? `${product.seoTitle.replace(/\s*\|\s*Factory1800$/i,'')} | ${config.brand}` : undefined,
+  })
+  const productId = product?.id
+  useEffect(() => { if (productId) { addRecentlyViewed(productId); if (user) void profileService.recordView(productId) } }, [productId, user, addRecentlyViewed])
   if (query.isLoading) return <div className="page-shell"><div className="product-skeleton"><span /><i /><i /></div></div>
-  if (query.isError) return <div className="page-shell empty-state"><h1>We couldn’t load this piece.</h1><p>Check your connection and try again.</p><button className="button button--outline" onClick={() => void query.refetch()}>Retry</button></div>
+  if (query.isError && !product) return <div className="page-shell empty-state"><h1>We couldn’t load this piece.</h1><p>Check your connection and try again.</p><button className="button button--outline" onClick={() => void query.refetch()}>Retry</button></div>
   if (!product) return <div className="page-shell empty-state"><h1>Piece not found</h1><p>This item may no longer be published.</p></div>
   const related = (relatedQuery.data?.items ?? []).filter((item) => item.id !== product.id).slice(0, 4)
   const selectedColour=colour||product.variants.find((variant)=>variant.available)?.colourHex||product.colour,selectedSize=size||product.variants.find((variant)=>variant.available)?.size||product.sizes[0]||''
@@ -53,16 +53,19 @@ export default function ProductDetails() {
     <div className="pdp shell">
       <div className="pdp-gallery">
         <button className="pdp-main-image" onClick={() => setZoom(true)}>
-          <img src={displayedImage} alt={product.name} />
+          <picture><ResponsiveSources source={displayedImage} sizes="(max-width: 760px) 100vw, 55vw"/><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></picture>
           <span><ZoomIn /> Enlarge</span>
         </button>
-        {galleryImages.length > 1 && <div className="pdp-thumbs">{galleryImages.map((image, index) => <button key={`${image}-${index}`} className={displayedImage === image ? 'is-selected' : ''} aria-label={`Show ${product.name} view ${index + 1}`} aria-pressed={displayedImage === image} onClick={() => setActiveImage(image)}><img src={image} alt="" /></button>)}</div>}
+        {galleryImages.length > 1 && <div className="pdp-thumbs">{galleryImages.map((image, index) => <button key={`${image}-${index}`} className={displayedImage === image ? 'is-selected' : ''} aria-label={`Show ${product.name} view ${index + 1}`} aria-pressed={displayedImage === image} onClick={() => setActiveImage(image)}><img src={image} alt="" width={96} height={120} loading="lazy" /></button>)}</div>}
       </div>
       <div className="pdp-info">
-        <nav aria-label="Breadcrumb">Home / {product.category}{product.subcategory ? ` / ${product.subcategory}` : ''}</nav>
+        {breadcrumbs && <Breadcrumbs items={breadcrumbs}/>}
         <h1>{product.name}</h1>
         <p className="pdp-sku">{variant?.sku??product.externalId} · {variant ? 'Ready to add' : 'Currently unavailable'}</p>
-        <div className="pdp-price"><strong>{formatPrice(variant?.price??product.price)}</strong>{(variant?.originalPrice??product.originalPrice) && <del>{formatPrice(variant?.originalPrice??product.originalPrice!)}</del>}</div>
+        {product.sponsored && <p><strong>Sponsored</strong></p>}
+        <div className="pdp-price"><strong>{formatPrice(variant?.price??product.price)}</strong>{(variant ? variant.originalPrice : product.originalPrice) !== undefined && <span>Prior price <del>{formatPrice((variant ? variant.originalPrice : product.originalPrice)!)}</del></span>}</div>
+        {product.countryOfOrigin && <p>Country of origin {product.countryOfOrigin}</p>}
+        {product.importerName && <p className="business-copy">Importer {product.importerName}{product.importerDetails && <><br/>{product.importerDetails}</>}</p>}
         {summary && <p className="pdp-summary">{summary}</p>}
         {product.colours.length > 0 && <fieldset><legend>Colour</legend><div className="colour-options">{product.colours.map((value) => <button key={value} style={{ background: value }} className={selectedColour === value ? 'is-selected' : ''} onClick={() => {setColour(value);setSize('')}} aria-label={`Select ${value}`} />)}</div></fieldset>}
         {product.sizes.length > 0 && <fieldset><legend>Size</legend><div className="size-options">{[...new Set(product.variants.filter((entry)=>!selectedColour||entry.colourHex===selectedColour).map((entry)=>entry.size).filter((value):value is string=>Boolean(value)))].map((value) => <button key={value} disabled={!product.variants.some((entry)=>entry.size===value&&entry.available)} className={selectedSize === value ? 'is-selected' : ''} onClick={() => setSize(value)}>{value}</button>)}</div></fieldset>}
@@ -75,12 +78,12 @@ export default function ProductDetails() {
           {safeDescription && <details><summary>Description</summary><div className="pdp-richtext" dangerouslySetInnerHTML={{__html:safeDescription}} /></details>}
           <details><summary>Care</summary><p>{product.care}</p></details>
         </div>
-        <button className="share-link" onClick={() => navigator.clipboard?.writeText(location.href)}><Share2 /> Share this piece</button>
+        <button className="share-link" onClick={() => navigator.clipboard?.writeText(config.origin + '/products/' + product.slug)}><Share2 /> Share this piece</button>
       </div>
     </div>
     {product.category === 'Sarees' && <section className="section shell"><h2 className="display-title">Complete this look</h2><CompleteLookBuilder baseId={product.id} /></section>}
     <ProductRow title="You may also love" products={related} />
-    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><img src={displayedImage} alt={product.name} /></div>}
+    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><picture><ResponsiveSources source={displayedImage} sizes="(max-width: 760px) 100vw, 55vw"/><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></picture></div>}
     <div className="sticky-mobile-cart"><span><strong>{product.name}</strong>{formatPrice(variant?.price??product.price)}</span><button onClick={add} disabled={!variant}>Add to bag</button></div>
   </>
 }

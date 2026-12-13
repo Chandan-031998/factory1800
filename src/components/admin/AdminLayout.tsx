@@ -19,7 +19,7 @@ const groups=[
   {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Complete the Look','/admin/complete-look',Tags]]},
   {label:'Sales',items:[['Orders','/admin/orders',ShoppingBag],['Customers','/admin/customers',Users],['Returns & Refunds','/admin/returns',Undo2]]},
   {label:'Marketing',items:[['Coupons & Offers','/admin/coupons',TicketPercent],['Banners & Homepage','/admin/banners',Image],['Website Content','/admin/content',PanelTop],['Reviews','/admin/reviews',Star],['Newsletter Subscribers','/admin/newsletters',Mail],['Customer Enquiries','/admin/enquiries',MessagesSquare]]},
-  {label:'Management',items:[['Reports & Analytics','/admin/reports',FileBarChart],['Settings','/admin/settings',Settings],['Audit Logs','/admin/audit-logs',ScrollText],['My Profile','/admin/profile',UserRound]]},
+  {label:'Management',items:[['Reports & Analytics','/admin/reports',FileBarChart],['Settings','/admin/settings',Settings],['Grievance Complaints','/admin/grievances',ScrollText],['Audit Logs','/admin/audit-logs',ScrollText],['My Profile','/admin/profile',UserRound]]},
 ] as const
 
 export function AdminLayout(){return <AdminProvider><AdminShell/></AdminProvider>}

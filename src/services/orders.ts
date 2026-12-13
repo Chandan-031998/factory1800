@@ -28,6 +28,11 @@ export const orderService = {
     if (error) throw error
     return data
   },
+  async sellers(orderId: string) {
+    const { data,error } = await requireSupabase().rpc('storefront_order_sellers',{ target:orderId })
+    if (error) throw error
+    return (data ?? []) as Array<{ name: string; storeName: string; gstin?: string }>
+  },
   async cancel(orderId:string){const{error}=await requireSupabase().rpc('cancel_my_order',{p_order_id:orderId});if(error)throw error},
   async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>}},
   async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[] }) {

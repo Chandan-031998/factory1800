@@ -1,0 +1,53 @@
+{
+  "origin": "https://shopfactory1800.com",
+  "brand": "Factory1800",
+  "websiteNames": ["Factory1800 by Arha Groups", "Factory 1800", "Shop Factory1800"],
+  "parent": "Arha Groups",
+  "parentUrl": "https://arhagroups.com/",
+  "legalName": "ARHA GROUPS (OPC) PRIVATE LIMITED",
+  "instagram": "https://www.instagram.com/factory.1800/",
+  "tagline": "The Art of Draping",
+  "socialImage": "/images/factory1800-social.jpg",
+  "logo": "/images/factory1800-logo.png",
+  "navigation": {
+    "/sarees": "Sarees", "/blouses": "Blouses", "/jewellery": "Jewellery", "/accessories": "Accessories",
+    "/custom-studio": "Custom Studio", "/new-arrivals": "New Arrivals", "/about-us": "About Us", "/contact-us": "Contact Us"
+  },
+  "categories": {
+    "/products": ["The Collection", "Shop Indian Ethnic Wear Online | Factory1800", "Explore the Factory1800 collection of sarees, blouses, jewellery and accessories, and find pieces that work together."],
+    "/sarees": ["Sarees", "Buy Sarees Online in India | Factory1800", "Shop sarees at Factory1800. Browse by fabric, colour or occasion and find blouse and jewellery pairings for your drape."],
+    "/blouses": ["Blouses", "Designer Blouses for Women | Factory1800", "Explore Factory1800 blouses by colour and fabric. Compare available sizes and find a style to pair with your saree."],
+    "/jewellery": ["Jewellery", "Ethnic Jewellery for Women | Factory1800", "Discover ethnic jewellery at Factory1800 and choose finishing pieces to complement the colour, neckline and detailing of your outfit."],
+    "/accessories": ["Accessories", "Women's Fashion Accessories | Factory1800", "Discover accessories at Factory1800 to finish a saree or ethnic wear look. Browse the collection and coordinate colours and textures."],
+    "/saree-essentials": ["Saree Essentials", "Saree Essentials for Draping | Factory1800", "Browse Factory1800 saree essentials and choose pieces for preparing, styling and finishing your drape."],
+    "/new-arrivals": ["New Arrivals", "New Saree & Ethnic Wear Arrivals | Factory1800", "Explore the latest pieces added to Factory1800. Discover new sarees and the blouses, jewellery and accessories to style with them."],
+    "/bestsellers": ["Bestsellers", "Bestselling Sarees & Ethnic Wear | Factory1800", "Explore the Factory1800 bestseller edit and find sarees and coordinated pieces for dressing up or everyday styling."],
+    "/occasion": ["Shop by Occasion", "Shop Sarees by Occasion | Factory1800", "Find a saree for your occasion at Factory1800. Compare fabrics and colours, then pair your drape with a blouse and jewellery."],
+    "/fabric": ["Shop by Fabric", "Shop Sarees by Fabric | Factory1800", "Explore the Factory1800 collection by fabric. Consider how the material drapes, how it feels and what care it needs."],
+    "/complete-the-look": ["Complete the Look", "Matching Sarees, Blouses & Jewellery | Factory1800", "Build a coordinated outfit at Factory1800. Choose a saree, a blouse and jewellery that suit your palette and occasion."]
+  },
+  "pages": {
+    "/": ["Sarees, Ethnic Wear & Personalised Fashion", "Factory1800 by Arha Groups | Sarees & Ethnic Wear", "Shop elegant sarees, designer blouses, jewellery and accessories at Factory1800. Create your own look with our personalised Custom Studio."],
+    "/custom-studio": ["Designed by You. Crafted for You.", "Custom Sarees & Blouses Online | Factory1800", "Request a personalised saree or blouse through Factory1800's Custom Studio. Share your preferences and reference images for a design consultation."],
+    "/about-us": ["About Us", "About Factory1800 by Arha Groups", "Discover how Factory1800, a venture of Arha Groups, brings Indian heritage and contemporary design together in sarees, accessories and Custom Studio."],
+    "/contact-us": ["Contact Us", "Contact Factory1800 | Customer Support", "Contact Factory1800 with questions about products, orders or Custom Studio. Find business disclosures and the customer grievance form."],
+    "/faqs": ["Frequently Asked Questions", "Shopping FAQs | Factory1800", "Find answers about shopping with Factory1800, including order support, delivery and the Custom Studio enquiry process."],
+    "/saree-care": ["Saree Care Guide", "How to Care for a Saree | Factory1800", "Read the Factory1800 saree care guide for storage and handling, and follow the care instructions supplied with your piece."],
+    "/size-guide": ["Blouse Size Guide", "How to Measure for a Blouse | Factory1800", "Use the Factory1800 blouse size guide to take your measurements and compare them with the size information for your chosen blouse."],
+    "/legal-information": ["Legal Information", "Company & Legal Information | Factory1800", "Find Factory1800’s legal operator, business disclosures, contact information and store policies."],
+    "/grievance-redressal": ["Grievance Redressal", "Submit a Consumer Grievance | Factory1800", "Submit a complaint to Factory1800, download a copy of your recorded complaint and find the grievance contact details when available."]
+  },
+  "redirects": {
+    "/about": "/about-us", "/contact": "/contact-us", "/shipping": "/shipping-policy",
+    "/returns": "/return-refund-policy", "/privacy": "/privacy-policy", "/terms": "/terms-and-conditions",
+    "/cancellation": "/cancellation-policy"
+  },
+  "privatePages": {
+    "/search": "Search", "/cart": "Shopping Bag", "/wishlist": "Wishlist", "/checkout": "Checkout",
+    "/track-order": "Track Order", "/account": "My Account", "/login": "Sign In", "/register": "Create Account",
+    "/forgot-password": "Reset Password", "/reset-password": "Choose a New Password", "/auth/callback": "Signing In",
+    "/custom-studio/customise": "Customise a Piece", "/custom-studio/create-design": "Create a Design",
+    "/custom-studio/request": "Custom Studio Request", "/custom-studio/confirmation": "Custom Studio Confirmation",
+    "/admin/login": "Admin Sign In"
+  }
+}

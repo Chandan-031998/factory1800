@@ -79,7 +79,7 @@ export const studioCommerce = {
   async sendSpecification(target:string,design:string) {
     value(await requireSupabase().rpc('studio_send_specification',{target,design}))
   },
-  async document(kind:'invoice'|'receipt'|'refund'|'settlement',target:string,reference:string) {
+  async document(kind:'invoice'|'receipt'|'refund'|'settlement'|'storefront-receipt'|'storefront-refund',target:string,reference:string) {
     const pdf=await invoke<Blob>('studio-documents',{kind,target})
     if (!(pdf instanceof Blob) || pdf.type!=='application/pdf') throw new Error('The document service did not return a PDF.')
     download(pdf,`${kind}-${reference.replace(/[^\w-]/g,'')}.pdf`)

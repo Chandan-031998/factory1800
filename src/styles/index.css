@@ -157,3 +157,31 @@
 }
 .mobile-menu { overflow-y: auto; overscroll-behavior: contain; }
 .pdp-customise { width: 100%; margin-top: 12px; }
+
+/* Initial HTML uses the storefront palette until the matching React route is ready. */
+#prerendered-storefront ~ #root { display: none; }
+.seo-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem max(1rem,5vw); border-bottom: 1px solid #b8955955; }
+.seo-header > a { color: #760f2b; font-family: "Cormorant Garamond", Georgia, serif; font-size: 2rem; font-weight: 600; }
+.seo-header nav, .seo-main nav:not(.store-breadcrumb) { display: flex; flex-wrap: wrap; gap: .6rem 1rem; }
+.seo-main { padding-block: clamp(2rem,6vw,5rem); }
+.seo-main > h1 { font-size: clamp(2.7rem,7vw,5rem); line-height: 1; margin: 1rem 0; }
+.seo-main section { margin-block: 2rem; }
+.seo-main p { max-width: 72ch; }
+.seo-main a:not(.button), .seo-footer a { text-decoration: underline; text-underline-offset: .2em; }
+.seo-main .button { margin-top: 1rem; }
+.seo-footer { border-top: 1px solid #b8955955; padding-block: 1.25rem 2rem; }
+.seo-product, .seo-home-intro { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 2rem; align-items:center; }
+.seo-product img, .seo-home-intro img { width:100%; height:auto; }
+.seo-product-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.65rem 1.5rem; padding:0; list-style:none; }
+.store-breadcrumb ol { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:0; margin:0 0 .65rem; list-style:none; font-size:.82rem; }
+.store-breadcrumb li+li::before { content:'/'; margin-inline-end:.35rem; }
+.store-breadcrumb a { text-decoration:underline; text-underline-offset:.15em; }
+.collection-hero .store-breadcrumb ol, .info-page header .store-breadcrumb ol { justify-content:center; }
+.hero__campaign { margin-block:.25rem; }
+@media(max-width:650px) { .seo-product,.seo-home-intro { grid-template-columns:minmax(0,1fr); gap:1rem; } }
+
+.seo-product-cards { list-style:none; padding:0; margin:1.5rem 0 2rem; }
+.seo-product-cards .product-card > a { display:block; text-decoration:none; }
+.seo-product-cards .product-card img { display:block; width:100%; height:auto; aspect-ratio:4/5; object-fit:cover; }
+.seo-product-cards .product-card a span { display:block; margin-top:.5rem; }
+.storefront-route-placeholder { min-height: min(65vh, 38rem); }

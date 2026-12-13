@@ -27,9 +27,18 @@ export async function writeStudioPdf(data: StudioDocument) {
     }
   }
   pdf.setTitle(data.title)
+  if (data.company.brand_name) {
+    line(data.company.brand_name,true)
+    if (data.company.parent_brand) line('A Venture of '+data.company.parent_brand)
+    if (data.title !== 'Vendor settlement statement') line('Sold by')
+  }
   line(data.company.business_name,true)
+  if (data.company.constitution) line('('+data.company.constitution+')')
   line(data.company.business_address)
   if (data.company.gst_number) line(`GSTIN ${data.company.gst_number}`)
+  if (data.company.cin) line('CIN '+data.company.cin)
+  if (data.company.support_email) line('Customer Support Email '+data.company.support_email)
+  if (data.company.support_phone) line('Customer Support Phone '+data.company.support_phone)
   y-=12
   line(data.title,true)
   line(`${data.number??data.reference}  |  ${date(data.issued_at)}`)

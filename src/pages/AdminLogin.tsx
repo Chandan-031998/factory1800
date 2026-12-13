@@ -93,7 +93,7 @@ export default function AdminLogin() {
 
           <form onSubmit={submit} noValidate>
             <label htmlFor="admin-email">Email address</label>
-            <input id="admin-email" name="email" type="email" required autoComplete="username" inputMode="email" placeholder="name@factory1800.com" />
+            <input id="admin-email" name="email" type="email" required autoComplete="username" inputMode="email" placeholder="name@example.com" />
 
             <label htmlFor="admin-password">Password</label>
             <input id="admin-password" name="password" type="password" required autoComplete="current-password" placeholder="Enter your password" />

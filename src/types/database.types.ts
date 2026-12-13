@@ -73,6 +73,14 @@ export type Database = {
       banners: Table<{ id:string;name:string;image_path:string;mobile_image_path:string|null;heading:string|null;body:string|null;link_label:string|null;link_url:string|null;placement:string;sort_order:number;is_published:boolean;starts_at:string|null;ends_at:string|null } & Timestamped>
       homepage_sections: Table<{ id:string;section_key:string;section_type:string;heading:string|null;content:Json;sort_order:number;is_published:boolean } & Timestamped>
       navigation_menus: Table<{ id:string;menu_key:string;label:string;url:string;parent_id:string|null;sort_order:number;is_published:boolean;metadata:Json } & Timestamped>
+      grievance_complaints: Table<{
+        id: string; reference: string; name: string; email: string; mobile: string; order_reference: string | null
+        category: string; description: string; attachments: Json; status: string; created_at: string
+        acknowledgement_due: string; resolution_due: string; acknowledged_at: string | null; resolved_at: string | null
+      }>
+      grievance_history: Table<{
+        id: number; complaint_id: string; actor_id: string | null; status: string; note: string; created_at: string
+      }>
       website_settings: Table<{ key: string; value: Json; is_public: boolean; description: string | null; updated_by: string | null } & Timestamped>
       shipping_methods: Table<{id:string;code:string;name:string;description:string|null;charge_paise:number;free_threshold_paise:number|null;estimated_days_min:number|null;estimated_days_max:number|null;is_active:boolean;sort_order:number}&Timestamped>
       content_pages: Table<LooseRow>
@@ -84,6 +92,15 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      save_storefront_seo: { Args: { payload: Json; expected_updated_at: string }; Returns: undefined }
+      vendor_invoice_gstin: { Args: { target: string; registered_gstin?: string }; Returns: string | null }
+      storefront_order_sellers: { Args: { target: string }; Returns: Json }
+      catalog_listing_disclosures: { Args: { product_ids: string[] }; Returns: Json }
+      can_manage_grievances: { Args: Record<string, never>; Returns: boolean }
+      can_manage_business: { Args: Record<string, never>; Returns: boolean }
+      save_business_setting: { Args: { setting_key: string; payload: Json; expected_updated_at: string }; Returns: undefined }
+      business_policy_admin: { Args: { page_slug: string; payload?: Json }; Returns: Json }
+      grievance_update: { Args: { target: string; next_status: string; note: string; expected_status: string }; Returns: undefined }
       studio_vendor_accounts: { Args: Record<string, never>; Returns: Json }
       studio_vendor_portal: { Args: { target: string }; Returns: Json }
       studio_manufacturing_admin: { Args: { target?: string }; Returns: Json }

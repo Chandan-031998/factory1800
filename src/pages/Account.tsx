@@ -1,3 +1,4 @@
+import { studioCommerce } from '../features/studio-commerce/api'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UserRound, Package, MapPin, Heart, Clock, ShieldCheck, LogOut, RotateCcw, Bell } from 'lucide-react'
@@ -40,10 +41,37 @@ function ProfilePanel() {
 }
 
 function OrdersPanel() {
-  const client=useQueryClient(),orders = useQuery({ queryKey: ['orders'], queryFn: orderService.listMine }),cancel=useMutation({mutationFn:orderService.cancel,onSuccess:()=>void client.invalidateQueries({queryKey:['orders']})}),invoice=useMutation({mutationFn:orderService.invoice,onSuccess:(url)=>window.open(url,'_blank','noopener')})
+  const client = useQueryClient()
+  const orders = useQuery({ queryKey:['orders'], queryFn:orderService.listMine })
+  const cancel = useMutation({ mutationFn:orderService.cancel,onSuccess:() => void client.invalidateQueries({queryKey:['orders']}) })
+  const invoice = useMutation({ mutationFn:orderService.invoice,onSuccess:url => window.open(url,'_blank','noopener') })
+  const transactionDocument = useMutation({
+    mutationFn:({kind,id,reference}:{kind:'storefront-receipt'|'storefront-refund';id:string;reference:string}) =>
+      studioCommerce.document(kind,id,reference),
+  })
   if (orders.isError) return <ErrorState retry={() => void orders.refetch()} />
-  if (!orders.data?.length) return <div className="empty-state"><Package /><h3>No orders yet</h3><p>Your confirmed purchases will appear here.</p></div>
-  return <div className="account-list">{orders.data.map((order) => <article key={order.id}><strong>{order.order_number}</strong><span>{new Date(order.created_at).toLocaleDateString('en-IN')} · {order.status}</span><b>₹{(order.total_paise / 100).toLocaleString('en-IN')}</b><div><Link className="text-link" to="/track-order">Track</Link>{['confirmed','processing'].includes(order.status)&&<button className="text-link" onClick={()=>cancel.mutate(order.id)}>Cancel</button>}{['confirmed','processing','packed','shipped','out_for_delivery','delivered'].includes(order.status)&&<button className="text-link" onClick={()=>invoice.mutate(order.id)}>Invoice</button>}</div></article>)}</div>
+  if (!orders.data?.length) return <div className="empty-state"><Package/><h3>No orders yet</h3><p>Your confirmed purchases will appear here.</p></div>
+  return <><div className="account-list">{orders.data.map(order => {
+    const refundable = ['refunded','partially_refunded'].includes(order.payment_status)
+    const paid = order.payment_status === 'paid' || refundable
+    return <article key={order.id}><strong>{order.order_number}</strong>
+      <span>{new Date(order.created_at).toLocaleDateString('en-IN')} · {order.status}</span>
+      <b>₹{(order.total_paise / 100).toLocaleString('en-IN')}</b>
+      <div><Link className="text-link" to="/track-order">Track</Link>
+        {['confirmed','processing'].includes(order.status) && <button className="text-link" onClick={() => cancel.mutate(order.id)}>Cancel</button>}
+        {['confirmed','processing','packed','shipped','out_for_delivery','delivered','return_requested','returned'].includes(order.status) &&
+          <button className="text-link" disabled={invoice.isPending} onClick={() => invoice.mutate(order.id)}>Invoice</button>}
+        {paid && <button className="text-link" disabled={transactionDocument.isPending} onClick={() => transactionDocument.mutate({
+          kind:'storefront-receipt',id:order.id,reference:order.order_number,
+        })}>Payment receipt</button>}
+        {refundable && <button className="text-link" disabled={transactionDocument.isPending} onClick={() => transactionDocument.mutate({
+          kind:'storefront-refund',id:order.id,reference:order.order_number,
+        })}>Refund record</button>}
+      </div>
+    </article>
+  })}</div>
+    {(transactionDocument.error || invoice.error) && <p role="alert">{(transactionDocument.error ?? invoice.error)?.message}</p>}
+  </>
 }
 
 function AddressesPanel({ userId }: { userId: string }) {

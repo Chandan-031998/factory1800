@@ -17,14 +17,19 @@ Set `APP_URL` as a Supabase Edge Function secret. Never expose `SUPABASE_SERVICE
 3. Dry-run with `npx supabase db push --dry-run --remote`, then apply reviewed migrations.
 4. Deploy `create-order`, `generate-invoice`, and `admin-staff`.
 5. Run `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e:public`, and `npm run build`.
-6. Generate the production sitemap after the build with `SITE_URL=https://YOUR_PRODUCTION_DOMAIN npm run sitemap`.
-7. Add `Sitemap: https://YOUR_PRODUCTION_DOMAIN/sitemap.xml` to the deployed `robots.txt`.
-8. Deploy `dist/` with SPA fallback routing to `index.html`.
-9. Smoke-test Auth redirects, public catalogue reads, private routes, Edge Functions, Storage signed URLs, and order creation.
+6. Build with `SEO_REPORT_PATH=seo-audit.json npm run build`, then run `npm run seo:check`. The build includes raw public pages, Apache rewrites, robots directives and all sitemap files.
+7. Verify the artifact on Apache staging. Deploy the full `dist/` directory on release, including `.htaccess`, `__pages/`, and `__errors/`.
+8. Smoke-test Auth redirects, public catalogue reads, private routes, Edge Functions, Storage signed URLs, and order creation.
 
 ## Rendering and caching
 
-The application currently uses client-side rendering with route-level code splitting and TanStack Query caching. Runtime canonical, robots, Open Graph, Organization, Product, and Breadcrumb metadata is implemented. Public prerendering/SSR is not yet implemented and remains an SEO launch consideration for product discovery.
+Public routes have build-time HTML generated from the browser-safe Supabase catalogue. The React app replaces each initial page when its route data is ready. Apache serves real 404 responses for missing routes, retains the required private app fallbacks, and redirects old URLs. Enable `mod_rewrite`, `mod_headers`, `mod_mime`, and the equivalent of `AllowOverride All` for the artifact root. Enable `mod_deflate` or equivalent compression where available. The hosting template is `hosting/production.htaccess`.
+
+Use Node 24 for the build. A production artifact requires `VITE_SUPABASE_URL` and its publishable or legacy anon key. `SEO_OFFLINE=1` builds the static routes for local work without catalogue products. The canonical production origin is `https://shopfactory1800.com`.
+
+After product, inventory, price, category, policy or SEO changes, regenerate the entire artifact with the current public data. The scheduled SEO workflow builds a fresh artifact once per hour and can also run manually or on the `storefront-catalog-changed` repository dispatch event. Configure the Supabase URL repository variable and the browser-safe publishable key secret before enabling it. The workflow publishes a build artifact for review. Release the artifact through the existing hosting workflow. A static catalogue reflects the last release until the next release. React continues to check current stock and prices.
+
+For a standalone check on Apache staging, set `SEO_TEST_ORIGIN` to the staging origin and run `npm run seo:check` with the matching `seo-audit.json`. Enable the SEO Management panel by applying `202612130038_storefront_seo.sql` after the business identity migrations.
 
 ## Backup and recovery
 

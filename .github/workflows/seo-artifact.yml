@@ -1,0 +1,41 @@
+name: Build storefront SEO artifact
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [storefront-catalog-changed]
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storefront-seo-artifact
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      SEO_REPORT_PATH: seo-audit.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_PUBLISHABLE_KEY"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run seo:check
+      - run: tar -czf factory1800-dist.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory1800-storefront
+          path: |
+            factory1800-dist.tar.gz
+            seo-audit.json
+          retention-days: 7

@@ -19,9 +19,10 @@ Deno.serve(async request => {
   const {data:{user}} = await caller.auth.getUser()
   if (!user) return fail('Sign in to continue',401)
   const payload = await request.json().catch(()=>null)
-  if (!['invoice','receipt','refund','settlement'].includes(payload?.kind) || typeof payload?.target!=='string' ||
+  if (!['invoice','receipt','refund','settlement','storefront-receipt','storefront-refund'].includes(payload?.kind) || typeof payload?.target!=='string' ||
       !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(payload.target)) return fail('Invalid document request',400)
-  const {data,error} = await caller.rpc('studio_financial_document',{kind:payload.kind,target:payload.target})
+  const procedure = payload.kind.startsWith('storefront-') ? 'storefront_payment_document' : 'studio_financial_document'
+  const {data,error} = await caller.rpc(procedure,{kind:payload.kind,target:payload.target})
   if (error || !data) return fail(error?.code==='22023'?error.message:'Document unavailable for this account',error?.code==='22023'?409:404)
   try {
     const filename = `${payload.kind}-${String(data.number??data.reference).replace(/[^\w-]/g,'')}.pdf`

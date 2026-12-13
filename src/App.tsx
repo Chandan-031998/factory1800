@@ -1,10 +1,9 @@
 import { Fragment, lazy, Suspense } from 'react'
 import { matchPath, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
 import { Layout } from './components/layout/Layout'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { AdminRoute } from './components/auth/AdminRoute'
-import { AdminLayout } from './components/admin/AdminLayout'
+import { informationRoutes } from './features/business/policies'
 import { operations, type OperationalResource } from './pages/admin/vendors/operationalResources'
 
 const Home=lazy(()=>import('./pages/Home')),Catalog=lazy(()=>import('./pages/Catalog')),ProductDetails=lazy(()=>import('./pages/ProductDetails')),Cart=lazy(()=>import('./pages/Cart')),Wishlist=lazy(()=>import('./pages/Wishlist')),CompleteLook=lazy(()=>import('./pages/CompleteLook')),Search=lazy(()=>import('./pages/Search')),Checkout=lazy(()=>import('./pages/Checkout')),Auth=lazy(()=>import('./pages/Auth')),Account=lazy(()=>import('./pages/Account')),InfoPage=lazy(()=>import('./pages/InfoPage')),TrackOrder=lazy(()=>import('./pages/TrackOrder')),NotFound=lazy(()=>import('./pages/NotFound')),AuthCallback=lazy(()=>import('./pages/AuthCallback')),AdminLogin=lazy(()=>import('./pages/AdminLogin'))
@@ -38,12 +37,17 @@ const StudioManufacturers = lazy(() => import('./features/studio-manufacturing/A
 
 const StudioFinancialReports = lazy(() => import('./features/studio-commerce/AdminCommerce'))
 
+const AdminSeo = lazy(() => import('./features/seo/AdminSeo'))
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(module => ({ default: module.AdminLayout })))
+const BusinessAdmin = lazy(() => import('./features/business/BusinessAdmin'))
+const GrievanceAdmin = lazy(() => import('./features/business/GrievanceAdmin'))
+
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
 export default function App() {
   const location = useLocation()
   const routes = <Routes location={location}>
-  <Route element={<Layout/>}><Route index element={<Home/>}/>{['products','sarees','blouses','jewellery','accessories','saree-essentials','new-arrivals','bestsellers','occasion','fabric'].map(path=><Route key={path} path={path} element={<Catalog/>}/>)}<Route path="products/:slug" element={<ProductDetails/>}/><Route path="complete-the-look" element={<CompleteLook/>}/>
+  <Route element={<Layout/>}><Route index element={<Home/>}/>{['products','sarees','blouses','jewellery','accessories','saree-essentials','new-arrivals','bestsellers','occasion','fabric'].map(path=><Route key={path} path={path} element={<Catalog/>}/>)}<Route path="categories/:categorySlug" element={<Catalog/>}/><Route path="products/:slug" element={<ProductDetails/>}/><Route path="complete-the-look" element={<CompleteLook/>}/>
   <Route path="custom-studio">
     <Route index element={<StudioLanding/>}/>
     <Route path="customise" element={<StudioWizard mode="existing"/>}/>
@@ -51,7 +55,10 @@ export default function App() {
     <Route path="request" element={<StudioWizard/>}/>
     <Route path="confirmation" element={<StudioConfirmation/>}/>
   </Route>
-  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/><Route path="seller/custom-orders/:section?/:assignment?" element={<SellerStudio/>}/></Route>{['about','contact','faqs','shipping','returns','privacy','terms','saree-care','size-guide','cancellation'].map(path=><Route key={path} path={path} element={<InfoPage/>}/>) }<Route path="*" element={<NotFound/>}/></Route>
+  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/><Route path="seller/custom-orders/:section?/:assignment?" element={<SellerStudio/>}/></Route>{Object.entries(informationRoutes).flatMap(([path, legacy]) => [
+    <Route key={path} path={path} element={<InfoPage/>}/>,
+    ...(path === legacy ? [] : [<Route key={legacy} path={legacy} element={<Navigate to={`/${path}`} replace/>}/>]),
+  ])}<Route path="*" element={<NotFound/>}/></Route>
   <Route path="login" element={<Auth/>}/><Route path="register" element={<Auth/>}/><Route path="forgot-password" element={<Auth/>}/><Route path="reset-password" element={<Auth/>}/><Route path="auth/callback" element={<AuthCallback/>}/><Route path="admin/login" element={<AdminLogin/>}/>
   <Route element={<AdminRoute/>}><Route path="admin" element={<AdminLayout/>}>
     <Route index element={<Navigate to="dashboard" replace/>}/><Route path="dashboard" element={<AdminOverview/>}/>
@@ -83,7 +90,7 @@ export default function App() {
       <Route path="settings" element={<VendorSettings/>}/>
       <Route path=":id" element={<VendorProfile/>}/>
     </Route>
-    <Route path="reports" element={<AdminReports/>}/><Route path="settings" element={<AdminSettings/>}/><Route path="profile" element={<AdminProfile/>}/>
+    <Route path="reports" element={<AdminReports/>}/><Route path="settings" element={<AdminSettings/>}/><Route path="settings/seo" element={<AdminSeo/>}/><Route path="settings/business-legal" element={<BusinessAdmin/>}/><Route path="grievances" element={<GrievanceAdmin/>}/><Route path="profile" element={<AdminProfile/>}/>
     <Route path="looks" element={<Navigate to="/admin/complete-look" replace/>}/><Route path="marketing" element={<Navigate to="/admin/coupons" replace/>}/><Route path="support" element={<Navigate to="/admin/enquiries" replace/>}/><Route path="audit" element={<Navigate to="/admin/audit-logs" replace/>}/>
   </Route></Route>
  </Routes>
@@ -92,6 +99,6 @@ export default function App() {
   return <Suspense fallback={<PageLoader/>}>
     {matchPath('/admin/*', location.pathname)
       ? <Fragment key={location.pathname}>{routes}</Fragment>
-      : <AnimatePresence mode="wait"><motion.div key={location.pathname} initial={{opacity:.7}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:.16}}>{routes}</motion.div></AnimatePresence>}
+      : routes}
   </Suspense>
 }

@@ -1,7 +1,64 @@
-import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
-import {Save} from 'lucide-react'
-import {adminDataService} from '../../services/adminData'
-import type {Json} from '../../types/database.types'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Save } from 'lucide-react'
+import { adminDataService } from '../../services/adminData'
+import type { Json } from '../../types/database.types'
 
-const fields=[['store_name','Store name','text'],['business_logo','Business logo path','text'],['favicon','Favicon path','text'],['currency','Currency','text'],['contact_email','Contact email','email'],['contact_phone','Contact phone','text'],['business_address','Business address','textarea'],['gst_details','GST details','textarea'],['invoice_prefix','Invoice numbering prefix','text'],['shipping_charge_paise','Shipping charge (paise)','number'],['free_shipping_threshold_paise','Free shipping threshold (paise)','number'],['cod_eligible','COD enabled','checkbox'],['return_window_days','Return window (days)','number'],['social_links','Social links (JSON)','textarea'],['maintenance_mode','Store maintenance mode','checkbox']] as const
-export default function AdminSettings(){const client=useQueryClient(),query=useQuery({queryKey:['admin','settings'],queryFn:adminDataService.settings}),save=useMutation({mutationFn:async(values:Record<string,Json>)=>{for(const[key,value]of Object.entries(values))await adminDataService.saveSetting(key,value,false)},onSuccess:()=>void client.invalidateQueries({queryKey:['admin','settings']})});const map=Object.fromEntries((query.data??[]).map((item)=>[item.key,item.value]));return <><header className="admin-page-header"><div><h1>Store settings</h1><p>Operational values remain unset until an administrator supplies them. GST and policy values are never assumed.</p></div></header><section className="admin-panel"><form className="admin-form" onSubmit={(event)=>{event.preventDefault();const data=new FormData(event.currentTarget),values:Record<string,Json>={};for(const[key,,type]of fields){const raw=data.get(key);if(type==='checkbox')values[key]=raw==='on';else if(type==='number')values[key]=raw?Number(raw):null;else if(key==='social_links'){try{values[key]=raw?JSON.parse(String(raw)):{} }catch{values[key]=String(raw)}}else values[key]=String(raw??'')}save.mutate(values)}}>{fields.map(([key,label,type])=><label className={`admin-field ${type==='textarea'?'full':''}`} key={key}>{label}{type==='textarea'?<textarea name={key} rows={3} defaultValue={typeof map[key]==='object'?JSON.stringify(map[key],null,2):String(map[key]??'')}/>:type==='checkbox'?<span><input name={key} type="checkbox" defaultChecked={map[key]===true}/> Enabled</span>:<input name={key} type={type} defaultValue={String(map[key]??'')}/>}</label>)}<button className="admin-button primary" disabled={save.isPending}><Save/>{save.isPending?'Saving…':'Save settings'}</button>{save.error&&<p className="admin-error">{save.error.message}</p>}{save.isSuccess&&<p className="admin-notice">Settings saved and audit logged.</p>}</form></section></>}
+const fields = [
+  ['business_logo','Business logo path','text'],
+  ['favicon','Favicon path','text'],
+  ['currency','Currency','text'],
+  ['shipping_charge_paise','Shipping charge (paise)','number'],
+  ['free_shipping_threshold_paise','Free shipping threshold (paise)','number'],
+  ['cod_eligible','COD enabled','checkbox'],
+  ['order_confirmation_email_enabled','Send order confirmation emails','checkbox'],
+  ['return_window_days','Return window (days)','number'],
+  ['maintenance_mode','Store maintenance mode','checkbox'],
+] as const
+
+export default function AdminSettings() {
+  const client = useQueryClient()
+  const key = ['admin','settings']
+  const query = useQuery({ queryKey:key,queryFn:adminDataService.settings })
+  const settings = new Map(query.data?.map(item => [item.key,item]))
+  const save = useMutation({
+    mutationFn:async (values:Record<string,Json>) => {
+      for (const [key,value] of Object.entries(values)) {
+        const setting = settings.get(key)
+        await adminDataService.saveSetting(key,value,setting?.is_public ?? false,setting?.description ?? undefined)
+      }
+    },
+    onSuccess:() => {
+      void client.invalidateQueries({ queryKey:key })
+      void client.invalidateQueries({ queryKey:['public-return-window'] })
+    },
+  })
+  return <>
+    <header className="admin-page-header"><div><h1>Store settings</h1>
+      <div className="business-actions"><Link to="/admin/settings/business-legal">Business &amp; Legal Information</Link><Link to="/admin/settings/seo">SEO Management</Link></div>
+    </div></header>
+    <section className="admin-panel">
+      {query.isPending && <p role="status">Loading store settings…</p>}
+      {query.error && <p className="admin-error" role="alert">{query.error.message}</p>}
+      {query.data && <form className="admin-form" onSubmit={event => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        const values:Record<string,Json> = {}
+        for (const [key,,type] of fields) {
+          const raw = form.get(key)
+          const value = type === 'checkbox' ? raw === 'on' : type === 'number' ? raw ? Number(raw) : null : String(raw ?? '')
+          if (settings.get(key)?.value !== value && (settings.has(key) || (value !== '' && value !== null && value !== false))) values[key] = value
+        }
+        save.mutate(values)
+      }}>
+        {fields.map(([key,label,type]) => <label className="admin-field" key={key}>{label}
+          {type === 'checkbox' ? <span><input name={key} type="checkbox" defaultChecked={settings.get(key)?.value === true}/> Enabled</span>
+            : <input name={key} type={type} min={type === 'number' ? 0 : undefined} defaultValue={String(settings.get(key)?.value ?? '')}/>}
+        </label>)}
+        <button className="admin-button primary" disabled={save.isPending}><Save/>{save.isPending ? 'Saving…' : 'Save settings'}</button>
+        {save.error && <p className="admin-error" role="alert">{save.error.message}</p>}
+        {save.isSuccess && <p className="admin-notice" role="status">Settings saved and audit logged.</p>}
+      </form>}
+    </section>
+  </>
+}

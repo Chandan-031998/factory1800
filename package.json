@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run sitemap",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b --pretty false",
@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "test:e2e:public": "playwright test e2e/public.spec.ts",
     "test": "npm run test:unit",
-    "sitemap": "node scripts/generate-sitemap.mjs"
+    "sitemap": "node scripts/generate-sitemap.mjs",
+    "seo:check": "node scripts/check-seo.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

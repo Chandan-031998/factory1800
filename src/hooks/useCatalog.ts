@@ -13,6 +13,6 @@ export function useProducts(options: ProductSearch = {}, enabled = true) {
 export function useProduct(slug?: string) {
   return useQuery({ queryKey: productKeys.detail(slug ?? ''), queryFn: () => productService.getBySlug(slug!), enabled: Boolean(slug), staleTime: 60_000 })
 }
-export function useProductsByIds(ids: string[]) {
-  return useQuery({ queryKey: productKeys.ids(ids), queryFn: () => productService.getByIds(ids), enabled: ids.length > 0, staleTime: 30_000 })
+export function useProductsByIds(ids: string[], enabled = true) {
+  return useQuery({ queryKey: productKeys.ids(ids), queryFn: () => productService.getByIds(ids), enabled: enabled && ids.length > 0, staleTime: 30_000 })
 }

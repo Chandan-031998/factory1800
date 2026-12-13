@@ -1,0 +1,20 @@
+.footer-corporate { display: grid; grid-template-columns: minmax(12rem, 1fr) 3fr; gap: 1.25rem 2rem; padding-block: 1.35rem; border-top: 1px solid #b8955955; }
+.footer-corporate h3, .footer-corporate p { margin: 0 0 .45rem; }
+.footer-corporate a, .footer-attribution a, .business-details a, .business-seller a { text-decoration: underline; text-underline-offset: .2em; }
+.business-details { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .85rem 1.2rem; margin: 0; }
+.business-details dt { font-weight: 600; }
+.business-details dd { margin: .15rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.business-seller { margin-block: 1rem; padding-block: .75rem; border-top: 1px solid #b895593d; }
+.business-seller .business-details { margin-block: .75rem; }
+.business-copy { white-space: pre-line; }
+.business-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.business-links a { text-decoration: underline; text-underline-offset: .2em; }
+.business-admin-tabs { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1rem; }
+.business-admin-tabs [aria-current] { font-weight: 700; text-decoration: underline; }
+.business-form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem 1.3rem; }
+.business-actions { display: flex; gap: .65rem; flex-wrap: wrap; margin-block: 1rem; }
+.business-ticket { margin-block: 1rem; padding: 1rem; border: 1px solid #b8955955; overflow-wrap: anywhere; }
+.business-ticket summary { cursor: pointer; }
+@media (max-width: 650px) {
+  .footer-corporate, .business-form-grid { grid-template-columns: 1fr; }
+}

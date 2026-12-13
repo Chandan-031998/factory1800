@@ -39,3 +39,6 @@ verify_jwt = false
 
 [functions.studio-email]
 verify_jwt = false
+
+[functions.submit-grievance]
+verify_jwt = false

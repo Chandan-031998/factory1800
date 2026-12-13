@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow, type SupportThread } from '../../../services/vendorAdmin'
 import { vendorDate, vendorMoney } from './format'
+import { requireSupabase } from '../../../lib/supabase'
 import { ProductModeration } from './ProductModeration'
 import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
 
@@ -127,6 +128,7 @@ export function VendorOrderDetail() {
           ['Vendor earnings',typeof data.order.vendor_earnings==='number'&&data.order.currency?vendorMoney(data.order.vendor_earnings,data.order.currency):'—'],
         ]} />
       </section>
+      <VendorInvoiceIdentity vendorId={String(data.order.vendor_id)}/>
       <Details title="Order items" headings={['Product','Variant','Quantity','Unit price','Status']}
         fields={['product_name','variant_description','quantity','unit_price','status']} records={data.items} />
       <Details title="Shipments" headings={['Fulfilment','Carrier','Tracking','Status']}
@@ -135,6 +137,39 @@ export function VendorOrderDetail() {
         fields={['created_at','from_status','to_status','note']} records={data.history} />
     </>}
   </>
+}
+
+function VendorInvoiceIdentity({ vendorId }: { vendorId: string }) {
+  const client = useQueryClient()
+  const key = ['vendor-invoice-gstin',vendorId]
+  const gstin = useQuery({ queryKey:key, retry:false, queryFn:async () => {
+    const { data,error } = await requireSupabase().rpc('vendor_invoice_gstin',{ target:vendorId })
+    if (error) throw error
+    return data
+  } })
+  const save = useMutation({ mutationFn:async (value:string) => {
+    const { data,error } = await requireSupabase().rpc('vendor_invoice_gstin',{ target:vendorId,registered_gstin:value })
+    if (error) throw error
+    return data
+  }, onSuccess:value => {
+    client.setQueryData(key,value)
+    void client.invalidateQueries({ queryKey:['order-sellers'] })
+  } })
+  if (!gstin.isSuccess) return gstin.isError ? <p role="alert">Vendor invoice settings are unavailable.</p> : null
+  return <section className="admin-panel admin-vendor-panel"><header><h2>Seller invoice registration</h2></header>
+    <form key={gstin.data ?? ''} onSubmit={event => {
+      event.preventDefault()
+      save.mutate(String(new FormData(event.currentTarget).get('gstin') ?? ''))
+    }}>
+      <label className="admin-field">Verified seller GSTIN
+        <input name="gstin" defaultValue={gstin.data ?? ''} maxLength={15} autoComplete="off" />
+        <small>Enter the vendor’s verified GSTIN when applicable. Customers can view it on orders linked to this seller.</small>
+      </label>
+      <button className="admin-button primary" disabled={save.isPending}>Save seller GSTIN</button>
+      {save.error && <p role="alert">{save.error.message}</p>}
+      {save.isSuccess && <p role="status">Seller GSTIN saved.</p>}
+    </form>
+  </section>
 }
 
 function SupportForm({ ticket }: { ticket: SupportThread['ticket'] }) {

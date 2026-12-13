@@ -1,3 +1,4 @@
+import { Breadcrumbs } from '../seo/Breadcrumbs'
 import { ArrowDown, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
@@ -41,14 +42,15 @@ const faqs = [
 ]
 
 export default function StudioLanding() {
-  usePageMeta('Custom Studio', description)
+  const breadcrumbs = [{name:'Home',path:'/'},{name:'Custom Studio',path:'/custom-studio'}]
+  usePageMeta('Custom Studio', description,{breadcrumbs})
   const configuration = useStudioConfiguration()
   const categories = configuration.data?.categories ?? []
 
   return <div className="studio-landing">
     <section className="studio-hero" aria-labelledby="studio-heading">
       <div className="studio-hero__copy">
-        <h1 id="studio-heading">Designed by You.<br /><em>Crafted for You.</em></h1>
+        <Breadcrumbs items={breadcrumbs}/><h1 id="studio-heading">Designed by You.<br /><em>Crafted for You.</em></h1>
         <p className="studio-hero__brand">Factory1800 Custom Studio</p>
         <p>{description}</p>
         <div className="studio-actions">

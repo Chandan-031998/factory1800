@@ -14,7 +14,13 @@ export interface Product {
   colour: string
   colours: string[]
   sizes: string[]
+  seoTitle?: string
+  seoDescription?: string
   originalPrice?: number
+  sponsored?: boolean
+  countryOfOrigin?: string
+  importerName?: string
+  importerDetails?: string
   price: number
   image: string
   alternateImage: string

@@ -1,3 +1,5 @@
+import { OrderSeller } from '../features/business/Identity'
+import { useBusiness } from '../features/business/settings'
 import { useState } from 'react'
 import { Search, CheckCircle2, Circle } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
@@ -26,6 +28,7 @@ async function findOrder(number: string) {
 }
 
 export default function TrackOrder() {
+  const { identity } = useBusiness()
   usePageMeta('Track Order','Track the current status of your FACT18 order.')
   const [search] = useSearchParams()
   const [number, setNumber] = useState(search.get('number') ?? '')
@@ -49,7 +52,7 @@ export default function TrackOrder() {
       </> : <p>Production and delivery updates will appear here once your custom order is confirmed.</p>}
     </section>}
     {order && <section className="demo-panel">
-      <h2>{String(order.order.order_number)}</h2><p>Payment: {String(order.order.payment_status).replaceAll('_',' ')}</p>
+      <h2>{String(order.order.order_number)}</h2><OrderSeller orderId={order.order.id} identity={identity}/><p>Payment: {String(order.order.payment_status).replaceAll('_',' ')}</p>
       <div className="tracking-timeline">{steps.map((step,index) => {
         const createdAt = order.history.find(entry => entry.to_status === step)?.created_at
         return <div key={step}>{index <= position ? <CheckCircle2/> : <Circle/>}

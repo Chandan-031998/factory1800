@@ -35,13 +35,12 @@ export const contentService = {
   async contact(values: { name: string; email: string; subject?: string; message: string }) {
     const client = requireSupabase()
     const { data: authData } = await client.auth.getUser()
-    const { data, error } = await client.from('contact_messages').insert({
+    const { error } = await client.from('contact_messages').insert({
       ...values,
       email: values.email.trim().toLowerCase(),
       user_id: authData.user?.id ?? null,
       status: 'new',
-    }).select('id').single()
+    })
     if (error) throw error
-    return data
   },
 }

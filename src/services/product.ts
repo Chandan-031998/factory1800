@@ -3,6 +3,7 @@ import type { Product } from '../types'
 
 type CatalogVariant = { id: string; sku: string; title: string | null; price: number; originalPrice: number | null; size: string | null; colour: string | null; colourHex: string | null; available: boolean }
 type CatalogRecord = { id: string; externalId: string; slug: string; name: string; category: Product['category']; subcategory: string; fabric: string; occasion: string; colour: string; description: string; care: string; price: number; originalPrice: number | null; isNew: boolean; isBestseller: boolean; collection: string; images: { path: string; alt: string }[]; variants: CatalogVariant[]; matchingIds: string[] }
+type ListingDisclosure = { sponsored?: boolean; countryOfOrigin?: string; importerName?: string; importerDetails?: string; priorPrices?: Record<string, number> }
 type CatalogResponse = { total: number; page: number; pageSize: number; items: CatalogRecord[] }
 
 export type ProductSearch = {
@@ -18,7 +19,11 @@ function imageUrl(path?: string) {
   return requireSupabase().storage.from('product-images').getPublicUrl(path).data.publicUrl
 }
 
-function mapProduct(record: CatalogRecord): Product {
+function mapProduct(record: CatalogRecord, disclosure?: ListingDisclosure, seo?: {seo_title:string|null;seo_description:string|null}): Product {
+  const priorPrice = (id?: string) => {
+    const value = id ? disclosure?.priorPrices?.[id] : undefined
+    return typeof value === 'number' ? value / 100 : undefined
+  }
   const variants = record.variants ?? []
   const selected = variants.find((variant) => variant.available) ?? variants[0]
   const images = record.images ?? []
@@ -28,11 +33,13 @@ function mapProduct(record: CatalogRecord): Product {
     category: record.category, subcategory: record.subcategory, collection: record.collection, fabric: record.fabric,
     occasion: record.occasion, colour: selected?.colour ?? record.colour, colours,
     sizes: variants.map((variant) => variant.size).filter((value): value is string => Boolean(value)),
-    originalPrice: record.originalPrice ? record.originalPrice / 100 : undefined, price: record.price / 100,
+    originalPrice: selected?.price === record.price ? priorPrice(selected?.id) : undefined,
+    price: record.price / 100, sponsored: disclosure?.sponsored, countryOfOrigin: disclosure?.countryOfOrigin,
+    importerName: disclosure?.importerName, importerDetails: disclosure?.importerDetails,
     image: imageUrl(images[0]?.path), alternateImage: imageUrl(images[1]?.path ?? images[0]?.path), images: images.map((image) => imageUrl(image.path)),
-    description: record.description, care: record.care, available: variants.some((variant) => variant.available),
+    seoTitle:seo?.seo_title ?? undefined,seoDescription:seo?.seo_description ?? undefined, description: record.description, care: record.care, available: variants.some((variant) => variant.available),
     isNew: record.isNew, isBestseller: record.isBestseller, matchingIds: record.matchingIds ?? [],
-    variants:variants.map((variant)=>({...variant,price:variant.price/100,originalPrice:variant.originalPrice?variant.originalPrice/100:undefined})),
+    variants:variants.map((variant)=>({...variant,price:variant.price/100,originalPrice:priorPrice(variant.id)})),
   }
 }
 
@@ -48,7 +55,15 @@ export const productService = {
     })
     if (error) throw error
     const response = data as unknown as CatalogResponse
-    return { ...response, items: (response.items ?? []).map(mapProduct) }
+    const items = response.items ?? []
+    if (!items.length) return { ...response, items:[] }
+    const ids = items.map(item => item.id)
+    const [disclosure,seo] = await Promise.all([
+      requireSupabase().rpc('catalog_listing_disclosures',{ product_ids:ids }),
+      options.slug ? requireSupabase().from('products').select('seo_title,seo_description').eq('slug',options.slug).maybeSingle() : null,
+    ])
+    const byId = disclosure.data as Record<string, ListingDisclosure> | undefined
+    return { ...response, items: items.map(item => mapProduct(item, byId?.[item.id], seo?.data ?? undefined)) }
   },
   async getBySlug(slug: string) {
     const result = await this.search({ slug, pageSize: 1 })
