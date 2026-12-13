@@ -1,5 +1,3 @@
-.footer-corporate { display: grid; grid-template-columns: minmax(12rem, 1fr) 3fr; gap: 1.25rem 2rem; padding-block: 1.35rem; border-top: 1px solid #b8955955; }
-.footer-corporate h3, .footer-corporate p { margin: 0 0 .45rem; }
 .footer-corporate a, .footer-attribution a, .business-details a, .business-seller a { text-decoration: underline; text-underline-offset: .2em; }
 .business-details { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .85rem 1.2rem; margin: 0; }
 .business-details dt { font-weight: 600; }
@@ -16,5 +14,5 @@
 .business-ticket { margin-block: 1rem; padding: 1rem; border: 1px solid #b8955955; overflow-wrap: anywhere; }
 .business-ticket summary { cursor: pointer; }
 @media (max-width: 650px) {
-  .footer-corporate, .business-form-grid { grid-template-columns: 1fr; }
+  .business-form-grid { grid-template-columns: 1fr; }
 }

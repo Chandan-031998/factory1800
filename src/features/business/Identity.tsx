@@ -13,8 +13,8 @@ export function CompanyName({ identity }: { identity: BusinessIdentity }) {
   return <><strong>{identity.legal_name}</strong><br />({companyConstitution(identity)})</>
 }
 
-export function CorporateDetails({ identity, mode = 'full' }: {
-  identity: BusinessIdentity; mode?: 'full' | 'grievance' | 'seller'
+export function CorporateDetails({ identity, mode = 'full', showSupportMobile = true }: {
+  identity: BusinessIdentity; mode?: 'full' | 'grievance' | 'seller'; showSupportMobile?: boolean
 }) {
   const fields = [
     ['Registered Office', identity.registered_office],
@@ -23,7 +23,8 @@ export function CorporateDetails({ identity, mode = 'full' }: {
       ['Email', identity.business_email, 'mailto:'], ['Telephone', identity.telephone, 'tel:'], ['Fax', identity.fax],
     ] : []),
     ...(mode !== 'grievance' ? [['CIN', identity.cin], ['GSTIN', identity.gstin],
-      ['Customer Support Email', identity.support_email, 'mailto:'], ['Customer Support Mobile', identity.support_mobile, 'tel:']] : []),
+      ['Customer Support Email', identity.support_email, 'mailto:'],
+      ...(showSupportMobile ? [['Customer Support Mobile', identity.support_mobile, 'tel:']] : [])] : []),
     ...(mode !== 'seller' ? [
       ['Grievance Contact', [identity.grievance_name, identity.grievance_designation].filter(Boolean).join(' · ')],
       ['Grievance Email', identity.grievance_email, 'mailto:'], ['Grievance Mobile', identity.grievance_mobile, 'tel:'],

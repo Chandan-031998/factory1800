@@ -1,7 +1,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { config, categoryPath, headFields, makeMetadata, makeSchema, productDescription, safeImage, socialProfiles, textSummary } from '../src/features/seo/metadata.mjs'
-import { defaultSupportMobile, telephoneHref } from '../src/features/business/support-contact.ts'
+import { defaultSupportMobile, telephoneHref, whatsAppHref } from '../src/features/business/support-contact.ts'
 import { informationRoutes, policies } from '../src/features/business/policies.ts'
 import { storefrontProduct, storefrontSeed } from './storefront-seed.mjs'
 import { loadSnapshot } from './seo-snapshot.mjs'
@@ -69,8 +69,11 @@ const readBody = item => item?.body?.sections?.length
   : item?.body?.text ? [[item.title,item.body.text]] : []
 const supportMobile = business.support_mobile ?? defaultSupportMobile
 const supportLink = supportMobile ? link(telephoneHref(supportMobile),supportMobile) : ''
-const footerSocials = socialProfiles(business).map(([name, profile]) =>
-  `<a href="${text(profile)}" target="_blank" rel="noopener noreferrer">${text(name)}</a>`)
+const footerProfiles = socialProfiles(business)
+const whatsApp = whatsAppHref(supportMobile)
+if (whatsApp) footerProfiles.push(['WhatsApp', whatsApp])
+const footerSocials = footerProfiles.map(([name, profile]) =>
+  `<a href="${text(profile)}" target="_blank" rel="noopener noreferrer"><span class="footer-social-icon footer-social-icon--${name.toLowerCase()}" aria-hidden="true"></span>${text(name)}</a>`)
 const companyBlock = () => `<section><h2>${text(config.legalName)}</h2><p>(One Person Company)</p>${
   [['Registered Office',business.registered_office],['CIN',business.cin],['GSTIN',business.gstin],['Email',business.business_email],
     ['Telephone',business.telephone],['Grievance Contact',business.grievance_name]].filter(([,value])=>value)
@@ -197,7 +200,10 @@ const render = (route, renderBody = true) => {
     <header class="seo-header">${link('/',config.brand)}<nav aria-label="Main navigation">${nav}</nav></header>
     ${route.meta.path === '/' ? `<main>${hero}${route.body}</main>`
       : `<main class="shell seo-main">${crumbs}<h1>${text(route.meta.heading)}</h1>${route.body}</main>`}
-    <footer class="seo-footer shell">${link('/legal-information',config.legalName)} · ${link('/contact-us','Contact Us')}${[supportLink,...footerSocials].filter(Boolean).map(item=>' · '+item).join('')}</footer>
+    <footer class="seo-footer shell"><div class="seo-footer-contact">
+      <div>${link('/legal-information',config.legalName)} · ${link('/contact-us','Contact Us')}</div>
+      ${supportLink ? `<div class="footer-support"><h3>Customer Support Mobile</h3>${supportLink}</div>` : ''}
+    </div>${footerSocials.length ? `<nav class="footer-socials" aria-label="Social media">${footerSocials.join('')}</nav>` : ''}</footer>
     </div>` : ''
   const seed = route.type === 'error' || !renderBody ? '' :
     `<script id="storefront-initial-data" type="application/json">${json(storefrontSeed(route,snapshot,categoryStock))}</script>`
