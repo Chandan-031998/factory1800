@@ -161,9 +161,11 @@ export function CustomOrderDetail() {
   const image = attachments.find((attachment) => attachment.mime_type.startsWith('image/'))
   return <article className="shell studio-wizard studio-order-detail">
     <Link className="studio-backlink" to={ordersPath}>My Custom Orders</Link>
-    <h1>{request.product_name || request.draft.productName || 'Custom design'}</h1>
-    <p>{request.reference ?? 'Draft'} · {statusLabel(request.status)}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
-    {commerce.data?.order_reference && <p>Custom order {commerce.data.order_reference}</p>}
+    <header className="studio-order-heading">
+      <h1>{request.product_name || request.draft.productName || 'Custom design'}</h1>
+      <p>{request.reference ?? 'Draft'} · {statusLabel(request.status)}{request.submitted_at && <> · {dateLabel(request.submitted_at)}</>}</p>
+      {commerce.data?.order_reference && <p>Custom order {commerce.data.order_reference}</p>}
+    </header>
     {commerce.data?.product_image ? <img className="studio-order-reference" src={studioCommerce.image(commerce.data.product_image)}
       alt={request.product_name??'Catalogue product'} loading="lazy"/> : image && <AttachmentPreview attachment={image} customer={customer} />}
     <div className="studio-review">

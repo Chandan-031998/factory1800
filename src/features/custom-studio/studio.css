@@ -243,7 +243,11 @@
 .studio-order-list article > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .studio-order-reference { display: block; object-fit: cover; width: 4rem; height: 4rem; border-radius: 8px; }
 .studio-order-detail > .studio-order-reference { width: min(100%, 18rem); height: auto; max-height: 15rem; margin: 1rem 0; }
+.studio-order-heading { margin-top: .75rem; overflow-wrap: anywhere; }
+.studio-order-heading h1 { font-size: clamp(2.25rem, 5vw, 3.75rem); line-height: 1; margin-bottom: .5rem; }
+.studio-order-heading p { color: var(--muted); font-size: .9rem; }
 .studio-order-detail .studio-review { margin: 1.5rem 0; }
+.studio-order-detail .studio-review__section h2 { font-size: 1.65rem; margin-bottom: .5rem; }
 .studio-order-detail dd { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .studio-order-list article { display: grid; justify-items: start; }
