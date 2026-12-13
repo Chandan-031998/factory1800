@@ -58,13 +58,28 @@ export function makeMetadata(path, details = {}, business = {}, settings = {}) {
   }
 }
 
+export function instagramProfile(value) {
+  return value == null || /^https:\/\/(?:www\.)?instagram\.com\/factory\.1800\/?$/i.test(value)
+    ? config.instagram
+    : value
+}
+
+export function socialProfiles(business = {}) {
+  return [
+    ['Instagram', instagramProfile(business.instagram)],
+    ['Facebook', business.facebook ?? config.facebook],
+    ['Pinterest', business.pinterest],
+    ['YouTube', business.youtube],
+  ].filter(([, url]) => typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url))
+}
+
 export function makeSchema(meta, { product, category, items, breadcrumbs } = {}) {
   if (meta.noindex) return null
   const business = meta.business
   const store = {
     '@type': 'OnlineStore', '@id': reference('store')['@id'], name: brand, legalName: config.legalName,
     url: absolute('/'), logo: absolute(config.logo), brand: reference('brand'), subjectOf: reference('website'),
-    sameAs: [config.instagram],
+    sameAs: socialProfiles(business).map(([,url]) => url),
     address: business.registered_office ? {
       '@type': 'PostalAddress', streetAddress: business.registered_office, addressCountry: 'IN',
     } : undefined,

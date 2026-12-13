@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { orderService } from '../../services/orders'
 import { Link } from 'react-router-dom'
 import { companyConstitution, type BusinessIdentity } from './settings'
+import { telephoneHref } from './support-contact'
 import './business.css'
 
 export function ParentLink({ identity, children }: { identity: BusinessIdentity; children?: React.ReactNode }) {
@@ -30,7 +31,7 @@ export function CorporateDetails({ identity, mode = 'full' }: {
     ] : []),
   ].filter(([, value]) => value)
   return fields.length ? <dl className="business-details">{fields.map(([label, value, scheme]) =>
-    <div key={label}><dt>{label}</dt><dd>{scheme ? <a href={scheme+value}>{value}</a> : value}</dd></div>)}</dl> : null
+    <div key={label}><dt>{label}</dt><dd>{scheme ? <a href={scheme === 'tel:' ? telephoneHref(value) : scheme+value}>{value}</a> : value}</dd></div>)}</dl> : null
 }
 
 export function DirectSeller({ identity }: { identity: BusinessIdentity }) {

@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { config, categoryPath, headFields, makeMetadata, makeSchema, productDescription, safeImage, textSummary } from '../src/features/seo/metadata.mjs'
+import { config, categoryPath, headFields, makeMetadata, makeSchema, productDescription, safeImage, socialProfiles, textSummary } from '../src/features/seo/metadata.mjs'
+import { defaultSupportMobile, telephoneHref } from '../src/features/business/support-contact.ts'
 import { informationRoutes, policies } from '../src/features/business/policies.ts'
 import { storefrontProduct, storefrontSeed } from './storefront-seed.mjs'
 import { loadSnapshot } from './seo-snapshot.mjs'
@@ -27,7 +28,7 @@ const contentBySlug = new Map(content.map(item => [item.slug,item]))
 function add(path, details, body, { category=false, product, items, modified, type='pages', breadcrumbs, index=true }={}) {
   if (path !== '/' && !href.test(path.slice(1))) throw new Error('Unsafe published URL: '+path)
   if (snapshotRoutes.has(path)) throw new Error('Duplicate route: '+path)
-  const meta = makeMetadata(path,{ ...details,noindex:!index },business,settings)
+  const meta = makeMetadata(path,{ ...details,noindex:!index },{ support_mobile:defaultSupportMobile,...business },settings)
   const crumbs = breadcrumbs ?? (path === '/' ? [] : [{ name:'Home',path:'/' },{ name:meta.heading,path }])
   const schema = makeSchema(meta,{category,product,items,breadcrumbs:crumbs})
   snapshotRoutes.set(path,{meta,schema,body,crumbs,modified:date(modified),type,product,images:product?.images ?? []})
@@ -66,6 +67,10 @@ const sections = (items) => items.map(([title,copy]) =>
 const readBody = item => item?.body?.sections?.length
   ? item.body.sections.filter(section => section && section.title && section.copy).map(section => [section.title,section.copy])
   : item?.body?.text ? [[item.title,item.body.text]] : []
+const supportMobile = business.support_mobile ?? defaultSupportMobile
+const supportLink = supportMobile ? link(telephoneHref(supportMobile),supportMobile) : ''
+const footerSocials = socialProfiles(business).map(([name, profile]) =>
+  `<a href="${text(profile)}" target="_blank" rel="noopener noreferrer">${text(name)}</a>`)
 const companyBlock = () => `<section><h2>${text(config.legalName)}</h2><p>(One Person Company)</p>${
   [['Registered Office',business.registered_office],['CIN',business.cin],['GSTIN',business.gstin],['Email',business.business_email],
     ['Telephone',business.telephone],['Grievance Contact',business.grievance_name]].filter(([,value])=>value)
@@ -192,7 +197,7 @@ const render = (route, renderBody = true) => {
     <header class="seo-header">${link('/',config.brand)}<nav aria-label="Main navigation">${nav}</nav></header>
     ${route.meta.path === '/' ? `<main>${hero}${route.body}</main>`
       : `<main class="shell seo-main">${crumbs}<h1>${text(route.meta.heading)}</h1>${route.body}</main>`}
-    <footer class="seo-footer shell">${link('/legal-information',config.legalName)} · ${link('/contact-us','Contact Us')}</footer>
+    <footer class="seo-footer shell">${link('/legal-information',config.legalName)} · ${link('/contact-us','Contact Us')}${[supportLink,...footerSocials].filter(Boolean).map(item=>' · '+item).join('')}</footer>
     </div>` : ''
   const seed = route.type === 'error' || !renderBody ? '' :
     `<script id="storefront-initial-data" type="application/json">${json(storefrontSeed(route,snapshot,categoryStock))}</script>`

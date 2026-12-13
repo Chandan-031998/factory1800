@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { requireSupabase } from '../../lib/supabase'
+import { config, instagramProfile } from '../seo/metadata.mjs'
+import { defaultSupportMobile } from './support-contact'
 import type { Json } from '../../types/database.types'
 
 export const businessFields = {
@@ -37,6 +39,9 @@ export const identityFields = Object.values(businessFields).flat()
 const initial = {
   brand_name: 'Factory1800',
   tagline: 'The Art of Draping',
+  support_mobile: defaultSupportMobile,
+  instagram: config.instagram,
+  facebook: config.facebook,
   parent_brand: 'Arha Groups',
   legal_name: 'ARHA GROUPS (OPC) PRIVATE LIMITED',
   parent_website: 'https://arhagroups.com/',
@@ -49,7 +54,8 @@ export function businessIdentity(value: Json | undefined): BusinessIdentity {
   return Object.fromEntries(identityFields.map(([key, , type]) => {
     const field = value[key]
     const valid = typeof field === 'string' && (type !== 'url' || /^https:\/\/[^\s]+$/i.test(field))
-    return [key, valid ? field : defaultBusiness[key]]
+    const resolved = valid ? field : defaultBusiness[key]
+    return [key, key === 'instagram' ? instagramProfile(resolved) : resolved]
   })) as BusinessIdentity
 }
 

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { BrandLogo } from '../BrandLogo'
 import { CompanyName, CorporateDetails, ParentLink } from '../../features/business/Identity'
 import { useBusiness } from '../../features/business/settings'
+import { socialProfiles } from '../../features/seo/metadata.mjs'
 import { contentService } from '../../services/content'
 
 const columns = [
@@ -14,8 +15,7 @@ const columns = [
 
 export function Footer() {
   const { identity } = useBusiness()
-  const socials = [['Instagram', identity.instagram], ['Facebook', identity.facebook],
-    ['Pinterest', identity.pinterest], ['YouTube', identity.youtube]].filter(([, url]) => url)
+  const socials = socialProfiles(identity)
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [busy,setBusy]=useState(false)
