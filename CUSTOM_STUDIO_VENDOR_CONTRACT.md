@@ -1,6 +1,6 @@
 # Factory1800 Custom Studio vendor contract
 
-The callable functions below are in the `public` schema. This contract follows migrations 030–033 and 036, including the configured-price and pre-agreed supplier functions added by 045.
+The callable functions below are in the `public` schema. This contract follows migrations 030–033 and 036, including configured pricing and pre-agreed suppliers from 045 and the Admin notification correction in 046.
 
 ## Identity, dates and amounts
 
@@ -129,6 +129,19 @@ const latest = history.find(row => row.id === assignment?.latest_quote_id)
 `quotes` is newest version first for that assignment. Each record contains `id`, `assignment_id`, `version`, `total_paise`, `production_days`, `minimum_quantity`, `valid_until`, `estimated_completion_on`, `terms`, `created_by`, `created_at`, and `items`. The `items` object uses `manufacturing`, `material` and `customisation` as keys, with integer paise values. Version numbers are assigned per invitation. Each successful quote call appends a version, including a repeated submission while the invitation remains open. After an uncertain response, refresh the portal before retrying.
 
 Admins can read the same supplier versions via `studio_manufacturing_admin(target uuid default null)` with the request UUID. Supplier members have no direct access through the manufacturing tables’ Admin-only select policies. Customer selling-price revisions are separate. In the request-owner/Admin workflow, `customisation_workflow_action(target uuid, operation text, payload jsonb default '{}')` uses `revise_quote` with a sent customer quotation `id` and a nonblank `note` to record the owning customer’s revision request. The quote becomes `revision_requested` and the request becomes `quotation_rejected`. Admin can prepare a new draft with `save_quote` and `source_id` referring to a previously sent customer quote on that request. This operation can clone the prior items and creates a new customer version.
+
+### Screens that consume the portal
+
+`studio_vendor_portal(target uuid) → jsonb` takes the owning **vendor UUID**. The function is granted to authenticated callers and the vendor membership predicate independently requires `vendor_users.user_id = auth.uid()`, that exact vendor ID, and `vendors.status = 'approved'`. Pending, rejected, suspended and other non-approved states return `42501`. The separate `studio_vendor_accounts()` response can be used to choose an approved vendor account.
+
+| Seller Central screen | Projection |
+| --- | --- |
+| Custom Requests and invitation details | Use `assignments` from the portal. The assignment includes `id, request_id, vendor_id, status, quote_deadline, instructions, share_measurements, information_request, vendor_response, vendor_fulfilment, latest_quote_id, created_at, updated_at`. It adds vendor name, capacity, fulfilment support, previous completion metrics and a compact `request` with reference, product name, category, subcategory, quantity, required delivery and closed flag. `measurements` and `files` are conditional on sharing and workflow state. |
+| Quotations, quote editor and quote history | Use each assignment’s `quotes` and resolve `latest_quote_id` against quote IDs. Earlier versions use that same array. Pre-agreed prices have the usual supplier record with agreed amount in `items.manufacturing`, zero material and customization, recorded agreement in `terms`, and selected assignment. There is no separate pre-agreed-price field or vendor-facing customer `pricing_basis` in this projection. |
+| Custom Production Orders, progress, QC, shipping and related settlements | Use `assignments[].production`, null until released or when cancelled. Vendor header exposes `id, stage, stages, status, released_at, fulfilment_mode, planned_delivery_date, inspection_required`. Nested `updates` and `inspections` carry their authorized files, `shipment` drops dispatch address outside vendor fulfilment, and `settlement` includes recorded vendor payments. Use the separate financial-document contract for the settlement PDF. |
+| Capability profile | Use portal `capabilities` and active `categories`; use the existing capability RPC to write. |
+
+Vendor screens use these projections and the authorized RPCs below. Manufacturing-table SELECT policies admit AAL2 Admin and exclude a vendor-only session. Request-owner tables are a separate customer path, with no vendor read grant based on an invitation. The authorized Storage exceptions are scoped to returned bucket/path metadata. Refresh the portal after mutations to reconcile current stage, version, and authorization. [032](supabase/migrations/202612120032_custom_studio_vendor_production.sql#L790) · [045](supabase/migrations/202612160045_studio_configured_price.sql)
 
 ## Configured customer price and pre-agreed supplier price
 
@@ -308,3 +321,5 @@ await call('studio_manufacturing_file_remove', { target: reservation.id })
 - [036 — updated payment confirmation and financial documents](supabase/migrations/202612130036_business_invoices.sql)
 - [045 — configured customer price, pre-agreed supplier price and quotation projection](supabase/migrations/202612160045_studio_configured_price.sql)
 - [Admin client implementation for vendor portal, production and Storage calls](src/features/studio-manufacturing/api.ts)
+
+Migration 046 keeps Studio notification triggers and templates in place and resolves the request and service-request recipient branches against the current `admin` role. The local regressions verify submission, quote acceptance, design approval and support notifications. [046](supabase/migrations/202612170046_studio_notification_roles.sql)

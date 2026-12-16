@@ -19,9 +19,9 @@ end
 $$;
 
 insert into auth.users(id) select pg_temp.studio_id(n) from generate_series(1,3) n;
-insert into public.roles(code,name) values ('administrator','Administrator') on conflict(code) do nothing;
+insert into public.roles(code,name) values ('admin','Admin') on conflict(code) do nothing;
 insert into public.user_roles(user_id,role_id)
-select pg_temp.studio_id(3),id from public.roles where code='administrator' on conflict do nothing;
+select pg_temp.studio_id(3),id from public.roles where code='admin' on conflict do nothing;
 
 insert into public.customisation_categories(id,slug,label,is_active)
 values (pg_temp.studio_id(20),'fixture-030','Studio Fixture',true),
@@ -61,8 +61,8 @@ select public.customisation_save_draft(pg_temp.studio_id(10),
 select pg_temp.studio_fails('select public.customisation_submit(pg_temp.studio_id(10),(select draft_revision from public.customisation_requests where id=pg_temp.studio_id(10)))','22023');
 select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(40),'approval_file','sketch.pdf','application/pdf',9);
 select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(41),null,'reference.jpg','image/jpeg',8);
-select pg_temp.studio_fails($$select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(42),null,'bad.exe','application/octet-stream',8)$$,'23514');
-select pg_temp.studio_fails($$select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(43),null,'too-large.pdf','application/pdf',10485761)$$,'23514');
+select pg_temp.studio_fails($$select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(42),null,'bad.exe','application/octet-stream',8)$$,'22023');
+select pg_temp.studio_fails($$select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(43),null,'too-large.pdf','application/pdf',10485761)$$,'22023');
 select pg_temp.studio_fails($$select public.customisation_reserve_attachment(pg_temp.studio_id(10),pg_temp.studio_id(45),null,'bad.exe','application/pdf',8)$$,'23514');
 select pg_temp.studio_fails($$insert into storage.objects(bucket_id,name) values('customisation-references','unreserved.jpg')$$,'42501');
 insert into storage.objects(bucket_id,name,metadata)
@@ -93,6 +93,10 @@ select pg_temp.studio_fails($$select public.customisation_update_status(pg_temp.
 select 'ok 4 - Requests, measurements, files, responses and status history are isolated by owner';
 
 set local "request.jwt.claims" = '{"sub":"c3000000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal2"}';
+select pg_temp.studio_assert((select count(*) from public.notifications
+  where user_id=pg_temp.studio_id(3) and type='studio.submitted'
+    and data->>'customisation_request_id'=pg_temp.studio_id(10)::text)=1,
+  'Repeated submission delivers one notification to the current admin role');
 update public.customisation_fields set label='New label' where id=pg_temp.studio_id(30);
 select pg_temp.studio_assert((select definition->>'label' from public.customisation_responses where field_key='material')='Material',
   'Configuration changes do not rewrite historical responses');

@@ -2,6 +2,12 @@
 
 The linked Supabase project ref is `xfrrpvwaenbagwdguxbn`. Admin and Seller Central use the same database and Auth project. Use the matching project URL and publishable key in browser clients. Keep service-role and payment-provider credentials on their respective servers. The separate Seller Central repository needs the client changes below.
 
+## Vendor authorization
+
+An operational seller session requires an Auth user mapped to the owning vendor through `vendor_users.user_id` and `vendor_users.vendor_id`, with `vendors.status = 'approved'`. Migration 047 adds that requirement to catalogue assignment reads and the assignment projection. Restrictive RLS policies also narrow reads and permitted writes for seller listings and their child records, orders and their child records, return cases, settlements and transactions. Existing Seller policies must still grant the operation. Direct writes to return cases, finance rows and stock movement history are reserved to trusted operations. AAL2 Admin RPCs check the existing Admin role and enforce independent review where the target vendor is supplied.
+
+`pending_verification`, `suspended` and `rejected` accounts cannot perform these operations. The same approval predicate excludes `draft` and `under_review`. Membership remains available for the existing onboarding, evidence and support contracts. The verified 028 evidence policy permits uploads by own members in `draft`, `pending_verification`, `rejected` and `approved`, subject to the existing evidence and object path guards. Suspension and review continue to lock evidence writes. Vendor inbox ownership remains a separate membership contract. The canonical Seller baseline still needs isolated verification for onboarding/support and any legacy RPCs maintained outside this repository. [047](supabase/migrations/202612170047_vendor_operational_authorization.sql) · [028](supabase/migrations/202612110028_vendor_category_verification.sql)
+
 ## Catalogue assignments and inventory
 
 - `catalog_vendor_assignments` is new. `id uuid` is its primary key. `product_id uuid` references `products.id`, and `vendor_id uuid` references `vendors.id`. A partial unique index permits one row with `ended_at is null` per product. All active variants of that product use this supplier.
@@ -23,9 +29,31 @@ The linked Supabase project ref is `xfrrpvwaenbagwdguxbn`. Admin and Seller Cent
 | `admin_end_catalog_assignment` | `assignment uuid, reason text` | Void |
 | `admin_review_catalog_supply_price` | `assignment uuid, proposal integer, approved boolean` | Void. Approval applies to future orders |
 | `catalog_assignment_products` | `assignment_ids uuid[]` | JSON with assignment ID, product ID, product name, category, image path, and active variants. Variants contain ID, SKU, title, retail price and available stock |
-| `confirm_catalog_assignment` | `assignment uuid, quantities jsonb` | Void. Items contain `variant_id uuid` and `available integer` |
+| `confirm_catalog_assignment` | `assignment uuid, quantities jsonb` | SQL `void`. Initial confirmation and ongoing available-stock replacement |
 | `propose_catalog_supply_price` | `assignment uuid, price_paise integer` | Void. Records a proposal and notifies Admin |
 | `catalog_vendor_manages_stock` | `variant uuid` | Boolean |
+
+### Inventory write contract
+
+| Stock model | Authorized operation | Validation and effects |
+| --- | --- | --- |
+| Factory1800-assigned catalogue product | `confirm_catalog_assignment(assignment uuid, quantities jsonb) → void` | Sets absolute available stock for all active variants. Use the same RPC to edit stock after confirmation. |
+| Seller-created listing | `adjust_vendor_product_stock(target_product uuid, quantity_change integer, adjustment_reason text) → void` | Approved owning member. Applies a nonzero integer delta to `vendor_products.available_quantity` with a nonblank trimmed reason. Rejects negative results and rolls back on integer overflow. Inserts `vendor_inventory_movements(product_id, quantity_delta, reason, created_by)`. The function targets the listing ID, has no variant argument and has no listing approval-state predicate. The seller listing and draft variant forms retain their existing editability controls. |
+| Staff correction on a seller-created listing | `admin_adjust_vendor_inventory(target uuid, delta integer, reason text) → integer` | Independent AAL2 Admin. Locks vendor and listing, rejects archived listing, zero delta, invalid result outside 0–2,147,483,647, or a blank or over-2,000-character reason. Writes a movement and audit record. |
+| Factory1800-owned variant | `adjust_inventory(p_variant_id uuid, p_delta integer, p_reason text, p_type text = 'adjustment') → inventory` | Authorized staff path. Rejects active supplier-managed variants. Result must be nonnegative and at least the existing reservation. |
+
+Seller-created listing availability and editable draft variant quantities are separate from storefront `inventory`. The checked-in Seller stock RPC has no corresponding checkout reservation or catalogue link. Storefront reservations belong to the catalogue variant and survive stock confirmation. Do not use listing stock changes to update storefront availability. [023](supabase/migrations/202612110023_vendor_admin_verification.sql#L244) · [024](supabase/migrations/202612110024_vendor_admin_operations.sql#L205) · [039](supabase/migrations/202612160039_catalog_vendor_assignments.sql#L175)
+
+#### Ongoing stock for a Factory1800 assignment
+
+Call `public.confirm_catalog_assignment(assignment uuid, quantities jsonb)` with the **assignment ID** and a nonempty JSON array containing exactly one `{"variant_id":"<uuid>","available":4}` for every active variant on its product. Variant IDs must be unique. Send each available quantity as a whole-number JSON value from 0 through 10,000,000, inclusive. A successful call returns SQL `void` with no stock payload. Check the RPC error and reload `catalog_assignment_products` for current availability.
+
+- The authenticated caller must belong to the assignment's vendor. The vendor must be approved and eligible for the product's exact catalogue category under the current verification and evidence rules. The assignment must have `ended_at IS NULL` and the product must be non-archived. The first successful call sets `confirmed_at` and notifies Admin. Later calls update availability through the same checks without setting a new confirmation timestamp or sending another confirmation notice.
+- `available` is an **absolute count of saleable units**, excluding reservations. The RPC locks the product, rechecks the assignment, then locks the inventory rows while processing variants in UUID order. In one transaction it sets each `quantity_on_hand` to `quantity_reserved + requested_available`. Checkout locks the same inventory rows and checks availability before reserving. Each save replaces the full set of quantities. Refresh the active variant list and availability before editing to avoid submitting stale values.
+- Each changed variant writes an `inventory_transactions` row with `transaction_type = 'adjustment'`, `reference_type = 'vendor_assignment'`, signed `quantity_delta`, and `created_by` from Auth. The fixed note is `Vendor confirmed available stock`. An unchanged quantity produces no adjustment row. The RPC accepts no caller-supplied reason or price fields. Retail, agreed supply and proposed supply prices have separate write paths. The low-level stock setter is internal and staff `adjust_inventory` rejects supplier-managed stock.
+- An existing assignment that fails ownership, active-assignment, approval or eligibility checks returns `42501` (`Assignment unavailable`). An unknown assignment returns `P0002`. Missing or duplicate variants, foreign or inactive variants, and missing or out-of-bounds availability raise validation errors. Invalid integer or UUID input can return PostgreSQL conversion errors such as `22P02` or `22003`. The transaction rolls back on validation or write failure. [Assignment and inventory functions](supabase/migrations/202612160039_catalog_vendor_assignments.sql#L65) · [Checkout reservation](supabase/migrations/202612160040_catalog_vendor_fulfilment.sql#L161)
+
+The local concurrency regression verified both lock orders on separate PostgreSQL sessions. Checkout first reserved three units and the stock save left four available. Stock save first reduced availability to two and a competing four-unit checkout failed with `one_or_more_items_unavailable`. The test checked the final audit rows and both prices. The authorization suite also rejected a missing identity, a foreign assignment or variant, a superseded assignment, unapproved vendors, and invalid quantities. The database used a modeled Seller Central baseline. [Concurrency test](supabase/tests/catalog_inventory_concurrency.sql) · [Authorization test](supabase/tests/catalog_vendor_operations.test.sql)
 
 ## Checkout, fulfilment and customer tracking
 
@@ -71,7 +99,7 @@ The existing Custom Studio workflow remains the source of truth for individual c
 - `request_return(uuid,text,text,text,text[])` verifies buyer ownership, delivery, the return window, and authorised private attachment paths. `review_return(uuid,text,text)` records controlled decisions. `catalog_vendor_return_response(target uuid,response text)` lets an approved vendor respond to an owned request. `admin_catalog_return_cases(target uuid)` returns linked cases.
 - `admin_record_catalog_cod_collection(target uuid, receipt text)` records a verified COD collection for a delivered order in `payments`, with a unique receipt. `admin_record_catalog_refund(target uuid, amount_paise integer, refund_reference text)` records a completed external refund in `refunds`, uses the return ID as the idempotency key and caps it at verified collections. It does not execute a transfer.
 - `vendor_transactions.catalog_settlement_id uuid` references `vendor_settlements.id`. The existing unique (vendor, transaction type, source reference) prevents the same order earnings from being settled twice. `vendor_settlements.payment_reference text` and `bank_confirmed_at timestamptz` record actual bank confirmation. Stored statuses are `pending`, `processing`, `completed`, `failed`, and `disputed`. The Admin maps these to eligible, processing, paid, failed, and on hold. Vendor payables use the original supply amounts with explicit approved adjustments. Shipping and marketing charges do not reduce vendor earnings automatically.
-- `vendor_orders.vendor_invoice_number text`, `vendor_invoice_path text`, and `vendor_invoice_received_at timestamptz` archive supplier-provided PDF invoices. Per-vendor invoice numbers are unique. Signed reads use existing private attachment access. `vendor_invoice_identity` remains the GST identity record. An archived vendor supply invoice is distinct from the invoice supplied to the customer.
+- `vendor_orders.vendor_invoice_number text`, `vendor_invoice_path text`, and `vendor_invoice_received_at timestamptz` archive supplier-provided PDF invoices. Per-vendor invoice numbers are unique. Admin signed reads use private attachment access. Seller Central can display metadata, with no vendor-authorized signed supplier PDF path in the current contract. `vendor_invoice_identity` remains the GST identity record. An archived vendor supply invoice is distinct from the invoice supplied to the customer.
 - `catalog_order_expenses` is new. Its primary key is `(order_id uuid,basis text)`. The order FK references `orders.id`. Basis is `estimated` or `actual`. The six nonnegative integer paise columns are `shipping_paise`, `marketing_paise`, `packaging_paise`, `processing_paise`, `internal_supply_paise`, and `other_paise`. `updated_at timestamptz` and `updated_by uuid` record the save. Reports combine paid sales, discounts, captured supply costs, recorded refunds and expenses. A contribution figure is available when all orders in the selected range have the chosen expense basis.
 
 | Finance RPC | Arguments |
@@ -87,13 +115,26 @@ The existing Custom Studio workflow remains the source of truth for individual c
 
 `vendor_settlement_cycle_days` uses the existing integer website-setting reader with a seven-day default. `return_window_days` supplies the waiting period and return eligibility. Finance staff must reconcile the period and verify bank payment before selecting paid. Settlement and refund screens record transfers performed outside this application.
 
+### Return response and private invoice access
+
+`catalog_vendor_return_response(target uuid, response text) → void` accepts the **vendor case UUID**, not the customer return request UUID. An authenticated member of the case’s approved vendor can submit or replace the advisory recommendation in `requested` or `vendor_review`. The trimmed response must be 3–2,000 characters. A valid first response moves the case to `vendor_review`. An identical trimmed replacement returns without another audit entry or notice. The decision remains with Admin.
+
+| Condition | Current error |
+| --- | --- |
+| Blank, null, under 3 or over 2,000 after trimming | `P0001` · `Enter a response` |
+| Case UUID missing or not linked to a catalogue return | `P0002` · no row from `SELECT INTO STRICT` |
+| Wrong vendor or vendor is not approved | `42501` · `Return case unavailable` |
+| Case already reviewed or otherwise outside response states | `P0001` · `Return case has already been reviewed` |
+
+The workflow stores supplier PDFs privately in `return-attachments` under the uploading Admin’s UUID. The existing Admin client signs its authorized object for 300 seconds. Vendor download remains unavailable. The proposed endpoint would take only a vendor order UUID, validate current approved membership and order linkage, derive the PDF path from that row and sign the fixed private bucket for 60 seconds. The browser never supplies a path or signing credential. See the [audit proposal](FACTORY1800_BACKEND_AUDIT.md#private-supplier-invoice-download).
+
 ## Seller Central implementation checklist
 
-1. Under **Assigned Products**, select active `catalog_vendor_assignments` by the current vendor ID. Display details from `catalog_assignment_products`, send all variant quantities on confirmation and expose the separate price proposal action.
+1. Under **Assigned Products**, select active `catalog_vendor_assignments` by the current vendor ID. Display details from `catalog_assignment_products`. Offer **Confirm availability** before confirmation and **Edit available stock** afterward. Both actions send all active variant quantities through `confirm_catalog_assignment`. Expose the separate price proposal action.
 2. Under **Orders**, keep using `vendor_orders`, `vendor_order_items`, `vendor_order_status_history`, and `vendor_shipments`. Accept the nullable legacy link fields and a null `vendor_product_id`. Use the transition RPC, including **Ready for pickup** for `ready_to_ship`. Dispatch remains a Factory1800 action. Never render the customer’s retail pricing from supply price fields.
 3. Use the existing Studio assignment and production modules for customized requests, versioned private quotes and confirmed custom orders. Use `vendor_return_cases`, `vendor_transactions` and `vendor_settlements` for the linked regular operations.
 4. The existing `vendor_notifications` table adds nullable `destination text`. Map known destinations to Seller Central routes. Retain `read_at timestamptz` for read/unread. Members may update only `read_at` on their own inbox rows. Admin notifications use the existing `notifications` table and `mark_notification_read(uuid)`.
-5. Existing vendor-member RLS protects vendor tables. New assignment policies allow member reads for their vendor and AAL2 Admin reads. Customer data and financial actions go through the server checks. Vendor/browser clients never use service-role keys.
+5. Migration 047 requires approved ownership for the covered operational reads. The catalogue assignment policy permits approved owning members and AAL2 Admin. Legacy baseline policies still need end-to-end verification. Customer data and financial actions go through the server checks. Vendor/browser clients never use service-role keys.
 6. Query after mutations and when a page regains focus. Poll operational queues if needed. These migrations do not require or add Realtime publication entries. If Realtime is enabled later, the affected tables and per-vendor filters must be reviewed explicitly.
 
 ```ts
@@ -106,13 +147,15 @@ const catalogue = await supabase.rpc('catalog_assignment_products', {
   assignment_ids: assigned.data.map(row => row.id),
 })
 
-await supabase.rpc('confirm_catalog_assignment', {
+const stockSave = await supabase.rpc('confirm_catalog_assignment', {
   assignment: assignmentId,
   quantities: activeVariants.map(variant => ({
     variant_id: variant.id,
     available: variant.saleableUnits,
   })),
 })
+if (stockSave.error) throw stockSave.error
+// Reload catalog_assignment_products for this assignment after a successful save.
 
 await supabase.rpc('catalog_vendor_status_change', {
   target: vendorOrderId,
@@ -137,7 +180,7 @@ Generate shared database types from the migrated **staging** project using `supa
 
 ## Deployment and rollback
 
-1. Use a staging clone with the existing Seller Central baseline, the storefront migrations through 038, suitable dummy Auth users, and private vendor-document storage. The Seller Central baseline tables predate the Admin repo’s migrations. A blank Admin-only database is insufficient.
+1. Use an isolated stack with the canonical Seller Central baseline, the storefront migrations through 038, suitable dummy Auth users, and private vendor-document storage. The Seller Central baseline tables predate the Admin repo’s migrations. A blank Admin-only database is insufficient.
 2. Apply the following additive migrations in order. Review the pending migration list before using `supabase db push` against any deployment target.
 
    - `202612160039_catalog_vendor_assignments.sql`
@@ -147,12 +190,14 @@ Generate shared database types from the migrated **staging** project using `supa
    - `202612160043_catalog_returns.sql`
    - `202612160044_catalog_contribution.sql`
    - `202612160045_studio_configured_price.sql`
+   - `202612170046_studio_notification_roles.sql`
+   - `202612170047_vendor_operational_authorization.sql`
 
-3. Run `supabase/tests/catalog_vendor_operations.test.sql` and `supabase/tests/studio_configured_price.test.sql` using `psql -v ON_ERROR_STOP=1` against the disposable database only. The suite rolls its fixture transaction back. Run the linked repository’s Admin and Seller Central browser suites using isolated accounts. Confirm one internal order, one single-supplier order, one multi-supplier order, a multi-quantity purchase, a changed assignment, and a repeat confirmation.
+3. Run `supabase/tests/catalog_vendor_operations.test.sql` and `supabase/tests/studio_configured_price.test.sql` using `psql -v ON_ERROR_STOP=1` against the disposable database only. Those suites roll back their fixture transactions. Run `supabase/tests/catalog_inventory_concurrency.sql` with `psql -X -v ON_ERROR_STOP=1 -h <local-socket-dir> -d <disposable-db> -f supabase/tests/catalog_inventory_concurrency.sql`. The concurrency test uses `dblink` and commits fixtures for the separate sessions. Drop the disposable database afterward. Run the linked repository’s Admin and Seller Central browser suites using isolated accounts. Confirm one internal order, one single-supplier order, one multi-supplier order, a multi-quantity purchase, a changed assignment, and an edit after confirmation.
 4. Deploy Admin and Seller Central after the schema. Redeploy the existing `customisation-quotation-pdf` Edge Function to label configured-price PDFs correctly. The existing checkout Edge Function calls the updated RPC. For a separate storefront, keep its idempotency key stable across retries, consume the updated catalogue availability, display cancelled lines, and render `vendor_shipments` in tracking. Any online payment integration must use its independently verified server-side confirmation path before enabling it at checkout.
 5. For an application rollback, redeploy the earlier build and retain the additive database changes. Pause creation of new assignments if the old Admin UI cannot operate on them. Keep the allocation RPC path and order protections in place for existing marketplace orders.
 6. For a database rollback before live use, restore the reviewed staging snapshot or apply an inverse migration reviewed against the exact deployed function definitions and prior grants. After fulfilments or settlements exist, keep their foreign keys, snapshots, and audit rows. Use a forward corrective migration. Keep pre-allocation checkout disabled while saleable vendor stock remains active. Retain every relation containing order or payout history.
 
 ## Verification and limits
 
-The Admin changes were tested with local browser fixtures and the checkout RPC was exercised in a disposable PostgreSQL engine. The Seller Central application was not deployed or modified. An actual hosted staging checkout with the separate Seller Central application is still needed. Catalogue online payment, automated carrier handoff, automatic payouts and provider refund execution need integrations. Factory1800 operators can already record confirmed results. Separate and consolidated parcel tracking are implemented. Supplier-to-customer tax invoice issuance still requires the actual seller’s invoicing workflow. The Admin stores the supplier invoices it receives.
+The Phase 14C corrections were tested in disposable SQL models with current role fixtures and modeled Seller Core policies. The catalogue suite passed 35 reported checks and the five Studio suites passed 30 reported check groups. The Seller Central application was not deployed or modified. An actual hosted staging checkout with the separate Seller Central application is still needed. Catalogue online payment, automated carrier handoff, automatic payouts and provider refund execution need integrations. Factory1800 operators can already record confirmed results. Separate and consolidated parcel tracking are implemented. Supplier-to-customer tax invoice issuance still requires the actual seller’s invoicing workflow. The Admin stores the supplier invoices it receives.

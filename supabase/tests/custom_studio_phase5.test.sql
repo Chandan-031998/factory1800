@@ -17,8 +17,11 @@ insert into auth.users(id) select pg_temp.fixture(n) from generate_series(1,4) n
 update auth.users set email='confirmed@example.test',email_confirmed_at=now() where id=pg_temp.fixture(2);
 insert into public.website_settings(key,value) values('business_name','"Fixture Studio"'),('business_address','"Fixture Address"'),
   ('invoice_prefix','"TEST-INV"'),('gst_number','"TEST-GST"') on conflict(key) do update set value=excluded.value;
-insert into public.roles(code,name) values('administrator','Administrator') on conflict(code) do nothing;
-insert into public.user_roles(user_id,role_id) select pg_temp.fixture(1),id from public.roles where code='administrator';
+update public.website_settings
+  set value=value || '{"legal_name":"Fixture Studio","registered_office":"Fixture Address","gstin":"TEST-GST"}'::jsonb
+  where key='business_identity';
+insert into public.roles(code,name) values('admin','Admin') on conflict(code) do nothing;
+insert into public.user_roles(user_id,role_id) select pg_temp.fixture(1),id from public.roles where code='admin';
 insert into public.customisation_categories(id,slug,label) values(pg_temp.fixture(10),'phase-five-fixture','Fixture accessories');
 insert into public.customisation_requests(id,customer_id,reference,status,category_id,category_label,product_name,quantity,submitted_at,contact_name,contact_email)
 select pg_temp.fixture(n),pg_temp.fixture(2),'F18-CUS-9880'||n,case when n=14 then 'awaiting_design_approval' else 'design_approved' end,
@@ -116,6 +119,10 @@ select pg_temp.denied($$select public.studio_order_service(pg_temp.fixture(11),'
 insert into phases values('support',public.studio_order_service(pg_temp.fixture(11),'support','Care instructions, please'));
 insert into phases values('cancel',public.studio_order_service(pg_temp.fixture(12),'cancellation','Request to cancel'));
 set local "request.jwt.claims"='{"sub":"d3300000-0000-4000-8000-000000000001","aal":"aal2"}';
+select pg_temp.check_ok((select count(*) from public.notifications
+  where user_id=pg_temp.fixture(1) and type='studio.support_received'
+    and data->>'customisation_request_id'=pg_temp.fixture(11)::text)=1,
+  'Service request notifies the current admin role once');
 select public.studio_order_service(pg_temp.fixture(11),'resolve','See the product care guide.',(select id from phases where name='support'));
 select public.studio_order_service(pg_temp.fixture(12),'resolve','Cancellation accepted.',(select id from phases where name='cancel'));
 select pg_temp.check_ok(public.studio_commerce_detail(pg_temp.fixture(12))->>'status'='cancelled','Admin can approve an eligible cancellation');

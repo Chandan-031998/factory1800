@@ -1,4 +1,4 @@
--- Run against an isolated instance with the deployed Seller Central baseline and migrations 039+.
+-- Run against an isolated instance with the deployed Seller Central baseline and migrations through 047.
 begin;
 
 create function pg_temp.check_operation(ok boolean, description text)
@@ -9,15 +9,28 @@ begin
 end
 $$;
 
+create function pg_temp.expect_denial(statement text, expected_state text, expected_message text default null)
+returns void language plpgsql as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlstate = expected_state and (expected_message is null or sqlerrm = expected_message) then return; end if;
+    raise;
+  end;
+  raise exception 'Expected SQLSTATE %',expected_state;
+end
+$$;
+
 insert into auth.users(id,email) values
  ('19000000-0000-4000-8000-000000000001','ops-admin@example.test'),
  ('19000000-0000-4000-8000-000000000002','ops-vendor-a@example.test'),
  ('19000000-0000-4000-8000-000000000003','ops-vendor-b@example.test'),
  ('19000000-0000-4000-8000-000000000004','ops-customer@example.test'),
  ('19000000-0000-4000-8000-000000000005','ops-customer-two@example.test');
-insert into public.roles(code,name) values('admin','Administrator'),('administrator','Legacy administrator') on conflict(code) do nothing;
+insert into public.roles(code,name) values('admin','Administrator') on conflict(code) do nothing;
 insert into public.user_roles(user_id,role_id)
-  select '19000000-0000-4000-8000-000000000001',id from public.roles where code::text in ('admin','administrator')
+  select '19000000-0000-4000-8000-000000000001',id from public.roles where code='admin'
   on conflict do nothing;
 insert into public.categories(id,name,slug) values
  ('19200000-0000-4000-8000-000000000001','Ops test category','ops-test-category'),
@@ -87,6 +100,36 @@ insert into public.cart_items(cart_id,variant_id,quantity) values
  ('19600000-0000-4000-8000-000000000002','19500000-0000-4000-8000-000000000001',4);
 create temp table ops_ids(key text primary key,id uuid not null);
 grant all on ops_ids to authenticated;
+insert into ops_ids
+ select case when product_id='19400000-0000-4000-8000-000000000001' then 'stock-a' else 'stock-b' end,id
+ from public.catalog_vendor_assignments
+ where product_id in ('19400000-0000-4000-8000-000000000001','19400000-0000-4000-8000-000000000003');
+select pg_temp.check_operation(
+  not has_function_privilege('anon','public.confirm_catalog_assignment(uuid,jsonb)','EXECUTE') and
+  not has_function_privilege('authenticated','public.catalog_set_available_stock(uuid,integer,text)','EXECUTE'),
+ 'anonymous confirmation and direct vendor stock helper calls are denied') as result;
+set local role authenticated;
+select set_config('request.jwt.claims','{}',true);
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-a'),'[]')$$,'42501','Assignment unavailable');
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-b'),'[{"variant_id":"19500000-0000-4000-8000-000000000003","available":0}]')$$,
+ '42501','Assignment unavailable');
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-a'),'[{"variant_id":"19500000-0000-4000-8000-000000000003","available":0}]')$$,
+ 'P0001','Invalid assignment variant');
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-a'),'[{"variant_id":"19500000-0000-4000-8000-000000000001","available":1.5}]')$$,'22P02');
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-a'),'[{"variant_id":"19500000-0000-4000-8000-000000000001","available":10000001}]')$$,
+ 'P0001','Invalid available quantity');
+reset role;
+select pg_temp.check_operation((select count(*)=2 from public.inventory
+  where variant_id in ('19500000-0000-4000-8000-000000000001','19500000-0000-4000-8000-000000000003')
+    and quantity_on_hand=6 and quantity_reserved=0),
+  'missing identity, foreign ownership and invalid quantities leave both vendors stock intact') as result;
+
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000004","aal":"aal1"}',true);
 insert into ops_ids values ('order',public.create_order(
@@ -120,6 +163,16 @@ do $$ begin
   perform public.catalog_vendor_status_change((select id from ops_ids where key='vendor-b'),'accepted');
   raise exception 'Expected cross-vendor transition to fail';
 exception when insufficient_privilege then null; end $$;
+savepoint vendor_stock_reservation_check;
+select public.confirm_catalog_assignment(
+  (select id from public.catalog_vendor_assignments where product_id='19400000-0000-4000-8000-000000000001' and ended_at is null),
+  '[{"variant_id":"19500000-0000-4000-8000-000000000001","available":0}]');
+reset role;
+select pg_temp.check_operation((select quantity_reserved=3 and quantity_on_hand=3 from public.inventory
+  where variant_id='19500000-0000-4000-8000-000000000001'),
+  'vendor can zero saleable inventory without releasing reserved units') as result;
+rollback to vendor_stock_reservation_check;
+
 select public.catalog_vendor_status_change((select id from ops_ids where key='vendor-a'),'accepted');
 select public.catalog_vendor_status_change((select id from ops_ids where key='vendor-a'),'processing');
 select public.catalog_vendor_status_change((select id from ops_ids where key='vendor-a'),'ready_to_ship');
@@ -217,6 +270,31 @@ select pg_temp.check_operation((select id=(public.request_return((select id from
 select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000001","aal":"aal2"}',true);
 select pg_temp.check_operation(jsonb_array_length(public.admin_catalog_return_cases((select id from ops_ids where key='return')))=3,
  'return creates vendor cases for delivered marketplace lines only') as result;
+reset role;
+insert into ops_ids
+  select 'return-case-a',id from public.vendor_return_cases where catalog_return_request_id=(select id from ops_ids where key='return')
+    and vendor_id='19300000-0000-4000-8000-000000000001' order by id limit 1;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000003","aal":"aal1"}',true);
+select pg_temp.expect_denial($$select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),'Another vendor')$$,
+  '42501','Return case unavailable');
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+select pg_temp.expect_denial($$select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),' ab ')$$,
+  'P0001','Enter a response');
+select pg_temp.expect_denial($$select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),repeat('a',2001))$$,
+  'P0001','Enter a response');
+select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),' abc ');
+select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),repeat('a',2000));
+select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),repeat('a',2000));
+select pg_temp.check_operation((select status='vendor_review' and length(recommendation)=2000
+  from public.vendor_return_cases where id=(select id from ops_ids where key='return-case-a')),
+  'return response accepts trimmed 3 and 2000 characters and allows replacement') as result;
+reset role;
+select pg_temp.check_operation((select count(*)=2 from public.audit_logs where action='catalog.vendor_return_response'
+  and record_id=(select id::text from ops_ids where key='return-case-a')),
+  'identical return response retry adds no second audit record') as result;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000001","aal":"aal2"}',true);
 select public.review_return((select id from ops_ids where key='return'),'approved','Fixture approval');
 select public.admin_catalog_return_pickup((select id from ops_ids where key='return'),'schedule','Fixture courier','REVERSE-1',now()+interval '1 day');
 select public.admin_catalog_return_pickup((select id from ops_ids where key='return'),'picked_up');
@@ -235,6 +313,10 @@ select pg_temp.check_operation((select payable_amount=294 and status='completed'
 reset role;
 update public.cart_items set quantity=1 where cart_id='19600000-0000-4000-8000-000000000002';
 set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+select pg_temp.expect_denial($$select public.confirm_catalog_assignment(
+ (select id from ops_ids where key='stock-a'),'[{"variant_id":"19500000-0000-4000-8000-000000000001","available":6}]')$$,
+ '42501','Assignment unavailable');
 select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000003","aal":"aal1"}',true);
 select public.confirm_catalog_assignment(id,'[{"variant_id":"19500000-0000-4000-8000-000000000001","available":5}]')
   from public.catalog_vendor_assignments where product_id='19400000-0000-4000-8000-000000000001' and ended_at is null;
@@ -317,5 +399,57 @@ select public.admin_dispatch_consolidated_catalog_order((select id from ops_ids 
 reset role;
 select pg_temp.check_operation((select count(*)=2 and bool_and(awb_number='CONSOLIDATED-1' and status='dispatched') from public.vendor_shipments
   where vendor_order_id in (select id from ops_ids where key in ('parcel-a','parcel-b'))),'consolidated dispatch validates both fulfilments and shares one tracking reference') as result;
+
+insert into public.vendor_products(id,vendor_id,name,slug,sku,available_quantity)
+values('19700000-0000-4000-8000-000000000001','19300000-0000-4000-8000-000000000001',
+  'Seller stock fixture','seller-stock-fixture','SELLER-STOCK-1',4);
+insert into ops_ids select 'active-assignment-a',id from public.catalog_vendor_assignments
+  where vendor_id='19300000-0000-4000-8000-000000000001' and ended_at is null order by id limit 1;
+
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+select public.adjust_vendor_product_stock('19700000-0000-4000-8000-000000000001',-1,'Fixture correction');
+select pg_temp.expect_denial($$select public.adjust_vendor_product_stock('19700000-0000-4000-8000-000000000001',-4,'Below zero')$$,
+  'P0001','Stock cannot be negative');
+select pg_temp.expect_denial($$select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),'After review')$$,
+  'P0001','Return case has already been reviewed');
+select pg_temp.check_operation(jsonb_array_length(public.catalog_assignment_products(
+  array(select id from ops_ids where key='active-assignment-a')))=1,'approved owner can load assigned inventory') as result;
+reset role;
+select pg_temp.check_operation((select available_quantity=3 from public.vendor_products where id='19700000-0000-4000-8000-000000000001')
+  and (select count(*)=1 from public.vendor_inventory_movements where product_id='19700000-0000-4000-8000-000000000001'),
+  'seller listing adjustment is nonnegative and logged') as result;
+
+do $$
+declare account_state text;
+begin
+  foreach account_state in array array['pending_verification','suspended','rejected']
+  loop
+    update public.vendors set status=account_state where id='19300000-0000-4000-8000-000000000001';
+    execute 'set local role authenticated';
+    perform pg_temp.check_operation(not exists(select from public.catalog_vendor_assignments
+      where id=(select id from ops_ids where key='active-assignment-a'))
+      and public.catalog_assignment_products(array(select id from ops_ids where key='active-assignment-a'))='[]'::jsonb,
+      account_state||' vendor cannot read assignments through RLS or RPC');
+    perform pg_temp.check_operation(not exists(select from public.vendor_orders where id=(select id from ops_ids where key='parcel-a'))
+      and not exists(select from public.vendor_shipments where vendor_order_id=(select id from ops_ids where key='parcel-a'))
+      and not exists(select from public.vendor_return_cases where id=(select id from ops_ids where key='return-case-a'))
+      and not exists(select from public.vendor_settlements where id=(select id from ops_ids where key='settlement')),
+      account_state||' vendor cannot read prior operational records');
+    perform pg_temp.expect_denial($deny$select public.adjust_vendor_product_stock('19700000-0000-4000-8000-000000000001',1,'Unauthorized')$deny$,'42501');
+    perform pg_temp.expect_denial($deny$select public.confirm_catalog_assignment((select id from ops_ids where key='active-assignment-a'),'[]')$deny$,'42501');
+    perform pg_temp.expect_denial($deny$select public.catalog_vendor_status_change((select id from ops_ids where key='parcel-a'),'delivered')$deny$,'42501');
+    perform pg_temp.expect_denial($deny$select public.catalog_vendor_return_response((select id from ops_ids where key='return-case-a'),'Unauthorized')$deny$,'42501');
+    update public.vendor_products set available_quantity=99 where id='19700000-0000-4000-8000-000000000001';
+    if found then raise exception 'Unapproved membership allowed direct seller stock mutation'; end if;
+    perform pg_temp.expect_denial($deny$update public.vendor_orders set status='delivered' where id=(select id from ops_ids where key='parcel-a')$deny$,'42501');
+    perform pg_temp.expect_denial($deny$update public.vendor_return_cases set recommendation='Direct mutation' where id=(select id from ops_ids where key='return-case-a')$deny$,'42501');
+    perform pg_temp.check_operation(public.is_vendor_member('19300000-0000-4000-8000-000000000001'),
+      account_state||' vendor retains membership for onboarding and support');
+    execute 'reset role';
+  end loop;
+end
+$$;
+select 'ok - pending, suspended and rejected sellers fail direct operational reads and writes' as result;
 
 rollback;

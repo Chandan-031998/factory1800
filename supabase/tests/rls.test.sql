@@ -14,7 +14,7 @@ $$, 'RLS test users can be provisioned');
 insert into public.user_roles(user_id,role_id)
 select '10000000-0000-0000-0000-000000000003',id from public.roles where code='catalog_manager' on conflict do nothing;
 insert into public.user_roles(user_id,role_id)
-select '10000000-0000-0000-0000-000000000004',id from public.roles where code='administrator' on conflict do nothing;
+select '10000000-0000-0000-0000-000000000004',id from public.roles where code='admin' on conflict do nothing;
 
 set local role anon;
 select ok((select count(*) > 0 from public.products), 'anonymous users can read published products');

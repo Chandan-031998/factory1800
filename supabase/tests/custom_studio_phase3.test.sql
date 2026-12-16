@@ -13,8 +13,8 @@ as $$ select (public.customisation_workflow_detail(pg_temp.rid(10))->section->0-
 create function pg_temp.act(op text, payload jsonb default '{}') returns jsonb language sql
 as $$ select public.customisation_workflow_action(pg_temp.rid(10),op,payload) $$;
 insert into auth.users(id) select pg_temp.rid(n) from generate_series(1,3) n;
-insert into public.roles(code,name) values ('administrator','Administrator') on conflict(code) do nothing;
-insert into public.user_roles(user_id,role_id) select pg_temp.rid(1),id from public.roles where code='administrator' on conflict do nothing;
+insert into public.roles(code,name) values ('admin','Admin') on conflict(code) do nothing;
+insert into public.user_roles(user_id,role_id) select pg_temp.rid(1),id from public.roles where code='admin' on conflict do nothing;
 insert into public.customisation_requests(id,customer_id,reference,status,product_name,contact_name,quantity,submitted_at)
   values(pg_temp.rid(10),pg_temp.rid(2),'F18-CUS-987654','submitted','Wedding blouse','Buyer',2,now());
 insert into public.customisation_categories(id,slug,label) values(pg_temp.rid(20),'phase3-fixture','Phase 3 fixture');
@@ -86,8 +86,12 @@ select pg_temp.denied($$select pg_temp.act('start_production')$$,'22023');
 select pg_temp.denied($$select pg_temp.act('confirm_payment','{"amount_paise":5,"payment_reference":"BANK-1"}')$$,'22023');
 select pg_temp.act('confirm_payment','{"amount_paise":120750,"payment_reference":"BANK-1"}');
 select pg_temp.act('start_production');
-select pg_temp.act('complete_production');
-select pg_temp.ok((public.customisation_admin_overview()#>>'{metrics,completed_orders}')::integer=1,'Overview contains actual order counts');
+select pg_temp.denied($$select pg_temp.act('complete_production')$$,'22023');
+select pg_temp.ok((public.customisation_admin_overview()#>>'{metrics,completed_orders}')::integer=0,
+  'Undelivered production cannot complete');
+select pg_temp.ok(exists(select from public.notifications where user_id=pg_temp.rid(1)
+  and type='studio.design_approved' and data->>'customisation_request_id'=pg_temp.rid(10)::text),
+  'Design approval notifies the current admin role');
 select pg_temp.ok((public.customisation_admin_requests('{"q":"wedding","queue":"production"}')->>'total')::integer=1,'Production search finds request');
 select 'ok 3 - Design reapproval and verified advance payment gate production';
 

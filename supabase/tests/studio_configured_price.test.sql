@@ -7,8 +7,8 @@ create function pg_temp.config_assert(ok boolean, description text) returns text
 as $$ begin if ok is distinct from true then raise exception '%',description; end if; return 'ok - '||description; end $$;
 
 insert into auth.users(id,email) select pg_temp.config_fixture(n),'fixed-'||n||'@example.test' from generate_series(1,3) n;
-insert into public.roles(code,name) values('administrator','Administrator'),('admin','Admin') on conflict(code) do nothing;
-insert into public.user_roles(user_id,role_id) select pg_temp.config_fixture(1),id from public.roles where code::text in ('administrator','admin');
+insert into public.roles(code,name) values('admin','Admin') on conflict(code) do nothing;
+insert into public.user_roles(user_id,role_id) select pg_temp.config_fixture(1),id from public.roles where code='admin';
 insert into public.categories(id,name,slug) values(pg_temp.config_fixture(10),'Fixed price fixture','fixed-price-fixture');
 insert into public.customisation_categories(id,slug,label,catalogue_category_id)
   values(pg_temp.config_fixture(11),'fixed-studio-category','Fixture Studio',pg_temp.config_fixture(10));
@@ -62,7 +62,25 @@ reset role;
 select pg_temp.config_assert((select pricing_basis='configured' and subtotal_paise=34900 and status='accepted' from public.customisation_quotations
   where id=(select id from fixed_records where name='price')),
   'Customer accepts the preserved price separately from supplier cost') as result;
+select pg_temp.config_assert((select count(*) from public.notifications
+  where user_id=pg_temp.config_fixture(1) and type='studio.quotation_accepted'
+    and data->>'customisation_request_id'=pg_temp.config_fixture(20)::text)=1,
+  'Configured quotation acceptance notifies the current admin role once') as result;
 select pg_temp.config_assert(not exists (select from public.customisation_production_orders where request_id=pg_temp.config_fixture(20)),
   'Configured price acceptance still requires design approval and verified payment') as result;
+
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"d4500000-0000-4000-8000-000000000003","aal":"aal1"}',true);
+select pg_temp.config_assert((
+  select assignment->>'status'='selected'
+    and assignment->>'latest_quote_id'=assignment#>>'{quotes,0,id}'
+    and assignment#>>'{quotes,0,items,manufacturing}'='21000'
+    and assignment#>>'{quotes,0,items,material}'='0'
+    and assignment#>>'{quotes,0,items,customisation}'='0'
+    and assignment->'production'='null'::jsonb
+  from jsonb_array_elements(public.studio_vendor_portal(pg_temp.config_fixture(30))->'assignments') assignment
+  where assignment->>'id'=(select id::text from fixed_records where name='maker')),
+  'Vendor sees the pre-agreed supply quote in version history before production release') as result;
+reset role;
 
 rollback;

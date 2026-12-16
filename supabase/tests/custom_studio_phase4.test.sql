@@ -16,8 +16,8 @@ create function pg_temp.aa(operation text,payload jsonb default '{}') returns js
 as $$ select public.studio_assignment_action(pg_temp.v(30),operation,payload) $$;
 
 insert into auth.users(id) select pg_temp.v(n) from generate_series(1,5) n;
-insert into public.roles(code,name) values('administrator','Administrator') on conflict(code) do nothing;
-insert into public.user_roles(user_id,role_id) select pg_temp.v(1),id from public.roles where code='administrator' on conflict do nothing;
+insert into public.roles(code,name) values('admin','Admin') on conflict(code) do nothing;
+insert into public.user_roles(user_id,role_id) select pg_temp.v(1),id from public.roles where code='admin' on conflict do nothing;
 insert into public.customisation_categories(id,slug,label) values(pg_temp.v(20),'vendor-fixture-032','Fixture watches');
 insert into public.vendors(id,created_by_user_id,store_name,business_name,business_type,business_email,business_phone,status)
 values(pg_temp.v(10),pg_temp.v(2),'Maker One','Maker One','individual','one@example.test','9876543210','approved'),
@@ -66,6 +66,13 @@ select pg_temp.denied($$select public.studio_vendor_portal(pg_temp.v(11))$$,'425
 select pg_temp.aa('accept',jsonb_build_object('assignment_id',pg_temp.assignment(pg_temp.v(10))));
 select pg_temp.aa('quote',jsonb_build_object('assignment_id',pg_temp.assignment(pg_temp.v(10)),'manufacturing_paise',30000,
  'material_paise',10000,'customisation_paise',5000,'production_days',5,'minimum_quantity',1,'valid_until',current_date+15,'note','Steel included'));
+select pg_temp.aa('quote',jsonb_build_object('assignment_id',pg_temp.assignment(pg_temp.v(10)),'manufacturing_paise',30000,
+ 'material_paise',10000,'customisation_paise',5000,'production_days',5,'minimum_quantity',1,'valid_until',current_date+15,'note','Updated finishing terms'));
+select pg_temp.ok((select assignment#>>'{quotes,0,version}'='2'
+  and assignment#>>'{quotes,1,terms}'='Steel included'
+  and assignment->>'latest_quote_id'=assignment#>>'{quotes,0,id}'
+  from jsonb_array_elements(public.studio_vendor_portal(pg_temp.v(10))->'assignments') assignment
+  where assignment->>'id'=pg_temp.assignment(pg_temp.v(10))::text),'Portal returns latest and prior quote versions');
 select pg_temp.ok(not exists(select from public.customisation_vendor_quotations),'Vendor table read is denied by RLS');
 
 set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000003","aal":"aal1"}';
@@ -77,6 +84,10 @@ select pg_temp.ok(not (public.studio_vendor_portal(pg_temp.v(11))::text like '%4
 set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000001","aal":"aal2"}';
 select pg_temp.ok((public.studio_manufacturing_admin(pg_temp.v(30))::text like '%45000%')
   and (public.studio_manufacturing_admin(pg_temp.v(30))::text like '%53000%'),'Admin can compare both manufacturing bids');
+set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000003","aal":"aal1"}';
+select pg_temp.aa('decline',jsonb_build_object('assignment_id',pg_temp.assignment(pg_temp.v(11)),'note','No longer available'));
+select pg_temp.ok(public.studio_vendor_portal(pg_temp.v(11))#>>'{assignments,0,status}'='declined','Vendor can decline its own quoted assignment');
+set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000001","aal":"aal2"}';
 select pg_temp.aa('select_vendor',jsonb_build_object('assignment_id',(
   select id from public.customisation_vendor_assignments where request_id=pg_temp.v(30) and vendor_id=pg_temp.v(10))));
 select pg_temp.aa('fulfilment',jsonb_build_object('assignment_id',(
@@ -94,21 +105,22 @@ insert into public.customisation_designs(id,request_id,version,status,descriptio
 select pg_temp.v(60+n),pg_temp.v(30+n),1,'approved','Approved design',pg_temp.v(1),now() from generate_series(0,1) n;
 insert into public.customisation_design_approvals(design_id,customer_id,decision)
 select pg_temp.v(60+n),pg_temp.v(4),'approved' from generate_series(0,1) n;
-update public.customisation_requests set status='confirmed' where id in (pg_temp.v(30),pg_temp.v(31));
+update public.customisation_requests set status=case when id=pg_temp.v(30) then 'confirmed' else 'design_approved' end
+  where id in (pg_temp.v(30),pg_temp.v(31));
+insert into public.customisation_payment_ledger(request_id,quotation_id,kind,provider,external_reference,amount_paise,actor_id)
+values(pg_temp.v(30),pg_temp.v(50),'full','manual','CUSTOMER-PAID-PRIVATE',100000,pg_temp.v(1));
 insert into public.customisation_production_orders(id,request_id,quotation_id,design_id,status,payment_reference,verified_payment_paise,verified_by)
-values(pg_temp.v(40),pg_temp.v(30),pg_temp.v(50),pg_temp.v(60),'confirmed','CUSTOMER-PAID-PRIVATE',50000,pg_temp.v(1)),
-      (pg_temp.v(41),pg_temp.v(31),pg_temp.v(51),pg_temp.v(61),'confirmed','INTERNAL-PAID',10000,pg_temp.v(1));
+values(pg_temp.v(40),pg_temp.v(30),pg_temp.v(50),pg_temp.v(60),'confirmed','CUSTOMER-PAID-PRIVATE',100000,pg_temp.v(1));
 
 set local role authenticated;
 set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000001","aal":"aal2"}';
+select public.studio_record_payment(pg_temp.v(31),'payment',10000,'INTERNAL-PARTIAL');
 select pg_temp.denied($$select public.customisation_workflow_action(pg_temp.v(31),'start_production')$$,'22023');
 select public.customisation_workflow_action(pg_temp.v(30),'start_production');
 select pg_temp.ok((select payable_paise from public.customisation_vendor_settlements where production_id=pg_temp.v(40))=45000,'Payable starts at the selected vendor quote');
-reset role;
-update public.customisation_production_orders set verified_payment_paise=50000 where id=pg_temp.v(41);
-set local role authenticated;
+select public.studio_record_payment(pg_temp.v(31),'payment',40000,'INTERNAL-ADVANCE');
 select public.customisation_workflow_action(pg_temp.v(31),'start_production');
-select pg_temp.ok((select vendor_assignment_id is null and released_at is not null from public.customisation_production_orders where id=pg_temp.v(41)),
+select pg_temp.ok((select vendor_assignment_id is null and released_at is not null from public.customisation_production_orders where request_id=pg_temp.v(31)),
   'Internal order releases without a vendor');
 select pg_temp.denied($$select public.customisation_workflow_action(pg_temp.v(30),'complete_production')$$,'22023');
 select 'ok 3 - Payment and design gates, internal release, and outsourced settlement creation';
@@ -154,4 +166,22 @@ set local "request.jwt.claims"='{"sub":"d3200000-0000-4000-8000-000000000004","a
 select pg_temp.ok(public.studio_customer_shipping(pg_temp.v(30))#>>'{shipment,tracking_number}'='TEST-032','Customer can track delivery');
 select pg_temp.ok(not (public.studio_customer_shipping(pg_temp.v(30))::text like '%TRANSFER%'),'Customer tracking does not expose vendor payments');
 select 'ok 5 - Order and payment isolation with customer tracking';
+reset role;
+do $$
+declare account_state text;
+begin
+  foreach account_state in array array['pending_verification','suspended','rejected']
+  loop
+    update public.vendors set status=account_state where id=pg_temp.v(10);
+    execute 'set local role authenticated';
+    perform set_config('request.jwt.claims','{"sub":"d3200000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+    perform pg_temp.denied($deny$select public.studio_vendor_portal(pg_temp.v(10))$deny$,'42501');
+    perform pg_temp.denied($deny$select pg_temp.pa('progress','{"note":"Unauthorized"}')$deny$,'42501');
+    perform pg_temp.ok(not exists(select from public.customisation_vendor_assignments where vendor_id=pg_temp.v(10)),
+      'Studio manufacturing table reads do not admit non-Admin vendors');
+    execute 'reset role';
+  end loop;
+end
+$$;
+select 'ok 6 - Pending, suspended and rejected members cannot read the portal or submit production updates';
 rollback;
