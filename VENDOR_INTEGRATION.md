@@ -99,7 +99,7 @@ The existing Custom Studio workflow remains the source of truth for individual c
 - `request_return(uuid,text,text,text,text[])` verifies buyer ownership, delivery, the return window, and authorised private attachment paths. `review_return(uuid,text,text)` records controlled decisions. `catalog_vendor_return_response(target uuid,response text)` lets an approved vendor respond to an owned request. `admin_catalog_return_cases(target uuid)` returns linked cases.
 - `admin_record_catalog_cod_collection(target uuid, receipt text)` records a verified COD collection for a delivered order in `payments`, with a unique receipt. `admin_record_catalog_refund(target uuid, amount_paise integer, refund_reference text)` records a completed external refund in `refunds`, uses the return ID as the idempotency key and caps it at verified collections. It does not execute a transfer.
 - `vendor_transactions.catalog_settlement_id uuid` references `vendor_settlements.id`. The existing unique (vendor, transaction type, source reference) prevents the same order earnings from being settled twice. `vendor_settlements.payment_reference text` and `bank_confirmed_at timestamptz` record actual bank confirmation. Stored statuses are `pending`, `processing`, `completed`, `failed`, and `disputed`. The Admin maps these to eligible, processing, paid, failed, and on hold. Vendor payables use the original supply amounts with explicit approved adjustments. Shipping and marketing charges do not reduce vendor earnings automatically.
-- `vendor_orders.vendor_invoice_number text`, `vendor_invoice_path text`, and `vendor_invoice_received_at timestamptz` archive supplier-provided PDF invoices. Per-vendor invoice numbers are unique. Admin signed reads use private attachment access. Seller Central can display metadata, with no vendor-authorized signed supplier PDF path in the current contract. `vendor_invoice_identity` remains the GST identity record. An archived vendor supply invoice is distinct from the invoice supplied to the customer.
+- `vendor_orders.vendor_invoice_number text`, `vendor_invoice_path text`, and `vendor_invoice_received_at timestamptz` archive supplier-provided PDF invoices. Per-vendor invoice numbers are unique. Seller Central displays the number and received date from its own orders and requests the PDF through [the signed download endpoint](#signed-supplier-invoice-download). Use `vendor_invoice_identity` for supplier GST identity. Buyer invoices have their own issuance path.
 - `catalog_order_expenses` is new. Its primary key is `(order_id uuid,basis text)`. The order FK references `orders.id`. Basis is `estimated` or `actual`. The six nonnegative integer paise columns are `shipping_paise`, `marketing_paise`, `packaging_paise`, `processing_paise`, `internal_supply_paise`, and `other_paise`. `updated_at timestamptz` and `updated_by uuid` record the save. Reports combine paid sales, discounts, captured supply costs, recorded refunds and expenses. A contribution figure is available when all orders in the selected range have the chosen expense basis.
 
 | Finance RPC | Arguments |
@@ -126,7 +126,31 @@ The existing Custom Studio workflow remains the source of truth for individual c
 | Wrong vendor or vendor is not approved | `42501` · `Return case unavailable` |
 | Case already reviewed or otherwise outside response states | `P0001` · `Return case has already been reviewed` |
 
-The workflow stores supplier PDFs privately in `return-attachments` under the uploading Admin’s UUID. The existing Admin client signs its authorized object for 300 seconds. Vendor download remains unavailable. The proposed endpoint would take only a vendor order UUID, validate current approved membership and order linkage, derive the PDF path from that row and sign the fixed private bucket for 60 seconds. The browser never supplies a path or signing credential. See the [audit proposal](FACTORY1800_BACKEND_AUDIT.md#private-supplier-invoice-download).
+#### Signed supplier invoice download
+
+Call authenticated `POST /functions/v1/vendor-catalog-invoice` with JSON `{"vendor_order_id":"<vendor_orders.id UUID>"}`. Send only that field. On success, HTTP `200` returns `{"signed_url":"<temporary URL>","expires_in":60}` with `Cache-Control: private, no-store`. Open the URL immediately. It downloads as `supplier-invoice.pdf`. A newly signed URL is required after expiry. [Endpoint](supabase/functions/vendor-catalog-invoice/index.ts)
+
+| HTTP status | Meaning |
+| --- | --- |
+| `400` | Malformed JSON, missing or invalid UUID, or extra fields |
+| `401` | Missing or invalid Auth session |
+| `404` | Same `Invoice unavailable` response for a foreign or missing order, unapproved vendor, missing catalogue link, or unavailable PDF |
+| `405` | Method other than POST or CORS OPTIONS |
+| `503` | Authentication service, database, or Storage signing failure |
+
+The Edge Function verifies the bearer token with Supabase Auth. Its server-only `vendor_catalog_invoice_path(target uuid, actor uuid)` RPC resolves a path only for an approved member of the linked catalogue order’s vendor, with an archived PDF object and PDF metadata in private `return-attachments`. The function signs that stored path with the runtime service role. Use only the publishable key and the current vendor session in the browser. The URL is a bearer link until expiry. [Migration 048](supabase/migrations/202612170048_vendor_catalog_invoice_download.sql) · [Storage signed URLs](https://supabase.com/docs/guides/storage/serving/downloads)
+
+```ts
+const { data, error } = await supabase.functions.invoke('vendor-catalog-invoice', {
+  body: { vendor_order_id: vendorOrderId },
+})
+if (error) throw error
+window.location.assign(data.signed_url)
+```
+
+### Vendor notification permissions
+
+Select own `vendor_notifications` using the signed-in vendor session. Update only `read_at` on the notification ID. Send an ISO timestamp to mark it read or null to mark it unread. Migration 040 grants column-level update on `read_at`. Seller baseline membership policies scope SELECT and UPDATE to the vendor owning the row, including a pending, suspended or rejected member’s own account notices. Ownership, content, category where present, destination, creation time and other fields are protected. A foreign row is hidden, and a filtered update against it changes zero rows. Use a safe UI fallback when `destination` is null. Studio per-user notices use `notifications` and `mark_notification_read(notification_id uuid)`. [Permissions](supabase/migrations/202612160040_catalog_vendor_fulfilment.sql#L21) · [Local authorization tests](supabase/tests/catalog_vendor_operations.test.sql)
 
 ## Seller Central implementation checklist
 
@@ -136,6 +160,7 @@ The workflow stores supplier PDFs privately in `return-attachments` under the up
 4. The existing `vendor_notifications` table adds nullable `destination text`. Map known destinations to Seller Central routes. Retain `read_at timestamptz` for read/unread. Members may update only `read_at` on their own inbox rows. Admin notifications use the existing `notifications` table and `mark_notification_read(uuid)`.
 5. Migration 047 requires approved ownership for the covered operational reads. The catalogue assignment policy permits approved owning members and AAL2 Admin. Legacy baseline policies still need end-to-end verification. Customer data and financial actions go through the server checks. Vendor/browser clients never use service-role keys.
 6. Query after mutations and when a page regains focus. Poll operational queues if needed. These migrations do not require or add Realtime publication entries. If Realtime is enabled later, the affected tables and per-vendor filters must be reviewed explicitly.
+7. Under **Invoices**, keep the existing archive metadata and add a download action invoking `vendor-catalog-invoice` with the row’s `vendor_orders.id`. The action requires migration 048 and the Edge Function on the same environment.
 
 ```ts
 const assigned = await supabase.from('catalog_vendor_assignments')
@@ -192,9 +217,10 @@ Generate shared database types from the migrated **staging** project using `supa
    - `202612160045_studio_configured_price.sql`
    - `202612170046_studio_notification_roles.sql`
    - `202612170047_vendor_operational_authorization.sql`
+   - `202612170048_vendor_catalog_invoice_download.sql`
 
 3. Run `supabase/tests/catalog_vendor_operations.test.sql` and `supabase/tests/studio_configured_price.test.sql` using `psql -v ON_ERROR_STOP=1` against the disposable database only. Those suites roll back their fixture transactions. Run `supabase/tests/catalog_inventory_concurrency.sql` with `psql -X -v ON_ERROR_STOP=1 -h <local-socket-dir> -d <disposable-db> -f supabase/tests/catalog_inventory_concurrency.sql`. The concurrency test uses `dblink` and commits fixtures for the separate sessions. Drop the disposable database afterward. Run the linked repository’s Admin and Seller Central browser suites using isolated accounts. Confirm one internal order, one single-supplier order, one multi-supplier order, a multi-quantity purchase, a changed assignment, and an edit after confirmation.
-4. Deploy Admin and Seller Central after the schema. Redeploy the existing `customisation-quotation-pdf` Edge Function to label configured-price PDFs correctly. The existing checkout Edge Function calls the updated RPC. For a separate storefront, keep its idempotency key stable across retries, consume the updated catalogue availability, display cancelled lines, and render `vendor_shipments` in tracking. Any online payment integration must use its independently verified server-side confirmation path before enabling it at checkout.
+4. In isolated staging, serve `vendor-catalog-invoice` after applying 048 and verify actual private PDF download and expiry before enabling the Seller Central action. Serve the current `customisation-quotation-pdf` function for configured-price labels. The existing checkout Edge Function calls the updated RPC. For a separate storefront, keep its idempotency key stable across retries, consume the updated catalogue availability, display cancelled lines, and render `vendor_shipments` in tracking.
 5. For an application rollback, redeploy the earlier build and retain the additive database changes. Pause creation of new assignments if the old Admin UI cannot operate on them. Keep the allocation RPC path and order protections in place for existing marketplace orders.
 6. For a database rollback before live use, restore the reviewed staging snapshot or apply an inverse migration reviewed against the exact deployed function definitions and prior grants. After fulfilments or settlements exist, keep their foreign keys, snapshots, and audit rows. Use a forward corrective migration. Keep pre-allocation checkout disabled while saleable vendor stock remains active. Retain every relation containing order or payout history.
 

@@ -2,6 +2,8 @@
 
 The callable functions below are in the `public` schema. This contract follows migrations 030–033 and 036, including configured pricing and pre-agreed suppliers from 045 and the Admin notification correction in 046.
 
+Seller Central’s **Custom Requests**, **Quotations** and **Custom Production Orders** use the same `studio_vendor_portal(target uuid)` response. The server returns `42501` for a foreign vendor UUID or a vendor whose status is pending verification, suspended or rejected. The vendor assignment and production mutation RPCs independently enforce approved ownership at each write. The five local Studio suites passed 30 check groups, including portal and production mutation denials for all three unapproved states. [Phase 4 SQL coverage](supabase/tests/custom_studio_phase4.test.sql) · [Final handover](FACTORY1800_FINAL_BACKEND_HANDOVER.md)
+
 ## Identity, dates and amounts
 
 - Use a signed-in Supabase session. Studio vendor membership means a row in `vendor_users` for `auth.uid()` and the relevant vendor, with `vendors.status = 'approved'`. The membership function accepts both owner and member roles. Admin-only Studio actions require `customisation_admin()`, which checks the existing administrator role and Auth assurance level `aal2`. Supplier selection also checks manufacturing eligibility, including approved and available capability, the Studio category, and the requested quantity against the supplier’s minimum and monthly capacity.
@@ -271,6 +273,8 @@ const statement = await call('studio_financial_document', { kind: 'settlement', 
 | `customisation-settlement-proofs` | Admin only. `studio_settlement_extras(target uuid)` lets the approved vendor read adjustments for its own settlement. The `proofs` projection is null for vendors. The Admin RPC `studio_settlement_proof(payment uuid)` accepts a vendor settlement payment UUID and reserves its proof path |
 
 The Storage policies call `studio_vendor_can_read_reference(bucket text, path text) → boolean` for reference/design images, and `studio_manufacturing_file_access(path text, writing boolean) → boolean` for manufacturing images. Retrieve the file with the same authenticated Storage client and the returned object path. Customers reserve their own draft references with `customisation_reserve_attachment(target uuid, attachment uuid, field text, filename text, mime text, bytes integer)`. Studio settings apply the count, file-type and size limits. Vendors read only the files explicitly authorized through their assignment. Admin specification sharing in 033 uses `studio_send_specification(target uuid, design uuid)` for an eligible draft design and accepted customer price. The customer receives the design for approval. Vendor design access begins at production release and stays scoped to the linked design.
+
+Supplier invoices archived against catalogue fulfilments use the separate `vendor-catalog-invoice` Edge Function. Studio settlement statements continue to use `studio-documents` with `kind: 'settlement'` and the Studio settlement UUID. [Catalogue invoice contract](VENDOR_INTEGRATION.md#signed-supplier-invoice-download)
 
 ```ts
 // Read exactly the bucket and object_path returned in an assignment’s files.

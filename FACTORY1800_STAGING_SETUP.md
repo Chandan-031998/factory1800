@@ -1,6 +1,6 @@
 # Factory1800 isolated staging setup
 
-Phase 14A used synthetic data in a disposable SQL engine. Phase 14C adds two forward migrations and a read-only preflight. Complete Supabase replay still requires the Seller Central baseline. Use synthetic accounts, local URLs, local object storage and a separate CLI work directory. The linked production project, its credentials, and its data are outside this procedure.
+Local consolidation covers migrations through 048, with catalogue and Studio suites run against SQL models. Complete Supabase replay still requires the Seller Central baseline. Use synthetic accounts, local URLs, local object storage and a separate CLI work directory.
 
 ## Build the isolated stack
 
@@ -20,18 +20,19 @@ Phase 14A used synthetic data in a disposable SQL engine. Phase 14C adds two for
 | Marketplace | 039–044 |
 | Configured customization | 045 |
 | Phase 14C corrections | 046 Studio Admin notifications, then 047 operational vendor authorization |
+| Supplier archive download | 048 private PDF path resolver and the local `vendor-catalog-invoice` Edge Function |
 
 ## Environment and function requirements
 
 | Scope | Configuration names and use |
 | --- | --- |
-| Admin and Storefront browser | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SITE_URL`. Use the isolated API/anon credentials and local site URL. Configure Seller Central to the same local Auth/API using its own repository’s actual variable names. |
+| Admin and Storefront browser | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Use the isolated API and publishable key. Configure Seller Central to the same local Auth/API using its own repository’s variable names. |
 | Edge runtime | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. Keep the service role in the isolated runtime only. Match its Auth issuer, API and Storage to the clients. |
 | Edge cleanup and email | `CUSTOMISATION_CLEANUP_SECRET`. Optional email requires `STUDIO_EMAIL_RUNNER_SECRET`, `STUDIO_EMAIL_RELAY_URL`, `STUDIO_EMAIL_RELAY_TOKEN`, `STUDIO_STOREFRONT_ORIGIN`. Use a local mail sink/mock relay and keep outbox runner disabled until verified. |
 | Optional Studio payments | `STUDIO_RAZORPAY_ENABLED`, `STUDIO_RAZORPAY_KEY_ID`, `STUDIO_RAZORPAY_KEY_SECRET`, `STUDIO_RAZORPAY_WEBHOOK_SECRET`, `STUDIO_STOREFRONT_ORIGIN`. The existing payment endpoint requires HTTPS for checkout callback origin. Keep disabled for a local-only run and exercise manual verified or synthetic webhook accounting. Any eventual provider sandbox test is separate. |
 | Build and browser harness | `SEO_OFFLINE=1` for the offline production build. `E2E_BASE_URL`, `E2E_SUPABASE_REF`, `E2E_ENVIRONMENT=isolated`, `E2E_ALLOW_MUTATIONS=true`, `E2E_CUSTOMER_EMAIL`, `E2E_CUSTOMER_PASSWORD`, `E2E_ADMIN_EMAIL`, `E2E_ADMIN_PASSWORD` for the applicable browser tests. The isolated credentials and mutation flags should be scoped to the test process. |
 
-Run functions locally via `supabase functions serve` from the disposable project, using a local env file if needed. Include `create-order`, `generate-invoice`, `customisation-quotation-pdf`, `studio-documents`, `studio-payments`, `studio-email`, `customisation-cleanup` and `submit-grievance` in the smoke list. Preserve each function’s configured JWT mode. Public-entry functions perform their own caller checks, runner-secret checks or webhook verification as appropriate. The `admin-staff` config is present without runnable source in this checkout. Provision test admins through trusted local Auth and `user_roles` tooling. Verify the `generate-invoice` default JWT behavior against the chosen CLI stack since the function has no explicit config stanza. Do not run cleanup, email or payment automation against an external endpoint during a local run.
+Run functions locally via `supabase functions serve` from the disposable project, using a local env file if needed. Include `create-order`, `generate-invoice`, `vendor-catalog-invoice`, `customisation-quotation-pdf`, `studio-documents`, `studio-payments`, `studio-email`, `customisation-cleanup` and `submit-grievance` in the smoke list. Preserve each function’s configured JWT mode. The invoice endpoint uses `verify_jwt = false` and verifies each bearer with Supabase Auth inside the function. Other public-entry functions use caller checks, runner-secret checks or webhook verification as applicable. The `admin-staff` config is present without runnable source in this checkout. Provision test admins through trusted local Auth and `user_roles` tooling. Verify the `generate-invoice` default JWT behavior against the chosen CLI stack since the function has no explicit config stanza.
 
 ## Test identities
 
@@ -55,12 +56,12 @@ Run functions locally via `supabase functions serve` from the disposable project
 | Bucket class | Required setup |
 | --- | --- |
 | Public storefront assets | `product-images`, `category-images`, `collection-images`, `website-banners` via 007. Upload disposable images only. |
-| Private storefront assets | `customer-avatars`, `invoices`, `return-attachments` via 007. Use UUID owner prefixes. Vendor invoice PDF archive is an Admin-uploaded object in `return-attachments`. The buyer invoice uses `invoices`. |
+| Private storefront assets | `customer-avatars`, `invoices`, `return-attachments` via 007. Use UUID owner prefixes. Upload a disposable PDF as independent Admin into `return-attachments` and record it for Vendor A’s catalogue order. A requests its archive through the Edge Function. Check download bytes and filename, then retry after 60 seconds. B, unapproved A, a removed member, missing objects and a direct Storage request must fail. Check that the browser never receives a signer credential. Buyer invoices use `invoices`. |
 | Separate Seller private storage | Provision private document and draft-media buckets as distinct test buckets. Use the final `admin_set_vendor_storage(documents text, media text)` RPC with AAL2 Admin and verify `vendor_document_bucket` and `vendor_product_media_bucket` are private settings. 028 expects `storage.buckets.versioning_status = 'DISABLED'` and rejects storefront-private bucket names. Check the real Storage dialect and no overlapping policies. Validate first path segment ownership using seller/vendor identifiers as defined by 028 and 029. |
 | Private Studio and grievance storage | `customisation-references` (030), `customisation-workflow` (031), `customisation-manufacturing` (032), `customisation-settlement-proofs` (033), `grievance-evidence` (035). Verify MIME/size, object reservation, explicit sharing, expiry and no cross-vendor/customer read. The proof bucket is Admin-only. |
 
 ## Validation and cleanup
 
-1. Run `npm run test:unit`, `npm run lint`, and `SEO_OFFLINE=1 npm run build`. Follow the [matrix](FACTORY1800_E2E_TEST_MATRIX.md) in dependency order. In the disposable stack run `supabase test db --local` for the pgTAP suite files, then run transactional assertion scripts with `psql -X -v ON_ERROR_STOP=1` against the explicitly verified local connection. The Studio and catalogue SQL fixtures now use the current role and payment rules. Run the checked-in tests against the complete local stack, including the canonical Seller tests and pgTAP. Isolated model results do not replace that gate.
+1. Run `npm run test:unit`, `npm run lint`, `SEO_OFFLINE=1 npm run build`, and `deno test --no-lock supabase/functions/vendor-catalog-invoice/request_test.ts`. Follow the [matrix](FACTORY1800_E2E_TEST_MATRIX.md) in dependency order. In the disposable stack run applicable pgTAP and canonical Seller tests, then run the Studio and catalogue assertion files with `psql -X -v ON_ERROR_STOP=1` against the explicitly verified local connection. Run [the catalogue concurrency test](supabase/tests/catalog_inventory_concurrency.sql) last in a separate disposable database over its Unix socket. This test commits fixtures for `dblink` and requires that database to be discarded after the run.
 2. Open independent Admin, Vendor A, Vendor B and Customer browser contexts against the same isolated API. Execute the current Admin/Storefront and Seller Central suites against the fixture accounts. Record migration hashes, test IDs, actual SQLSTATEs, and browser evidence. Keep signed URLs, session tokens and bank/profile fields out of evidence.
 3. Shut down the uniquely named local test stack when done. Keep its local volume for reproducing failures if necessary. Once the target is confirmed disposable, remove local volumes or reset only that test stack. Roll back transactional fixtures and discard the temporary env, storage and browser session files. Preserve redacted test results only. No migration or cleanup command should use a linked remote or a production URL.

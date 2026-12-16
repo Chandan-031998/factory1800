@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.submit-grievance]
 verify_jwt = false
+
+[functions.vendor-catalog-invoice]
+verify_jwt = false

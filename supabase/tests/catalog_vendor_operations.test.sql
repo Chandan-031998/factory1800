@@ -1,4 +1,4 @@
--- Run against an isolated instance with the deployed Seller Central baseline and migrations through 047.
+-- Run against an isolated instance with the Seller Central baseline and migrations through 048.
 begin;
 
 create function pg_temp.check_operation(ok boolean, description text)
@@ -100,6 +100,7 @@ insert into public.cart_items(cart_id,variant_id,quantity) values
  ('19600000-0000-4000-8000-000000000002','19500000-0000-4000-8000-000000000001',4);
 create temp table ops_ids(key text primary key,id uuid not null);
 grant all on ops_ids to authenticated;
+grant select on ops_ids to service_role;
 insert into ops_ids
  select case when product_id='19400000-0000-4000-8000-000000000001' then 'stock-a' else 'stock-b' end,id
  from public.catalog_vendor_assignments
@@ -420,6 +421,92 @@ select pg_temp.check_operation((select available_quantity=3 from public.vendor_p
   and (select count(*)=1 from public.vendor_inventory_movements where product_id='19700000-0000-4000-8000-000000000001'),
   'seller listing adjustment is nonnegative and logged') as result;
 
+insert into storage.objects(bucket_id,name,metadata) values
+ ('return-attachments','19000000-0000-4000-8000-000000000001/fixture-supplier.pdf','{"mimetype":"application/pdf"}');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000001","aal":"aal2"}',true);
+select public.admin_record_catalog_vendor_invoice(
+  (select id from ops_ids where key='parcel-a'),'SUPPLIER-FIXTURE',
+  '19000000-0000-4000-8000-000000000001/fixture-supplier.pdf');
+select set_config('request.jwt.claims','{"sub":"19000000-0000-4000-8000-000000000002","aal":"aal1"}',true);
+select pg_temp.expect_denial($$select public.vendor_catalog_invoice_path(
+  (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002')$$,'42501');
+select pg_temp.check_operation(not exists (select from storage.objects where bucket_id='return-attachments'
+  and name='19000000-0000-4000-8000-000000000001/fixture-supplier.pdf'),
+  'seller cannot read archived PDF metadata directly through Storage RLS') as result;
+reset role;
+set local role service_role;
+select pg_temp.check_operation(
+  public.vendor_catalog_invoice_path((select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002')
+    ='19000000-0000-4000-8000-000000000001/fixture-supplier.pdf'
+  and public.vendor_catalog_invoice_path((select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000003') is null
+  and public.vendor_catalog_invoice_path((select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000001') is null
+  and public.vendor_catalog_invoice_path((select id from ops_ids where key='parcel-a'),null) is null
+  and public.vendor_catalog_invoice_path((select id from ops_ids where key='parcel-b'),'19000000-0000-4000-8000-000000000003') is null,
+  'service resolves only an approved owning member linked to an archived invoice') as result;
+reset role;
+
+savepoint invoice_membership;
+insert into public.vendor_users(vendor_id,user_id,role)
+  values('19300000-0000-4000-8000-000000000001','19000000-0000-4000-8000-000000000004','member');
+do $$
+begin
+  if public.vendor_catalog_invoice_path(
+    (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000004') is null then
+    raise exception 'A non-owner approved member could not resolve its vendor invoice';
+  end if;
+end
+$$;
+rollback to invoice_membership;
+select pg_temp.check_operation(public.vendor_catalog_invoice_path(
+  (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000004') is null,
+  'invoice lookup requires current membership and accepts approved non-owner members') as result;
+
+savepoint unavailable_invoice;
+update storage.buckets set public=true where id='return-attachments';
+do $$
+begin
+  if public.vendor_catalog_invoice_path(
+    (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002') is not null then
+    raise exception 'A public invoice bucket was accepted';
+  end if;
+end
+$$;
+rollback to unavailable_invoice;
+update storage.objects set metadata='{"mimetype":"text/plain"}'
+ where bucket_id='return-attachments' and name='19000000-0000-4000-8000-000000000001/fixture-supplier.pdf';
+select pg_temp.check_operation(public.vendor_catalog_invoice_path(
+  (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002') is null,
+  'a public bucket or incorrect PDF metadata fails closed') as result;
+delete from storage.objects where bucket_id='return-attachments'
+ and name='19000000-0000-4000-8000-000000000001/fixture-supplier.pdf';
+select pg_temp.check_operation(public.vendor_catalog_invoice_path(
+  (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002') is null,
+  'absent PDF fails closed') as result;
+rollback to unavailable_invoice;
+
+select pg_temp.check_operation(not has_function_privilege('anon','public.vendor_catalog_invoice_path(uuid,uuid)','EXECUTE')
+  and has_column_privilege('authenticated','public.vendor_notifications','read_at','UPDATE')
+  and not exists (select from pg_attribute where attrelid='public.vendor_notifications'::regclass
+    and attnum>0 and not attisdropped and attname<>'read_at'
+    and has_column_privilege('authenticated','public.vendor_notifications',attnum,'UPDATE')),
+  'anonymous invoice lookup denied and read_at is the only writable notification column') as result;
+insert into public.vendor_notifications(id,vendor_id,title,body,destination) values
+ ('19710000-0000-4000-8000-000000000001','19300000-0000-4000-8000-000000000001','Own','Own fixture','/orders'),
+ ('19710000-0000-4000-8000-000000000002','19300000-0000-4000-8000-000000000002','Foreign','Foreign fixture','/orders');
+set local role authenticated;
+with changed as (
+  update public.vendor_notifications set read_at=now()
+  where id in ('19710000-0000-4000-8000-000000000001','19710000-0000-4000-8000-000000000002') returning id
+)
+select pg_temp.check_operation(array_agg(id)=array['19710000-0000-4000-8000-000000000001'::uuid],
+  'only own notification read state can be changed') as result from changed;
+select pg_temp.check_operation(not exists (select from public.vendor_notifications
+  where id='19710000-0000-4000-8000-000000000002'),'foreign notification is hidden') as result;
+select pg_temp.expect_denial($$update public.vendor_notifications set title='Changed',body='Changed',destination='/returns'
+  where id='19710000-0000-4000-8000-000000000001'$$,'42501');
+reset role;
+
 do $$
 declare account_state text;
 begin
@@ -446,6 +533,13 @@ begin
     perform pg_temp.expect_denial($deny$update public.vendor_return_cases set recommendation='Direct mutation' where id=(select id from ops_ids where key='return-case-a')$deny$,'42501');
     perform pg_temp.check_operation(public.is_vendor_member('19300000-0000-4000-8000-000000000001'),
       account_state||' vendor retains membership for onboarding and support');
+    perform pg_temp.check_operation(exists (select from public.vendor_notifications
+      where id='19710000-0000-4000-8000-000000000001'),account_state||' vendor retains its own inbox');
+    execute 'reset role';
+    execute 'set local role service_role';
+    perform pg_temp.check_operation(public.vendor_catalog_invoice_path(
+      (select id from ops_ids where key='parcel-a'),'19000000-0000-4000-8000-000000000002') is null,
+      account_state||' vendor cannot download a previously archived invoice');
     execute 'reset role';
   end loop;
 end
