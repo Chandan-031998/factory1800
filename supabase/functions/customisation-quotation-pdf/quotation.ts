@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'npm:pdf-lib@1.17.1'
 
 export interface QuotationDocument {
+  pricing_basis?: 'configured' | 'quoted'
   number: string; request_reference: string; customer_name: string; product_name: string
   quotation_date: string; valid_until: string; estimated_delivery: string | null; production_days: number
   subtotal_paise: number; discount_paise: number; tax_paise: number; total_paise: number
@@ -50,7 +51,8 @@ export function wrap(value: string, font: PDFFont, size: number, max: number) {
 
 export async function createQuotationPdf(quote: QuotationDocument) {
   const pdf = await PDFDocument.create()
-  pdf.setTitle(`Factory1800 quotation ${quote.number}`)
+  const configured = quote.pricing_basis==='configured'
+  pdf.setTitle(`Factory1800 ${configured?'price confirmation':'quotation'} ${quote.number}`)
   pdf.setAuthor('Factory1800 Custom Studio')
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -91,7 +93,7 @@ export async function createQuotationPdf(quote: QuotationDocument) {
     y-=32
   }
   paintPage()
-  paragraph('Customisation quotation', bold, 27)
+  paragraph(configured?'Customisation price confirmation':'Customisation quotation', bold, 27)
   y -= 8
   paragraph(quote.product_name,bold,13)
   paragraph(`Prepared for ${quote.customer_name}`)
@@ -121,7 +123,7 @@ export async function createQuotationPdf(quote: QuotationDocument) {
   ensure(150)
   const totalRows: [string,number][] = [
     ['Subtotal',quote.subtotal_paise],['Discount',quote.discount_paise],
-    [`Tax (${quote.tax_bps/100}%)`,quote.tax_paise],['Final quotation',quote.total_paise],
+    [`Tax (${quote.tax_bps/100}%)`,quote.tax_paise],[configured?'Confirmed price':'Final quotation',quote.total_paise],
     [`Advance (${quote.advance_bps/100}%)`,quote.advance_paise],['Remaining balance',quote.remaining_paise],
   ]
   for (const [index,[label,amount]] of totalRows.entries()) {

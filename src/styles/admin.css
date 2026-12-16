@@ -256,3 +256,8 @@
 .admin-vendor-category-review h3, .admin-vendor-category-review p, .admin-vendor-category-review ul { margin-block: 0; }
 .admin-vendor-category-review h3 { font-size: 15px; }
 .admin-vendor-status.expired, .admin-vendor-status.corrections { background: #faecd2; color: #6d4309; }
+
+.admin-assignment-card{min-width:0;padding:16px}
+.admin-assignment-card legend{font-weight:650;padding:0 8px}
+.admin-assignment-card .admin-table-wrap{margin:12px 0}
+.admin-assignment-card>.admin-button{margin-top:12px}

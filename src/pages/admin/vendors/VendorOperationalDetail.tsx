@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow, type SupportThread } from '../../../services/vendorAdmin'
-import { vendorDate, vendorMoney } from './format'
+import { fulfilmentLabels, vendorDate, vendorMoney } from './format'
 import { requireSupabase } from '../../../lib/supabase'
+import { CatalogFulfilment } from './CatalogFulfilment'
 import { ProductModeration } from './ProductModeration'
 import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
 
@@ -120,7 +121,7 @@ export function VendorOrderDetail() {
     </VendorHeading>
     <DetailStatus loading={query.isLoading} error={query.error} />
     {data && <>
-      <section className="admin-panel admin-vendor-panel"><header><h2>Order summary</h2><VendorStatusBadge status={String(data.order.status)} /></header>
+      <section className="admin-panel admin-vendor-panel"><header><h2>Order summary</h2><VendorStatusBadge status={fulfilmentLabels[String(data.order.status)]??String(data.order.status)} /></header>
         <Fields properties={[
           ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${data.order.vendor_id}`}>{data.order.store_name}</Link>],
           ['Source order',data.order.source_order_reference],['Ordered',vendorDate(String(data.order.created_at))],
@@ -128,6 +129,7 @@ export function VendorOrderDetail() {
           ['Vendor earnings',typeof data.order.vendor_earnings==='number'&&data.order.currency?vendorMoney(data.order.vendor_earnings,data.order.currency):'—'],
         ]} />
       </section>
+      <CatalogFulfilment id={id} status={String(data.order.status)} refresh={query.refetch}/>
       <VendorInvoiceIdentity vendorId={String(data.order.vendor_id)}/>
       <Details title="Order items" headings={['Product','Variant','Quantity','Unit price','Status']}
         fields={['product_name','variant_description','quantity','unit_price','status']} records={data.items} />

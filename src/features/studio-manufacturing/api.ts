@@ -70,6 +70,9 @@ export const manufacturing = {
   async capability(target:string,payload:Json) { unwrap(await requireSupabase().rpc('studio_capability_save',{target,payload})) },
   async review(target:string,approved:boolean,note:string) { unwrap(await requireSupabase().rpc('studio_capability_review',{target,approved,note})) },
   async template(target:string,plan:string[],inspect:boolean) { unwrap(await requireSupabase().rpc('studio_production_template_save',{target,plan,inspect})) },
+  async selectAgreedSupplier(target:string,assignment:string,agreed_supply_paise:number,production_days:number,agreement:string) {
+    unwrap(await requireSupabase().rpc('admin_select_studio_agreed_supplier',{target,assignment,agreed_supply_paise,production_days,agreement}))
+  },
   async assignment(target:string,operation:string,payload:Json={}) {
     return unwrap<{id:string|null}>(await requireSupabase().rpc('studio_assignment_action',{target,operation,payload}))
   },

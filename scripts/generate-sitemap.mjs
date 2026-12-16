@@ -1,3 +1,4 @@
+import { heroImageSizes, heroWebpSrcSet } from '../src/features/seo/storefront-images.mjs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { config, categoryPath, headFields, makeMetadata, makeSchema, productDescription, safeImage, socialProfiles, textSummary } from '../src/features/seo/metadata.mjs'
@@ -51,11 +52,8 @@ const categoryStock = (path) => {
 }
 const cardGrid = (items) => items.length ? `<ul class="product-grid seo-product-cards">${items.map((item,index)=>{
   const card = storefrontProduct(item)
-  const stem = /^\/images\/(product-[1-8])\.jpg$/.exec(card.image)?.[1]
-  const sources = stem ? ['avif','webp'].map(format=>
-    `<source type="image/${format}" srcset="/images/optimized/${stem}-640.${format} 640w, /images/optimized/${stem}-1280.${format} 1280w" sizes="(max-width: 760px) 48vw, 25vw">`).join('') : ''
   return `<li class="product-card"><a href="/products/${text(card.slug)}" aria-label="${text(card.name)}">
-    <picture>${sources}<img src="${text(card.image)}" alt="${text(item.imageAlts?.[0] || card.name)}" width="640" height="800"${index<4?'':' loading="lazy"'}></picture>
+    <img src="${text(card.image)}" alt="${text(item.imageAlts?.[0] || card.name)}" width="640" height="800"${index<4?'':' loading="lazy"'}>
     <span>${text(card.name)}</span></a>${card.sponsored?'<p><strong>Sponsored</strong></p>':''}
     <strong>${text(new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(card.price))}</strong></li>`
 }).join('')}</ul>` : ''
@@ -155,7 +153,7 @@ for (const product of products) {
   add(path,{
     heading:product.name,title:product.seoTitle ? product.seoTitle.replace(/\s*\|\s*Factory1800$/i,'')+' | '+config.brand : undefined,
     description,image:product.images?.[0],type:'product',
-  }, `<div class="seo-product">${product.images?.[0] ? `<img src="${text(safeImage(product.images[0]))}" alt="${text(product.imageAlts?.[0] || product.name)}" width="640" height="800" fetchpriority="high">` : ''}
+  }, `<div class="seo-product">${product.images?.[0] ? `<img src="${text(safeImage(storefrontProduct(product).image))}" alt="${text(product.imageAlts?.[0] || product.name)}" width="640" height="800" fetchpriority="high">` : ''}
     <div><p>${text(textSummary(product.description) || description)}</p>${facts.length ? `<p>${text(facts.join(' · '))}</p>` : ''}
       ${Number.isFinite(displayPrice) ? `<p>${text(new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(displayPrice))}</p>` : ''}
       <p>${product.available ? 'In stock' : 'Out of stock'}</p>${representative?.sku ? `<p>SKU ${text(representative.sku)}</p>` : ''}</div></div>`,
@@ -173,8 +171,8 @@ const canonicalTags = route => {
   const settingIcon = settings.favicon ? safeImage(settings.favicon) : null
   return `<title>${text(meta.title)}</title>\n${tags}\n<link rel="canonical" href="${text(meta.canonical)}">
     <link rel="icon" data-site-icon href="${settingIcon?.endsWith('.png')?text(settingIcon):'/favicon-96x96.png'}" type="image/png"${settingIcon?.endsWith('.png')?'':' sizes="96x96"'}>
-    ${meta.path==='/'&&heroStem?`<link rel="preload" as="image" type="image/avif"
-      imagesrcset="/images/optimized/${heroStem}-640.avif 640w, /images/optimized/${heroStem}-1280.avif 1280w" imagesizes="100vw">`:''}
+    ${meta.path==='/'&&heroSrcSet?`<link rel="preload" as="image" type="image/webp"
+      imagesrcset="${heroSrcSet}" imagesizes="${heroImageSizes}">`:''}
     ${schema ? `<script data-fact18-schema type="application/ld+json">${json(schema)}</script>` : ''}`
 }
 const firstBanner = banners[0]
@@ -183,9 +181,8 @@ const heroImage = bannerPath?.startsWith('demo/') ? '/images/'+bannerPath.slice(
   : /^(?:https:\/\/|\/)/.test(bannerPath ?? '') ? bannerPath
     : bannerPath && snapshot.storageOrigin ? snapshot.storageOrigin+'/storage/v1/object/public/website-banners/'+bannerPath.split('/').map(encodeURIComponent).join('/')
       : '/images/hero.jpg'
-const heroStem = /^\/images\/(hero(?:-[234])?)\.jpg$/.exec(heroImage)?.[1]
-const heroSources = heroStem ? ['avif','webp'].map(format =>
-  `<source type="image/${format}" srcset="/images/optimized/${heroStem}-640.${format} 640w, /images/optimized/${heroStem}-1280.${format} 1280w" sizes="100vw">`).join('') : ''
+const heroSrcSet = heroWebpSrcSet(heroImage)
+const heroSources = heroSrcSet ? `<source type="image/webp" srcset="${heroSrcSet}" sizes="${heroImageSizes}">` : ''
 const hero = `<section class="hero"><picture>${heroSources}<img class="hero__image" src="${text(safeImage(heroImage,'/images/hero.jpg'))}"
   width="1672" height="941" alt="${text(firstBanner?.name || 'Factory1800 saree editorial')}" fetchpriority="high"></picture>
   <div class="hero__content"><span>${text(config.tagline)}</span><h1>Sarees, Ethnic Wear &amp;<br><em>Personalised Fashion</em></h1>

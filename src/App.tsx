@@ -65,7 +65,7 @@ export default function App() {
     <Route path="products" element={<AdminProducts/>}/><Route path="products/:id" element={<AdminProductEditor/>}/><Route path="products/:id/edit" element={<AdminProductEditor/>}/>
     <Route path="categories" element={<AdminCatalog/>}/><Route path="subcategories" element={<AdminCatalog/>}/><Route path="collections" element={<AdminCatalog/>}/><Route path="catalog" element={<Navigate to="/admin/categories" replace/>}/>
     <Route path="inventory" element={<AdminInventory/>}/><Route path="orders" element={<AdminOrders/>}/><Route path="orders/:id" element={<AdminOrders/>}/><Route path="customers" element={<AdminCustomers/>}/>
-    {['complete-look','coupons','banners','content','reviews','returns','newsletters','enquiries','audit-logs'].map(path=><Route path={path} element={<AdminWorkspace/>} key={path}/>)}
+    {['complete-look','coupons','banners','content','reviews','returns','payments','newsletters','enquiries','audit-logs'].map(path=><Route path={path} element={<AdminWorkspace key={path}/>} key={path}/>)}
     <Route path="custom-studio">
       <Route index element={<StudioAdminOverview/>}/>
       {(['requests','quotations','designs','production'] as const).map(queue => <Route key={queue} path={queue} element={<StudioAdminQueue queue={queue}/>}/>)}
@@ -79,6 +79,7 @@ export default function App() {
     <Route path="vendors">
       <Route index element={<VendorDirectory/>}/>
       <Route path="dashboard" element={<VendorOverview/>}/>
+      <Route path="assignments" element={<AdminProducts/>}/>
       <Route path="approvals" element={<VendorDirectory reviewQueue/>}/>
       <Route path="documents" element={<VendorEvidence type="documents"/>}/>
       <Route path="categories" element={<VendorEvidence type="categories"/>}/>

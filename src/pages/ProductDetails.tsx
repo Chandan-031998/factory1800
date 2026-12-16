@@ -1,4 +1,3 @@
-import { ResponsiveSources } from '../features/seo/images'
 import { Breadcrumbs } from '../features/seo/Breadcrumbs'
 import { categoryPath, config, productDescription } from '../features/seo/metadata.mjs'
 import { useEffect, useState } from 'react'
@@ -53,7 +52,7 @@ export default function ProductDetails() {
     <div className="pdp shell">
       <div className="pdp-gallery">
         <button className="pdp-main-image" onClick={() => setZoom(true)}>
-          <picture><ResponsiveSources source={displayedImage} sizes="(max-width: 760px) 100vw, 55vw"/><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></picture>
+          <img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" />
           <span><ZoomIn /> Enlarge</span>
         </button>
         {galleryImages.length > 1 && <div className="pdp-thumbs">{galleryImages.map((image, index) => <button key={`${image}-${index}`} className={displayedImage === image ? 'is-selected' : ''} aria-label={`Show ${product.name} view ${index + 1}`} aria-pressed={displayedImage === image} onClick={() => setActiveImage(image)}><img src={image} alt="" width={96} height={120} loading="lazy" /></button>)}</div>}
@@ -83,7 +82,7 @@ export default function ProductDetails() {
     </div>
     {product.category === 'Sarees' && <section className="section shell"><h2 className="display-title">Complete this look</h2><CompleteLookBuilder baseId={product.id} /></section>}
     <ProductRow title="You may also love" products={related} />
-    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><picture><ResponsiveSources source={displayedImage} sizes="(max-width: 760px) 100vw, 55vw"/><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></picture></div>}
+    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></div>}
     <div className="sticky-mobile-cart"><span><strong>{product.name}</strong>{formatPrice(variant?.price??product.price)}</span><button onClick={add} disabled={!variant}>Add to bag</button></div>
   </>
 }

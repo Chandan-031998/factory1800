@@ -225,8 +225,12 @@ function RecentPanel() {
 
 function ReturnsPanel() {
   const client=useQueryClient(),orders=useQuery({queryKey:['orders'],queryFn:orderService.listMine}),returns=useQuery({queryKey:['returns'],queryFn:orderService.listReturns})
-  const create=useMutation({mutationFn:orderService.requestReturn,onSuccess:()=>void client.invalidateQueries({queryKey:['returns']})})
-  const requests=(returns.data??[]) as Array<{id:string;order_id:string;reason:string;status:string}>
+  const create=useMutation({mutationFn:orderService.requestReturn,onSuccess:()=>{
+    void client.invalidateQueries({queryKey:['returns']})
+    void client.invalidateQueries({queryKey:['orders']})
+  }})
+  const requests=(returns.data??[]) as Array<{id:string;order_id:string;reason:string;status:string;
+    reverse_carrier?:string;reverse_tracking_reference?:string;reverse_scheduled_at?:string;reverse_picked_up_at?:string;refund_status?:string}>
   const delivered = orders.data?.filter((order) => order.status === 'delivered') ?? []
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -250,6 +254,9 @@ function ReturnsPanel() {
       {requests.map((request) => <article key={request.id}>
         <strong>{request.reason}</strong>
         <p>Order {orders.data?.find((order) => order.id === request.order_id)?.order_number ?? request.order_id} · <span className="account-item-status">{request.status.replaceAll('_', ' ')}</span></p>
+        {request.reverse_scheduled_at&&<p>{request.reverse_picked_up_at?'Collected':'Pickup scheduled'} · {new Date(request.reverse_picked_up_at??request.reverse_scheduled_at).toLocaleString('en-IN')}
+          {request.reverse_carrier&&` · ${request.reverse_carrier}`}{request.reverse_tracking_reference&&` · ${request.reverse_tracking_reference}`}</p>}
+        {request.refund_status==='refunded'&&<p>Refund recorded</p>}
       </article>)}
     </div>}
     {orders.isPending ? <p role="status">Loading delivered orders…</p> : orders.isError ? (

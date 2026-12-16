@@ -44,6 +44,15 @@ export const operations = {
       ['percentage_rate','Rate'],['fixed_amount','Fixed amount'],['effective_from','Effective from','date'],
       ['effective_to','Effective to','date'],['version','Version'],['is_active','Active']],
   },
+  'vendor-invoices': {
+    title:'Vendor Invoices', detail:'orders',
+    columns:[['order_number','Vendor order'],['vendor_invoice_number','Invoice number'],['vendor_invoice_received_at','Received','date'],
+      ['vendor_earnings','Agreed supply amount','money']],
+  },
+  transactions: {
+    title:'Vendor Transactions',
+    columns:[['transaction_type','Type'],['amount','Amount','money'],['source_reference','Reference'],['occurred_at','Recorded','date']],
+  },
   settlements: {
     title: 'Payments & Settlements',
     columns: [['id','Settlement ID'],['cycle_start','Period start','date'],['cycle_end','Period end','date'],

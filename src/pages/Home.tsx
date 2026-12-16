@@ -1,5 +1,5 @@
 import { homeBestsellers, homeNewArrivals } from '../features/seo/collection-query.mjs'
-import { ResponsiveSources } from '../features/seo/images'
+import { heroImageSizes, heroWebpSrcSet } from '../features/seo/storefront-images.mjs'
 import { config } from '../features/seo/metadata.mjs'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -16,7 +16,7 @@ import { categoryService } from '../services/category'
 import { storageService } from '../services/storage'
 import { contentService } from '../services/content'
 import { ResilientImage } from '../components/common/ResilientImage'
-import { categoryFallback, storefrontCategorySlugs } from '../lib/categoryImages'
+import { categoryFallback, categoryImage, storefrontCategorySlugs } from '../lib/categoryImages'
 
 const HERO_INTERVAL = 5500
 
@@ -50,12 +50,13 @@ export default function Home() {
     return () => window.clearTimeout(timer)
   }, [paused, slideIndex, slides.length])
   const slide = slides.length ? slides[slideIndex % slides.length] : null
+  const heroSrcSet = slide && heroWebpSrcSet(slide.image)
   const showSlide = (index: number) => setSlideIndex((index + slides.length) % slides.length)
   usePageMeta(config.pages['/'][0], config.pages['/'][2], { ready:!bannerQuery.isPending })
   return <>
     {bannerQuery.isError && !bannerQuery.data ? <><section className="section shell"><h1>{config.pages['/'][0]}</h1></section><CatalogNotice subject="featured collections" retry={() => void bannerQuery.refetch()} /></> : bannerQuery.isPending ? <section className="section shell empty-state" role="status"><h1>{config.pages['/'][0]}</h1><p>Loading featured collections…</p></section> : slide ? <section className="hero" aria-roledescription="carousel" aria-label="Featured Factory1800 collections">
       <AnimatePresence initial={false}>
-        <picture key={slide.image}><ResponsiveSources source={slide.image} sizes="100vw"/><motion.img className="hero__image" src={slide.image} width={1672} height={941} alt={slide.alt} fetchPriority="high" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '6%', scale: 1.015 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-4%', scale: 1.01 }} transition={{ duration: reduceMotion ? .3 : .85, ease: [0.16, 1, 0.3, 1] }} /></picture>
+        <picture key={slide.image}>{heroSrcSet && <source type="image/webp" srcSet={heroSrcSet} sizes={heroImageSizes} />}<motion.img className="hero__image" src={slide.image} width={1672} height={941} alt={slide.alt} fetchPriority="high" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '6%', scale: 1.015 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-4%', scale: 1.01 }} transition={{ duration: reduceMotion ? .3 : .85, ease: [0.16, 1, 0.3, 1] }} /></picture>
       </AnimatePresence>
       <div className="hero__content">
         <div className="hero__copy" key={slide.image}>
@@ -70,13 +71,13 @@ export default function Home() {
       </div>
     </section> : <section className="section shell empty-state"><h1>{config.pages['/'][0]}</h1><p>Featured collections are being prepared.</p><Button to="/products">Explore all products</Button></section>}
 
-    <section className="section shell category-section"><SectionHeading title="Begin with the piece" copy="A wardrobe built around the drape—and everything that completes it." />{categoryQuery.isError ? <CatalogNotice retry={()=>void categoryQuery.refetch()}/> : categoryQuery.isPending ? <div className="category-grid" role="status" aria-label="Loading category collections">{Array.from({ length: 5 }, (_, index) => <span className="category-skeleton" key={index}><i /><i /></span>)}</div> : storefrontCategories.length > 0 ? <div className="category-grid">{storefrontCategories.map((category, index) => <Link to={`/${category.slug}`} className={`category-tile category-tile--${index + 1}`} key={category.id}><ResilientImage src={category.image_path ? storageService.publicUrl('category-images', category.image_path) : null} fallbackSrc={categoryFallback(category.slug)} alt={`${category.name} collection`} loading="lazy" /><span>{category.name}<ArrowRight /></span></Link>)}</div> : <div className="empty-state"><p>Category collections are being prepared.</p></div>}</section>
+    <section className="section shell category-section"><SectionHeading title="Begin with the piece" copy="A wardrobe built around the drape—and everything that completes it." />{categoryQuery.isError ? <CatalogNotice retry={()=>void categoryQuery.refetch()}/> : categoryQuery.isPending ? <div className="category-grid" role="status" aria-label="Loading category collections">{Array.from({ length: 5 }, (_, index) => <span className="category-skeleton" key={index}><i /><i /></span>)}</div> : storefrontCategories.length > 0 ? <div className="category-grid">{storefrontCategories.map((category, index) => <Link to={`/${category.slug}`} className={`category-tile category-tile--${index + 1}`} key={category.id}><ResilientImage src={categoryImage(category.slug, category.image_path)} fallbackSrc={categoryFallback(category.slug)} alt={`${category.name} collection`} loading="lazy" /><span>{category.name}<ArrowRight /></span></Link>)}</div> : <div className="empty-state"><p>Category collections are being prepared.</p></div>}</section>
 
     {newArrivals.isError && !newArrivals.data ? <CatalogNotice retry={() => void newArrivals.refetch()} /> : <ProductRow title="Just arrived" copy="New textures, nuanced colour and silhouettes selected for the season." products={newArrivals.data?.items ?? []} />}
 
-    {occasionQuery.isError ? <CatalogNotice retry={()=>void occasionQuery.refetch()}/> : occasionCards.length > 0 && <section className="section occasion-section"><div className="shell"><SectionHeading title="Dress the occasion" copy="Move from the everyday to the extraordinary without losing your sense of self." /><div className="occasion-grid">{occasionCards.map(({ occasion, product }, index) => <Link to={`/occasion?occasion=${encodeURIComponent(String(occasion.name))}`} key={occasion.id} className={index === 0 || index === 5 ? 'occasion-card occasion-card--large' : 'occasion-card'}><ResilientImage src={product.image} fallbackSrc={`/images/product-${(index % 8) + 1}.jpg`} alt={`${String(occasion.name)} edit featuring ${product.name}`} loading="lazy" /><span>{String(occasion.name)}</span></Link>)}</div></div></section>}
+    {occasionQuery.isError ? <CatalogNotice retry={()=>void occasionQuery.refetch()}/> : occasionCards.length > 0 && <section className="section occasion-section"><div className="shell"><SectionHeading title="Dress the occasion" copy="Move from the everyday to the extraordinary without losing your sense of self." /><div className="occasion-grid">{occasionCards.map(({ occasion, product }, index) => <Link to={`/occasion?occasion=${encodeURIComponent(String(occasion.name))}`} key={occasion.id} className={index === 0 || index === 5 ? 'occasion-card occasion-card--large' : 'occasion-card'}><ResilientImage src={product.image} fallbackSrc={`/images/product-${(index % 8) + 1}.webp`} alt={`${String(occasion.name)} edit featuring ${product.name}`} loading="lazy" /><span>{String(occasion.name)}</span></Link>)}</div></div></section>}
 
-    <section className="editorial-split"><div className="editorial-split__image"><img src="/images/editorial.jpg" alt="Close view of an elegant saree drape" loading="lazy" /></div><div className="editorial-split__copy"><span>Factory1800 Signature</span><h2>Woven with<br /><em>elegance</em></h2><p>Silk that holds the light. Borders that frame each step. A considered collection made for the beauty of arriving.</p><Button to="/products?collection=Heritage%20Silks">Discover the collection</Button></div></section>
+    <section className="editorial-split"><div className="editorial-split__image"><img src="/images/editorial.webp" alt="Close view of an elegant saree drape" loading="lazy" /></div><div className="editorial-split__copy"><span>Factory1800 Signature</span><h2>Woven with<br /><em>elegance</em></h2><p>Silk that holds the light. Borders that frame each step. A considered collection made for the beauty of arriving.</p><Button to="/products?collection=Heritage%20Silks">Discover the collection</Button></div></section>
 
     {fabricQuery.isError ? <CatalogNotice retry={()=>void fabricQuery.refetch()}/> : (fabricQuery.data?.length ?? 0) > 0 && <section className="section shell fabric-section"><SectionHeading title="The fabric of the story" /><div className="fabric-list">{fabricQuery.data!.map((fabric, index) => <Link to={`/fabric?fabric=${encodeURIComponent(String(fabric.name))}`} key={fabric.id}><span>{String(index + 1).padStart(2, '0')}</span>{String(fabric.name)}<ArrowRight /></Link>)}</div></section>}
 
@@ -84,13 +85,24 @@ export default function Home() {
 
     {liveProducts.length > 0 && <section className="section complete-look-home shell"><SectionHeading title="One drape. The complete story." copy="Select the pieces that belong together, and make the look your own." /><CompleteLookBuilder compact /></section>}
 
-    {collectionBands.length > 0 && <section className="collection-bands">{collectionBands.map(({ to, label, title, product }, index) => <Link to={to} key={to}><ResilientImage src={product?.image} fallbackSrc={`/images/product-${index + 5}.jpg`} alt={`${label} collection`} loading="lazy" /><span>{label}<h2>{title}</h2>Explore {label.toLowerCase()} <ArrowRight /></span></Link>)}</section>}
+    {collectionBands.length > 0 && <section className="collection-bands">{collectionBands.map(({ to, label, title, product }, index) => <Link to={to} key={to}><ResilientImage src={product?.image} fallbackSrc={`/images/product-${index + 5}.webp`} alt={`${label} collection`} loading="lazy" /><span>{label}<h2>{title}</h2>Explore {label.toLowerCase()} <ArrowRight /></span></Link>)}</section>}
 
     <section className="section price-edit shell"><SectionHeading title="Find your edit" /><div>{[['Under ₹999',999],['Under ₹1,999',1999],['Under ₹2,999',2999],['Under ₹4,999',4999],['The Premium Edit',50000]].map(([label,price]) => <Link key={String(label)} to={`/products?maxPrice=${price}`}>{label}<ArrowRight /></Link>)}</div></section>
 
-    <section className="brand-story"><div><span>The Factory1800 perspective</span><h2>More than a saree.<br /><em>A statement.</em></h2><p>Factory1800 begins with a simple idea: a saree is never only what you wear. It is how colour meets a moment, how a border traces your movement, and how the finishing details become entirely your own.</p><Button to="/about-us" variant="outline">Read our perspective</Button></div><img src="/images/story.jpg" alt="Saree styling detail" loading="lazy" /></section>
+    <section className="brand-story">
+      <div><span>The Factory1800 perspective</span><h2>More than a saree.<br /><em>A statement.</em></h2><p>Factory1800 begins with a simple idea: a saree is never only what you wear. It is how colour meets a moment, how a border traces your movement, and how the finishing details become entirely your own.</p><Button to="/about-us" variant="outline">Read our perspective</Button></div>
+      <img
+        src="/images/optimized/story-1197.webp"
+        srcSet="/images/optimized/story-640.webp 640w, /images/optimized/story-1197.webp 1197w"
+        sizes="(max-width: 760px) 100vw, 50vw"
+        alt="Two women in cream-and-green and burgundy sarees"
+        width={1197}
+        height={1314}
+        loading="lazy"
+      />
+    </section>
 
-    {liveProducts.length>0&&<section className="section inspiration shell"><SectionHeading title="Ways to wear it" copy="An editorial gallery for colour, proportion and the finishing touch." /><div className="inspiration-grid">{liveProducts.slice(0,6).map((product, index) => <Link to={`/products/${product.slug}`} key={product.id}><ResilientImage src={product.image} fallbackSrc={`/images/product-${(index % 8) + 1}.jpg`} alt={product.name} loading="lazy" /></Link>)}</div></section>}
+    {liveProducts.length>0&&<section className="section inspiration shell"><SectionHeading title="Ways to wear it" copy="An editorial gallery for colour, proportion and the finishing touch." /><div className="inspiration-grid">{liveProducts.slice(0,6).map((product, index) => <Link to={`/products/${product.slug}`} key={product.id}><ResilientImage src={product.image} fallbackSrc={`/images/product-${(index % 8) + 1}.webp`} alt={product.name} loading="lazy" /></Link>)}</div></section>}
 
     <section className="benefits"><div className="shell">{[[PackageCheck,'Considered delivery','Delivery methods and charges are confirmed before you place an order.'],[RefreshCw,'Simple returns','Eligible delivered orders can be submitted for return or exchange from your account.'],[ShieldCheck,'Secure by design','Prices, discounts and stock are verified by the server.'],[Sparkles,'Complete the Look','Build a coordinated outfit in one thoughtful step.']].map(([Icon,title,copy]) => <div key={String(title)}><Icon /><h3>{String(title)}</h3><p>{String(copy)}</p></div>)}</div></section>
 

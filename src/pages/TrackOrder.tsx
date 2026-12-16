@@ -37,6 +37,8 @@ export default function TrackOrder() {
   const custom = track.data?.kind === 'custom' ? track.data : null
   const position = steps.indexOf(String(order?.order.status ?? ''))
   const shipment = order?.shipments[0]
+  const parcels = order?.vendor_shipments?.filter((parcel,index,list)=>!parcel.tracking_number ||
+    list.findIndex(item=>item.tracking_number===parcel.tracking_number&&item.courier===parcel.courier)===index)
   return <div className="page-shell track-page">
     <header className="simple-page-header"><span>Your order</span><h1>Track your order</h1><p>Only orders belonging to your signed-in account can be viewed.</p></header>
     <form onSubmit={event => { event.preventDefault(); track.mutate(number) }}>
@@ -59,6 +61,12 @@ export default function TrackOrder() {
           <span><strong>{step.replaceAll('_',' ')}</strong>{Boolean(createdAt) && <small>{new Date(String(createdAt)).toLocaleString('en-IN')}</small>}</span>
         </div>
       })}</div>
+      {parcels?.map(shipping=><div key={shipping.id} className="tracking-shipment">
+        <h3>Shipment · {shipping.status.replaceAll('_',' ')}</h3>
+        <p>{shipping.courier??'Courier pending'} · {shipping.tracking_number??'Tracking pending'}</p>
+        {shipping.expected_delivery_at&&<p>Estimated delivery {new Date(shipping.expected_delivery_at).toLocaleDateString('en-IN')}</p>}
+        {shipping.tracking_url?.startsWith('https://')&&<a className="button button--outline" href={shipping.tracking_url} target="_blank" rel="noreferrer">Open courier tracking</a>}
+      </div>)}
       {shipment && <div>
         <h3>Shipment</h3><p>{String(shipment.provider ?? 'Courier pending')} · {String(shipment.tracking_number ?? 'Tracking pending')}</p>
         {Boolean(shipment.estimated_delivery_date) && <p>Estimated delivery: {new Date(String(shipment.estimated_delivery_date)).toLocaleDateString('en-IN')}</p>}

@@ -10,7 +10,7 @@ import { Evidence } from './Evidence'
 import { readField, today } from './format'
 import './manufacturing.css'
 
-export function RequestManufacturing({request,refresh}: {request:StudioRequestDetail;refresh:()=>Promise<unknown>}) {
+export function RequestManufacturing({request,refresh,configuredPrice}: {request:StudioRequestDetail;refresh:()=>Promise<unknown>;configuredPrice:boolean}) {
   const data=useQuery({queryKey:[...manufacturingKey,'admin',request.id],queryFn:()=>manufacturing.admin(request.id),retry:false})
   const client=useQueryClient()
   const {busy,error,run}=useTask()
@@ -45,7 +45,7 @@ export function RequestManufacturing({request,refresh}: {request:StudioRequestDe
       {state&&<><p><strong>{state.mode==='vendor'?'Outsourced production':'Factory1800 internal production'}</strong>
         {partner&&<> · {partner.vendor_name}</>}</p>
         {editable&&<div className="studio-management-actions">
-          {!partner&&<button type="button" className="admin-button primary" onClick={()=>setMode('invite')}>Request vendor quotations</button>}
+          {!partner&&<button type="button" className="admin-button primary" onClick={()=>setMode('invite')}>{configuredPrice?'Invite eligible vendor':'Request vendor quotations'}</button>}
           {state.mode==='vendor'&&<button type="button" className="admin-button" onClick={()=>setMode('internal')}>Use internal production</button>}
         </div>}</>}
       {mode==='internal'&&<div className="studio-decision">
@@ -64,7 +64,7 @@ export function RequestManufacturing({request,refresh}: {request:StudioRequestDe
               {vendor.capabilities.materials.length>0&&<> · {vendor.capabilities.materials.join(', ')}</>}
               <br/>Minimum {vendor.capabilities.minimum_quantity} · Capacity {vendor.capabilities.monthly_capacity}/month</span>
           </label>)}</div></fieldset>}
-        <label>Quotation deadline<input name="deadline" type="date" min={today()} required/></label>
+        <label>{configuredPrice?'Response deadline':'Quotation deadline'}<input name="deadline" type="date" min={today()} required/></label>
         <label>Manufacturing instructions<textarea name="instructions" required maxLength={5000} placeholder="Share requirements relevant to the manufacturer."/></label>
         <label className="studio-manage-check"><input type="checkbox" name="measurements"/> Share structured sizing and measurements</label>
         {references.length>0&&<fieldset className="studio-builder-field"><legend>Authorise specific customer references</legend>
@@ -76,13 +76,18 @@ export function RequestManufacturing({request,refresh}: {request:StudioRequestDe
       </form>}
       <ErrorText error={data.error??error}/>
     </AdminSection>
-    {assignments.length>0&&<Comparison assignments={assignments} editable={editable} selected={Boolean(partner)} action={action}/>}
+    {assignments.length>0&&<Comparison assignments={assignments} editable={editable} selected={Boolean(partner)} action={action}
+      agreed={configuredPrice?async(assignment,price,days,reference)=>{
+        await manufacturing.selectAgreedSupplier(request.id,assignment,price,days,reference)
+        await Promise.all([client.invalidateQueries({queryKey:manufacturingKey}),refresh()])
+      }:undefined}/>}
   </>
 }
-function Comparison({assignments,editable,selected,action}:{
+function Comparison({assignments,editable,selected,action,agreed}:{
   assignments:Assignment[];editable:boolean;selected:boolean;action:(operation:string,payload?:Json)=>Promise<void>
+  agreed?:(assignment:string,price:number,days:number,reference:string)=>Promise<void>
 }) {
-  const [edit,setEdit]=useState<{id:string;operation:'withdraw'|'clarify'|'select_vendor'|'fulfilment'}>()
+  const [edit,setEdit]=useState<{id:string;operation:'withdraw'|'clarify'|'select_vendor'|'fulfilment'|'agreed'}>()
   const {busy,error,run}=useTask()
   const active=assignments.find(item=>item.id===edit?.id)
   return <AdminSection title="Vendor quotation comparison">
@@ -98,6 +103,8 @@ function Comparison({assignments,editable,selected,action}:{
             {item.previous_measured>0&&<small>{item.previous_on_time} / {item.previous_measured} on time</small>}</td>
           <td>{editable&&item.status==='quoted'&&!selected&&bid&&bid.valid_until>=today()&&
             <button type="button" className="admin-button primary" onClick={()=>setEdit({id:item.id,operation:'select_vendor'})}>Select vendor</button>}
+            {editable&&agreed&&!selected&&item.status==='accepted'&&<button type="button" className="admin-button primary"
+              onClick={()=>setEdit({id:item.id,operation:'agreed'})}>Select at agreed supply price</button>}
             {editable&&['invited','accepted','quoted','selected'].includes(item.status)&&<>
               <button type="button" className="admin-button" onClick={()=>setEdit({id:item.id,operation:'clarify'})}>Update instructions</button>
               <button type="button" className="admin-button" onClick={()=>setEdit({id:item.id,operation:'withdraw'})}>Withdraw</button>
@@ -117,12 +124,20 @@ function Comparison({assignments,editable,selected,action}:{
     {edit&&active&&<form className="studio-management-form studio-decision" key={edit.id+edit.operation} onSubmit={event=>{
       event.preventDefault();const values=new FormData(event.currentTarget)
       void run(async()=>{
-        await action(edit.operation,{assignment_id:edit.id,note:readField(values,'note'),vendor_fulfilment:!active.vendor_fulfilment})
+        if(edit.operation==='agreed'&&agreed) await agreed(edit.id,Math.round(Number(readField(values,'price'))*100),
+          Number(readField(values,'days')),readField(values,'agreement'))
+        else await action(edit.operation,{assignment_id:edit.id,note:readField(values,'note'),vendor_fulfilment:!active.vendor_fulfilment})
         setEdit(undefined)
       })
     }}>
-      <h3>{edit.operation==='select_vendor'?'Confirm manufacturing selection':edit.operation==='fulfilment'?'Confirm fulfilment method':
+      <h3>{edit.operation==='agreed'?'Record agreed supplier price':edit.operation==='select_vendor'?'Confirm manufacturing selection':edit.operation==='fulfilment'?'Confirm fulfilment method':
         edit.operation==='withdraw'?'Withdraw assignment':'Update manufacturing instructions'} · {active.vendor_name}</h3>
+      {edit.operation==='agreed'&&<>
+        <label>Agreed supply price (₹)<input name="price" type="number" min=".01" max="100000000" step=".01" required/></label>
+        <label>Production days<input name="days" type="number" min="1" max="730" required/></label>
+        <label>Agreement reference or terms<textarea name="agreement" minLength={5} maxLength={4000} required/></label>
+        <label className="studio-manage-check"><input type="checkbox" required/>The vendor has agreed to this price and production time.</label>
+      </>}
       {['withdraw','clarify'].includes(edit.operation)&&<label>{edit.operation==='withdraw'?'Reason':'Instructions'}
         <textarea name="note" required maxLength={edit.operation==='withdraw'?2000:5000} defaultValue={edit.operation==='clarify'?active.instructions:''}/></label>}
       <div className="studio-management-actions"><button type="submit" className="admin-button primary" disabled={busy}>Confirm</button>

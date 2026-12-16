@@ -2,7 +2,7 @@ import { requireSupabase } from '../lib/supabase'
 import type { Database, Json } from '../types/database.types'
 
 export type AdminRow=Record<string,unknown>&{id:string}
-export type AdminResourceTable='collections'|'product_bundles'|'coupons'|'coupon_usage'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs'|'product_reviews'|'newsletter_subscribers'|'contact_messages'|'support_tickets'|'return_requests'|'refunds'|'website_settings'|'audit_logs'
+export type AdminResourceTable='collections'|'product_bundles'|'coupons'|'coupon_usage'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs'|'product_reviews'|'newsletter_subscribers'|'contact_messages'|'support_tickets'|'return_requests'|'refunds'|'payments'|'website_settings'|'audit_logs'
 export type DashboardData={revenue:number;todaySales:number;netSales:number;orders:Record<string,number>;totalOrders:number;customers:number;totalProducts:number;publishedProducts:number;draftProducts:number;lowStock:number;outOfStock:number;pendingReturns:number;returns:number;refunds:number;dailySales:Array<{date:string;value:number}>;monthlyRevenue:Array<{month:string;value:number}>;categorySales:Array<{name:string;value:number}>;bestsellers:Array<{name:string;quantity:number;revenue:number}>;recentOrders:Array<{id:string;order_number:string;status:string;total_paise:number;created_at:string}>;recentCustomers:Array<{id:string;full_name:string;created_at:string}>;inventoryAlerts:Array<{id:string;sku:string;name:string;available:number;reorder_level:number}>}
 type OrderStatus=Database['public']['Enums']['order_status']
 
@@ -14,13 +14,18 @@ export const adminDataService={
   async notifications(userId:string){const {data,error}=await requireSupabase().from('notifications').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(20);fail(error);return data??[]},
   async unreadNotifications(userId:string){const {count,error}=await requireSupabase().from('notifications').select('id',{count:'exact',head:true}).eq('user_id',userId).is('read_at',null);fail(error);return count??0},
   async search(query:string){if(query.trim().length<2)return[];const value=query.trim();const [products,orders,customers]=await Promise.all([requireSupabase().from('products').select('id,name,slug').ilike('name',`%${value}%`).limit(5),requireSupabase().from('orders').select('id,order_number,status').ilike('order_number',`%${value}%`).limit(5),requireSupabase().from('profiles').select('id,full_name').ilike('full_name',`%${value}%`).limit(5)]);fail(products.error);fail(orders.error);fail(customers.error);return[...(products.data??[]).map((item)=>({id:item.id,label:item.name,type:'Product',url:`/admin/products/${item.id}`})),...(orders.data??[]).map((item)=>({id:item.id,label:item.order_number,type:'Order',url:`/admin/orders/${item.id}`})),...(customers.data??[]).map((item)=>({id:item.id,label:item.full_name??'Customer',type:'Customer',url:`/admin/customers?selected=${item.id}`}))]},
-  async products(page=1,query='',status='all'){
-    let request=requireSupabase().from('products').select('*',{count:'exact'}).order('updated_at',{ascending:false}).range((page-1)*20,page*20-1)
-    if(query)request=request.or(`name.ilike.%${query}%,external_id.ilike.%${query}%,slug.ilike.%${query}%`)
-    if(status!=='all')request=request.eq('status',status as 'draft'|'published'|'archived')
+  async products(page=1,query='',status='all',filtered?:{ids:string[];count:number}){
+    if(filtered&&!filtered.ids.length)return{rows:[] as AdminRow[],count:filtered.count}
+    let request=requireSupabase().from('products').select('*',{count:'exact'}).order('updated_at',{ascending:false}).order('id')
+    if(filtered)request=request.in('id',filtered.ids)
+    else {
+      request=request.range((page-1)*20,page*20-1)
+      if(query)request=request.or(`name.ilike.%${query}%,external_id.ilike.%${query}%,slug.ilike.%${query}%`)
+      if(status!=='all')request=request.eq('status',status as 'draft'|'published'|'archived')
+    }
     const {data,error,count}=await request;fail(error)
     const ids=(data??[]).map(item=>item.id)
-    if(!ids.length)return{rows:[] as AdminRow[],count:count??0}
+    if(!ids.length)return{rows:[] as AdminRow[],count:filtered?.count??count??0}
     const [variants,images,categories,inventory]=await Promise.all([
       requireSupabase().from('product_variants').select('id,product_id,sku,selling_price_paise,original_price_paise').in('product_id',ids).order('created_at'),
       requireSupabase().from('product_images').select('product_id,storage_path,is_primary,sort_order').in('product_id',ids).order('sort_order'),
@@ -29,7 +34,7 @@ export const adminDataService={
     ])
     ;[variants,images,categories,inventory].forEach(result=>fail(result.error))
     const rows=(data??[]).map(product=>{const ownVariants=variants.data?.filter(item=>item.product_id===product.id)??[],first=ownVariants[0],variantIds=new Set(ownVariants.map(item=>item.id)),stock=(inventory.data??[]).filter(item=>variantIds.has(item.variant_id)).reduce((sum,item)=>sum+Math.max(item.quantity_on_hand-item.quantity_reserved,0),0),image=(images.data??[]).filter(item=>item.product_id===product.id).sort((a,b)=>Number(b.is_primary)-Number(a.is_primary)||a.sort_order-b.sort_order)[0];return{...product,sku:first?.sku??'—',selling_price_paise:first?.selling_price_paise??0,original_price_paise:first?.original_price_paise??null,available_stock:stock,category_name:categories.data?.find(item=>item.id===product.category_id)?.name??'—',image_path:image?.storage_path??null}})
-    return{rows:rows as AdminRow[],count:count??0}
+    return{rows:rows as AdminRow[],count:filtered?.count??count??0}
   },
   async product(id:string){const [product,variants,images,matches]=await Promise.all([requireSupabase().from('products').select('*').eq('id',id).single(),requireSupabase().from('product_variants').select('*').eq('product_id',id).order('created_at'),requireSupabase().from('product_images').select('*').eq('product_id',id).order('sort_order'),requireSupabase().from('matching_products').select('*').eq('product_id',id).order('sort_order')]);fail(product.error);fail(variants.error);fail(images.error);fail(matches.error);if(!product.data)throw new Error('Product not found.');return{product:product.data,variants:variants.data??[],images:images.data??[],matches:matches.data??[]}},
   async saveProduct(values:Database['public']['Tables']['products']['Insert']&{id?:string}){const {id,...payload}=values;const result=id?await requireSupabase().from('products').update(payload).eq('id',id).select().single():await requireSupabase().from('products').insert(payload).select().single();fail(result.error);return result.data},
@@ -53,7 +58,14 @@ export const adminDataService={
   async customer(id:string){const [profile,addresses,orders,tickets]=await Promise.all([requireSupabase().from('profiles').select('*').eq('id',id).single(),requireSupabase().from('addresses').select('*').eq('user_id',id),requireSupabase().from('orders').select('*').eq('user_id',id).order('created_at',{ascending:false}),requireSupabase().from('support_tickets').select('*').eq('user_id',id).order('created_at',{ascending:false})]);fail(profile.error);if(!profile.data)throw new Error('Customer not found.');return{profile:profile.data,addresses:addresses.data??[],orders:orders.data??[],tickets:tickets.data??[]}},
   async saveCategory(values:{id?:string;name:string;slug:string;description?:string|null;parent_id?:string|null;image_path?:string|null;sort_order:number;is_active:boolean;vendor_required_documents?:string[];vendor_expiring_documents?:string[]}){const{id,...payload}=values;const result=id?await requireSupabase().from('categories').update(payload).eq('id',id).select().single():await requireSupabase().from('categories').insert(payload).select().single();fail(result.error);return result.data},
   async saveCollection(values:{id?:string;name:string;slug:string;description?:string|null;status:'draft'|'published'|'archived';starts_at?:string|null;ends_at?:string|null}){const{id,...payload}=values;const result=id?await requireSupabase().from('collections').update(payload).eq('id',id).select().single():await requireSupabase().from('collections').insert(payload).select().single();fail(result.error);return result.data},
-  async resource(table:AdminResourceTable){const{data,error}=await requireSupabase().from(table).select('*').limit(500);fail(error);return(data??[]) as AdminRow[]},
+  async resource(table:AdminResourceTable){
+    const client=requireSupabase()
+    const {data,error}=table==='payments'
+      ?await client.from('payments').select('id,order_id,provider,provider_payment_id,amount_paise,status,created_at').limit(500)
+      :await client.from(table).select('*').limit(500)
+    fail(error)
+    return (data??[]) as AdminRow[]
+  },
   async updateResource(table:'collections'|'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs'|'product_reviews'|'support_tickets',id:string,values:Record<string,unknown>){const{data,error}=await requireSupabase().from(table).update(values as never).eq('id',id).select().single();fail(error);return data},
   async createResource(table:'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs',values:Record<string,unknown>){const{data,error}=await requireSupabase().from(table).insert(values as never).select().single();fail(error);return data},
   async settings(){const{data,error}=await requireSupabase().from('website_settings').select('*').order('key');fail(error);return data??[]},

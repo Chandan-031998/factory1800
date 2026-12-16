@@ -34,7 +34,7 @@ export const orderService = {
     return (data ?? []) as Array<{ name: string; storeName: string; gstin?: string }>
   },
   async cancel(orderId:string){const{error}=await requireSupabase().rpc('cancel_my_order',{p_order_id:orderId});if(error)throw error},
-  async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>}},
+  async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>;vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>}},
   async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[] }) {
     const client=requireSupabase(),{data:user}=await client.auth.getUser();if(!user.user)throw new Error('Authentication required.')
     const paths:string[]=[];for(const file of values.files??[]){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${user.user.id}/${crypto.randomUUID()}-${safe}`;const uploaded=await client.storage.from('return-attachments').upload(path,file);if(uploaded.error)throw uploaded.error;paths.push(path)}

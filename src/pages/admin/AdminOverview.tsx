@@ -4,6 +4,10 @@ import {useQuery} from '@tanstack/react-query'
 import {Link} from 'react-router-dom'
 import {AlertTriangle,Boxes,CalendarDays,IndianRupee,Package,RefreshCw,ShoppingBag,Users,Plus,FolderPlus,ImagePlus,TicketPercent,ArrowRight} from 'lucide-react'
 import {adminDataService} from '../../services/adminData'
+import {catalogVendors} from '../../services/catalogVendors'
+import {useAuth} from '../../context/AuthContext'
+import {hasAdminMfa} from '../../lib/adminMfa'
+import {studioManagement,managementKey} from '../../features/studio-management/api'
 import {CompactVendorOverview} from './vendors/VendorOverview'
 
 const money=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(paise/100)
@@ -12,6 +16,11 @@ const dateValue=(date:Date)=>date.toISOString().slice(0,10)
 export default function AdminOverview(){
   const today=new Date(),monthAgo=new Date(Date.now()-29*86400000),[from,setFrom]=useState(dateValue(monthAgo)),[to,setTo]=useState(dateValue(today))
   const query=useQuery({queryKey:['admin','dashboard',from,to],queryFn:()=>adminDataService.dashboard(new Date(`${from}T00:00:00`).toISOString(),new Date(`${to}T23:59:59`).toISOString())})
+  const {session}=useAuth()
+  const operational=useQuery({queryKey:['admin','catalog-operations-summary'],queryFn:catalogVendors.operationalSummary,
+    enabled:hasAdminMfa(session),retry:false,refetchInterval:60_000})
+  const studio=useQuery({queryKey:[...managementKey,'overview'],queryFn:studioManagement.overview,
+    enabled:hasAdminMfa(session),retry:false})
   const data=query.data,maxDaily=Math.max(...(data?.dailySales.map(item=>item.value)??[1])),maxCategory=Math.max(...(data?.categorySales.map(item=>item.value)??[1]))
   return <><header className="admin-page-header admin-dashboard-heading"><div><h1>Dashboard</h1><p>Live store operations and catalogue health.</p></div><div className="admin-date-range"><CalendarDays/><label>From<input type="date" value={from} onChange={event=>setFrom(event.target.value)}/></label><label>To<input type="date" value={to} onChange={event=>setTo(event.target.value)}/></label><button onClick={()=>void query.refetch()} aria-label="Refresh dashboard"><RefreshCw/></button></div></header>
   {query.isError&&<div className="admin-error">Dashboard data could not be loaded. {query.error.message} Try refreshing the page.</div>}
@@ -21,7 +30,23 @@ export default function AdminOverview(){
     <div className="admin-dashboard-grid"><Panel title="Sales overview" note="Authorised and paid orders in the selected range" wide><div className="admin-chart admin-chart-line" aria-label="Daily sales chart">{data.dailySales.length?data.dailySales.map(item=><span key={item.date} style={{height:`${Math.max(4,item.value/maxDaily*100)}%`}} data-value={`${new Date(item.date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}: ${money(item.value)}`}><i/></span>):<Empty text="Sales will appear after the first authorised or paid order."/>}</div></Panel><Panel title="Category-wise sales" note="Recognised line revenue"><div className="admin-bars">{data.categorySales.length?data.categorySales.map(item=><div className="admin-bar" key={item.name}><span>{item.name}</span><i><span style={{width:`${item.value/maxCategory*100}%`}}/></i><b>{money(item.value)}</b></div>):<Empty text="Category performance will appear after recognised sales."/>}</div></Panel></div>
     <section className="admin-quick-actions"><h2>Quick actions</h2><div><Quick to="/admin/products/new" icon={Plus} label="Add Product" primary/><Quick to="/admin/categories" icon={FolderPlus} label="Create Category"/><Quick to="/admin/inventory" icon={Boxes} label="Update Inventory"/><Quick to="/admin/orders" icon={ShoppingBag} label="Manage Orders"/><Quick to="/admin/banners" icon={ImagePlus} label="Upload Banner"/><Quick to="/admin/coupons" icon={TicketPercent} label="Create Coupon"/></div></section>
     <div className="admin-dashboard-grid admin-dashboard-lists"><Panel title="Recent orders" action="/admin/orders"><SimpleTable headers={['Order','Status','Total']} rows={data.recentOrders.map(order=>[order.order_number,<Status value={order.status}/>,money(order.total_paise)])}/></Panel><Panel title="Bestselling products" action="/admin/products"><SimpleTable headers={['Product','Units','Revenue']} rows={data.bestsellers.map(item=>[item.name,item.quantity,money(item.revenue)])}/></Panel><Panel title="Inventory alerts" action="/admin/inventory"><SimpleTable headers={['Product','SKU','Available']} rows={data.inventoryAlerts.map(item=>[item.name,item.sku,<span className="admin-status pending" key={item.id}>{item.available}</span>])}/></Panel><Panel title="Recent customers" action="/admin/customers"><SimpleTable headers={['Customer','Joined']} rows={data.recentCustomers.map(item=>[item.full_name,new Date(item.created_at).toLocaleDateString('en-IN')])}/></Panel></div>
-  </>}<CompactVendorOverview/></>
+  </>}
+  {operational.data&&<Panel title="Vendor operations" action="/admin/vendors/orders">
+    <SimpleTable headers={['Operation','Count']} rows={[
+      ['Vendors',operational.data.vendors],['Approved vendors',operational.data.approved_vendors],
+      ['Awaiting approval',operational.data.approval_queue],['Assigned products',operational.data.assigned],
+      ['Unassigned products',operational.data.unassigned],['Available products',operational.data.available],
+      ['Out of stock',operational.data.out_of_stock],['Orders today',operational.data.orders_today],
+      ['Awaiting vendor acceptance',operational.data.awaiting_acceptance],['Preparing',operational.data.preparing],
+      ['Ready for pickup',operational.data.ready_for_pickup],['In transit',operational.data.in_transit],
+      ['Delivered fulfilments',operational.data.delivered],['Pending settlements',operational.data.pending_settlements],
+      ...(studio.data ? [
+        ['Customization requests awaiting review',studio.data.metrics.new_requests+studio.data.metrics.under_review],
+        ['Pending Custom Studio quotations',studio.data.metrics.pending_quotations],
+      ] : []),
+    ]}/>
+  </Panel>}
+  <CompactVendorOverview/></>
 }
 
 function Metric({icon:Icon,label,value,note,warning=false}:{icon:typeof Package;label:string;value:string|number;note:string;warning?:boolean}){return <div className={`admin-metric ${warning?'is-warning':''}`}><span className="admin-metric-icon"><Icon/></span><div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>}

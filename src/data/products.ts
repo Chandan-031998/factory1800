@@ -83,8 +83,8 @@ export const products: Product[] = allSeeds.map((seed, index) => {
     sizes: category === 'Blouses' || subcategory === 'Saree Shapewear' || subcategory === 'Ethnic Footwear' ? ['S', 'M', 'L', 'XL'] : [],
     originalPrice: index % 3 === 0 ? Math.ceil(price * 1.18 / 100) * 100 : undefined,
     price,
-    image: `/images/product-${(index % 8) + 1}.jpg`,
-    alternateImage: `/images/product-${((index + 3) % 8) + 1}.jpg`,
+    image: `/images/product-${(index % 8) + 1}.webp`,
+    alternateImage: `/images/product-${((index + 3) % 8) + 1}.webp`,
     description: `${name} brings a considered balance of traditional detail and contemporary ease to the factory1800 wardrobe. Designed for ${occasion.toLowerCase()} dressing and effortless coordination.`,
     care: isSaree ? 'Dry clean recommended. Store folded in a breathable cotton cover.' : 'Wipe gently with a soft dry cloth and store separately.',
     available: index % 17 !== 0,
@@ -98,12 +98,12 @@ const matchIds = ['F18-025', 'F18-031', 'F18-033', 'F18-035', 'F18-039', 'F18-04
 products.filter((p) => p.category === 'Sarees').forEach((p) => { p.matchingIds = matchIds })
 
 export const categories = [
-  { name: 'Sarees', path: '/sarees', image: '/images/product-1.jpg' },
-  { name: 'Blouses', path: '/blouses', image: '/images/product-3.jpg' },
-  { name: 'Jewellery', path: '/jewellery', image: '/images/product-5.jpg' },
-  { name: 'Saree Essentials', path: '/saree-essentials', image: '/images/product-7.jpg' },
-  { name: 'Bags', path: '/accessories?subcategory=Potli%20Bags', image: '/images/product-6.jpg' },
-  { name: 'Accessories', path: '/accessories', image: '/images/product-8.jpg' }
+  { name: 'Sarees', path: '/sarees', image: '/images/product-1.webp' },
+  { name: 'Blouses', path: '/blouses', image: '/images/product-3.webp' },
+  { name: 'Jewellery', path: '/jewellery', image: '/images/product-5.webp' },
+  { name: 'Saree Essentials', path: '/saree-essentials', image: '/images/product-7.webp' },
+  { name: 'Bags', path: '/accessories?subcategory=Potli%20Bags', image: '/images/product-6.webp' },
+  { name: 'Accessories', path: '/accessories', image: '/images/product-8.webp' }
 ]
 
 export const occasions = ['Wedding', 'Festive', 'Everyday', 'Office Wear', 'Party', 'Bridal']

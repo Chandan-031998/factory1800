@@ -69,7 +69,7 @@ test('7. Complete the Look loads server-configured bundle choices',async({page})
   await expect(page.locator('.look-builder__choices article').first()).toBeVisible()
 })
 
-test('homepage category cards use five working Supabase images and valid destinations',async({page})=>{
+test('homepage category cards load five working images and valid destinations',async({page})=>{
   const failedImages:string[]=[]
   page.on('response',(response)=>{if(response.request().resourceType()==='image'&&!response.ok())failedImages.push(`${response.status()} ${response.url()}`)})
   await page.goto('/')
@@ -83,7 +83,7 @@ test('homepage category cards use five working Supabase images and valid destina
     const image=card.locator('img')
     await expect(image).toBeVisible()
     await expect.poll(()=>image.evaluate((node:HTMLImageElement)=>node.complete&&node.naturalWidth>0)).toBe(true)
-    await expect(image).toHaveAttribute('src',/supabase\.co\/storage\/v1\/object\/public\/category-images\/defaults\//)
+    await expect(image).toHaveAttribute('src',/(?:\/images\/product-[13567]\.webp|supabase\.co\/storage\/v1\/object\/public\/category-images\/)/)
   }
   expect(failedImages).toEqual([])
 })
@@ -112,10 +112,10 @@ for(const viewport of [{name:'mobile',width:390,height:844},{name:'desktop',widt
 
 test('public and private pages expose appropriate SEO directives',async({page})=>{
   await page.goto('/products')
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','index, follow')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','index, follow, max-image-preview:large')
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href',/\/products$/)
   await page.goto('/cart')
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','noindex, nofollow')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','noindex, follow')
 })
 
 for(const viewport of [{name:'mobile',width:320,height:740},{name:'tablet',width:768,height:900},{name:'desktop',width:1440,height:900}]){

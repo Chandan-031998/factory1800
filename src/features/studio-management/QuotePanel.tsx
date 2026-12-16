@@ -29,6 +29,11 @@ export function QuotePanel({ id, status, quotes, admin, categoryId, refresh }: {
   const categoryAdvance = commerce.data?.categories?.find(category=>category.id===categoryId)?.advance_bps
   const defaults = settings.data && {...settings.data,default_advance_bps:categoryAdvance??settings.data.default_advance_bps}
 
+  const [confirmFixed,setConfirmFixed]=useState(false)
+  const fixed = useQuery({queryKey:[...managementKey,'configured-price',id,status],queryFn:()=>studioManagement.configuredPrice(id),
+    enabled:admin&&status==='under_review'&&!draft,retry:false})
+  const configured = fixed.data && typeof fixed.data.unit_price_paise==='number' ? fixed.data : null
+
   async function perform(operation: string, payload: Json) {
     const response = await studioManagement.action(id, operation, payload)
     await refresh()
@@ -38,16 +43,29 @@ export function QuotePanel({ id, status, quotes, admin, categoryId, refresh }: {
     return response
   }
   function showDecision(value: typeof decision) { setRemarks(''); setDecision(value) }
-  return <AdminSection title="Quotations" actions={admin && canPrepare.has(status) && !draft && !editing &&
-    <button className="admin-button primary" type="button" onClick={() => edit('new')}>Prepare quotation</button>}>
+  return <AdminSection title={quote?.pricing_basis==='configured'?'Price confirmation':'Quotations'} actions={admin && canPrepare.has(status) && !draft && !editing &&
+    (configured ? <button className="admin-button primary" type="button" onClick={()=>setConfirmFixed(true)}>Send configured price</button>
+      : <button className="admin-button primary" type="button" onClick={() => edit('new')}>Prepare quotation</button>)}>
     <ErrorText error={error ?? settings.error}/>
+    {confirmFixed&&configured&&<div className="studio-decision">
+      <p>Send {money(configured.unit_price_paise)} before tax for one customized product?</p>
+      <div className="studio-management-actions">
+        <button className="admin-button primary" type="button" disabled={busy} onClick={()=>void run(async()=>{
+          const invoice=await studioManagement.sendConfiguredPrice(id,configured.unit_price_paise)
+          setConfirmFixed(false)
+          await refresh()
+          if(invoice)select(invoice)
+        })}>Confirm and send</button>
+        <button className="admin-button" type="button" disabled={busy} onClick={()=>setConfirmFixed(false)}>Cancel</button>
+      </div>
+    </div>}
     {editing && <QuoteEditor key={editing === 'new' ? editing + String(settings.data?.id) + String(categoryAdvance) : editing.id}
       quote={editing === 'new' ? undefined : editing} defaults={defaults}
       onClose={() => edit(null)} busy={busy || settings.isLoading || commerce.isLoading}
       onSave={(payload) => void run(async () => { await perform('save_quote', payload); edit(null) })}/>}
     {!editing && !quote && <p>{admin ? 'No quotations have been prepared for this request.' : 'No quotation has been sent yet.'}</p>}
     {!editing && quote && <>
-      <label className="studio-management-select">Quotation version<select value={quote.id} onChange={(event) => { select(event.target.value); setDecision(null) }}>
+      <label className="studio-management-select">{quote.pricing_basis==='configured'?'Price confirmation version':'Quotation version'}<select value={quote.id} onChange={(event) => { select(event.target.value); setDecision(null) }}>
         {quotes.map((item) => <option value={item.id} key={item.id}>{item.number} · {item.status.replaceAll('_', ' ')}</option>)}
       </select></label>
       <QuotePreview quote={quote} admin={admin}/>
@@ -55,7 +73,7 @@ export function QuotePanel({ id, status, quotes, admin, categoryId, refresh }: {
         <button className="admin-button" type="button" disabled={busyPdf || busy} onClick={() => void run(async () => {
           setBusyPdf(true)
           try { await studioManagement.pdf(quote.id, quote.number) } finally { setBusyPdf(false) }
-        })}>{busyPdf ? 'Preparing PDF…' : 'Download quotation PDF'}</button>
+        })}>{busyPdf ? 'Preparing PDF…' : quote.pricing_basis==='configured'?'Download price confirmation PDF':'Download quotation PDF'}</button>
         {admin && quote.status === 'draft' && status === 'quotation_prepared' && <>
           <button type="button" className="admin-button" onClick={() => edit(quote)}>Edit draft</button>
           <button type="button" className="admin-button primary" onClick={() => showDecision('send_quote')}>Send quotation</button>
@@ -67,8 +85,8 @@ export function QuotePanel({ id, status, quotes, admin, categoryId, refresh }: {
             {quote.id === quotes[0]?.id && ['sent','revision_requested','rejected'].includes(quote.status) ? 'Create revised quotation' : 'Duplicate as draft'}
           </button>}
         {!admin && quote.status === 'sent' && status === 'quotation_sent' && quote.valid_until >= todayInIndia() && <>
-          <button type="button" className="admin-button primary" onClick={() => showDecision('accept_quote')}>Accept quotation</button>
-          <button type="button" className="admin-button" onClick={() => showDecision('reject_quote')}>Reject quotation</button>
+          <button type="button" className="admin-button primary" onClick={() => showDecision('accept_quote')}>{quote.pricing_basis==='configured'?'Accept price':'Accept quotation'}</button>
+          <button type="button" className="admin-button" onClick={() => showDecision('reject_quote')}>{quote.pricing_basis==='configured'?'Decline price':'Reject quotation'}</button>
           <button type="button" className="admin-button" onClick={() => showDecision('revise_quote')}>Request revision</button>
         </>}
       </div>
@@ -107,7 +125,7 @@ function QuotePreview({ quote, admin }: { quote: Quote; admin: boolean }) {
     <dl className="studio-quote-totals">
       {([
         ['Subtotal', money(quote.subtotal_paise)], ['Discount', money(quote.discount_paise)],
-        [`Tax (${quote.tax_bps / 100}%)`, money(quote.tax_paise)], ['Final quotation', money(quote.total_paise)],
+        [`Tax (${quote.tax_bps / 100}%)`, money(quote.tax_paise)], [quote.pricing_basis==='configured'?'Confirmed price':'Final quotation', money(quote.total_paise)],
         [`Advance (${quote.advance_bps / 100}%)`, money(quote.advance_paise)], ['Remaining balance', money(quote.remaining_paise)],
         ...(admin ? [['Internal production cost', money(quote.internal_total_paise)]] : []),
       ]).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

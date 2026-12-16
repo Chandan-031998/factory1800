@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { requireSupabase } from '../../../lib/supabase'
+import { useAuth } from '../../../context/AuthContext'
+import { hasAdminMfa } from '../../../lib/adminMfa'
+import { catalogVendors } from '../../../services/catalogVendors'
+import { adminDataService, type AdminRow } from '../../../services/adminData'
+import { VendorDialog, VendorTable } from './shared'
+
+const next:Record<string,[string,string][]> = {
+  requested:[['approved','Approve return'],['rejected','Reject return'],['cancelled','Cancel request']],
+  approved:[['received','Confirm receipt and inspection'],['cancelled','Cancel request']],
+  received:[['completed','Complete return'],['rejected','Reject after inspection']],
+}
+
+export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:()=>void;refresh:()=>void}) {
+  const {session}=useAuth()
+  const finance=hasAdminMfa(session)
+  const [mode,setMode]=useState('review')
+  const [showPickup,setShowPickup]=useState(false)
+  const [message,setMessage]=useState('')
+  const [evidence,setEvidence]=useState<{url:string;file:string}>()
+  const cases=useQuery({queryKey:['admin','catalog-return-cases',entry.id],queryFn:()=>catalogVendors.returnCases(entry.id),enabled:finance,retry:false})
+  const update=useMutation({
+    mutationFn:async (form:FormData)=>{
+      if(mode==='refund') await catalogVendors.recordRefund(entry.id,Math.round(Number(form.get('amount'))*100),String(form.get('reference')))
+      else await adminDataService.reviewReturn(entry.id,String(form.get('status')),String(form.get('note')))
+    },
+    onSuccess:()=>{
+      setMessage(mode==='refund'?'Confirmed refund recorded.':'Return status saved.')
+      refresh()
+      if(finance) void cases.refetch()
+    },
+  })
+  const pickup=useMutation({
+    mutationFn:(form?:FormData)=>form
+      ? catalogVendors.returnPickup(entry.id,'schedule',String(form.get('carrier')),String(form.get('tracking')),
+        new Date(String(form.get('when'))).toISOString())
+      : catalogVendors.returnPickup(entry.id,'picked_up'),
+    onSuccess:()=>{setShowPickup(false);setMessage('Return logistics updated.');refresh()},
+  })
+  const sign=useMutation({
+    mutationFn:async(path:string)=>{
+      const {data,error}=await requireSupabase().storage.from('return-attachments').createSignedUrl(path,300)
+      if(error)throw new Error(error.message)
+      return {url:data.signedUrl,file:path.split('/').at(-1)??'Evidence'}
+    },
+    onSuccess:setEvidence,
+  })
+  const status=String(entry.status)
+  const attachments=Array.isArray(entry.attachment_paths)?entry.attachment_paths.filter((item):item is string=>typeof item==='string'):[]
+  const refundable=finance&&entry.request_type==='return'&&['received','completed'].includes(status)&&entry.refund_status!=='refunded'
+  return <VendorDialog title="Return details" close={close} busy={update.isPending} wide>
+    <p><Link to={`/admin/orders/${String(entry.order_id)}`}>Customer order</Link> · {status}</p>
+    <p>{String(entry.reason??'')}</p><p>{String(entry.details??'')}</p>
+    {attachments.map((path,index)=><button className="admin-button" type="button" key={path}
+      onClick={()=>sign.mutate(path)} disabled={sign.isPending}>Prepare attachment {index+1}</button>)}
+    {evidence&&<p><a href={evidence.url} target="_blank" rel="noreferrer">Open {evidence.file}</a></p>}
+    {(update.error||sign.error||cases.error)&&<p className="admin-error" role="alert">{(update.error??sign.error??cases.error)?.message}</p>}
+    {message&&<p role="status">{message}</p>}
+    {Boolean(cases.data?.length)&&<VendorTable columns={['Vendor','Item','Status','Vendor response']}>
+      {cases.data?.map(item=><tr key={item.id}><td>{item.vendor}</td><td>{item.product}</td><td>{item.status.replaceAll('_',' ')}</td><td>{item.response??'—'}</td></tr>)}
+    </VendorTable>}
+    {Boolean(entry.reverse_scheduled_at)&&<p>Reverse pickup · {new Date(String(entry.reverse_scheduled_at)).toLocaleString('en-IN')} · {String(entry.reverse_tracking_reference)}</p>}
+    {Boolean(entry.reverse_picked_up_at)&&<p>Return collected · {new Date(String(entry.reverse_picked_up_at)).toLocaleString('en-IN')}</p>}
+    {pickup.error&&<p className="admin-error" role="alert">{pickup.error.message}</p>}
+    {finance&&status==='approved'&&!entry.reverse_picked_up_at&&<div className="admin-actions">
+      <button type="button" className="admin-button" onClick={()=>setShowPickup(current=>!current)}>Arrange return pickup</button>
+      {Boolean(entry.reverse_scheduled_at)&&<button type="button" className="admin-button" disabled={pickup.isPending} onClick={()=>pickup.mutate(undefined)}>Record collection</button>}
+    </div>}
+    {showPickup&&<form className="admin-form" onSubmit={event=>{event.preventDefault();pickup.mutate(new FormData(event.currentTarget))}}>
+      <label className="admin-field">Carrier<input name="carrier" required maxLength={120}/></label>
+      <label className="admin-field">Tracking reference<input name="tracking" required maxLength={160}/></label>
+      <label className="admin-field">Pickup time<input name="when" type="datetime-local" required/></label>
+      <button className="admin-button primary" disabled={pickup.isPending}>Save return pickup</button>
+    </form>}
+    {refundable&&<button type="button" className="admin-button" onClick={()=>{setMode(current=>current==='refund'?'review':'refund');update.reset()}}>
+      {mode==='refund'?'Review return':'Record confirmed refund'}
+    </button>}
+    {((mode==='refund'&&refundable)||(mode==='review'&&next[status]))&&<form className="admin-form" onSubmit={event=>{event.preventDefault();update.mutate(new FormData(event.currentTarget))}}>
+      {mode==='refund'?<>
+        <label className="admin-field">Refund amount (₹)<input name="amount" required step=".01" min=".01" type="number"/></label>
+        <label className="admin-field">Bank or provider refund reference<input name="reference" required minLength={4} maxLength={180}/></label>
+        <label className="admin-check full"><input type="checkbox" required/>I verified that this refund was actually issued.</label>
+      </>:<>
+        <label className="admin-field full">Return action<select name="status" required defaultValue="">
+          <option value="">Select action</option>{next[status]?.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="admin-field full">Internal inspection or decision note<textarea name="note" maxLength={2000}/></label>
+      </>}
+      <button className="admin-button primary" disabled={update.isPending}>Save</button>
+    </form>}
+    <button type="button" className="admin-button" onClick={close} disabled={update.isPending}>Close</button>
+  </VendorDialog>
+}

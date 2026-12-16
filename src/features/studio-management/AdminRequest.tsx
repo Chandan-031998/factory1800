@@ -64,7 +64,7 @@ export default function AdminRequest() {
     {tab === 'designs' && <DesignPanel request={id} status={r.status} designs={w.designs} admin categoryId={r.category_id} refresh={refresh}/>}
     {tab === 'communication' && <><Conversation request={id} status={r.status} messages={w.messages} refresh={refresh}/>
       <InternalNotes request={id} workflow={w} refresh={refresh}/></>}
-    {tab === 'manufacturing' && <RequestManufacturing request={r} refresh={refresh}/>}
+    {tab === 'manufacturing' && <RequestManufacturing request={r} refresh={refresh} configuredPrice={w.quotes.some(quote=>quote.pricing_basis==='configured'&&['sent','accepted'].includes(quote.status))}/>}
     {tab === 'production' && <Production request={r} workflow={w} refresh={refresh}/>}
   </>
 }

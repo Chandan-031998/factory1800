@@ -16,10 +16,13 @@ import '../../styles/admin.css'
 
 const groups=[
   {label:'Overview',items:[['Dashboard','/admin/dashboard',LayoutDashboard]]},
-  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Complete the Look','/admin/complete-look',Tags]]},
-  {label:'Sales',items:[['Orders','/admin/orders',ShoppingBag],['Customers','/admin/customers',Users],['Returns & Refunds','/admin/returns',Undo2]]},
+  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Vendor Product Assignment','/admin/vendors/assignments',Users],['Complete the Look','/admin/complete-look',Tags]]},
+  {label:'Sales',items:[['Customer Orders','/admin/orders',ShoppingBag],['Vendor Order Allocation','/admin/vendors/orders',Package],
+    ['Custom Product Requests','/admin/custom-studio/requests',MessagesSquare],['Customer Quotations','/admin/custom-studio/quotations',ScrollText],['Customer Payments','/admin/payments',ScrollText],['Customers','/admin/customers',Users]]},
+  {label:'Logistics',items:[['Pickups & Shipments','/admin/vendors/shipping',Boxes],['Returns & Refunds','/admin/returns',Undo2]]},
+  {label:'Finance',items:[['Vendor Settlements','/admin/vendors/settlements',ScrollText],['Vendor Invoices','/admin/vendors/vendor-invoices',ScrollText],['Transaction History','/admin/vendors/transactions',ScrollText],['Profit & Margin Reports','/admin/reports',FileBarChart],['Custom Studio Finance','/admin/custom-studio/finances',FileBarChart]]},
   {label:'Marketing',items:[['Coupons & Offers','/admin/coupons',TicketPercent],['Banners & Homepage','/admin/banners',Image],['Website Content','/admin/content',PanelTop],['Reviews','/admin/reviews',Star],['Newsletter Subscribers','/admin/newsletters',Mail],['Customer Enquiries','/admin/enquiries',MessagesSquare]]},
-  {label:'Management',items:[['Reports & Analytics','/admin/reports',FileBarChart],['Settings','/admin/settings',Settings],['Grievance Complaints','/admin/grievances',ScrollText],['Audit Logs','/admin/audit-logs',ScrollText],['My Profile','/admin/profile',UserRound]]},
+  {label:'Management',items:[['Settings','/admin/settings',Settings],['Grievance Complaints','/admin/grievances',ScrollText],['Audit Logs','/admin/audit-logs',ScrollText],['My Profile','/admin/profile',UserRound]]},
 ] as const
 
 export function AdminLayout(){return <AdminProvider><AdminShell/></AdminProvider>}
@@ -63,7 +66,7 @@ function AdminShell(){
           const studioId=data?.customisation_request_id
           const isStudioAdminNotice=String(item.type).startsWith('studio.')&&data?.audience==='admin'&&typeof studioId==='string'&&isStudioId(studioId)
           const destination=isStudioAdminNotice ? `/admin/custom-studio/requests/${studioId}${item.type==='studio.support_received'?'?tab=production':''}`
-            : typeof data?.url==='string'&&data.url.startsWith('/admin/vendors/')?data.url:undefined
+            : typeof data?.url==='string'&&(/^\/admin\/(?:vendors\/|products\/|returns\?)/.test(data.url))?data.url:undefined
           return <article key={item.id}><strong>{String(item.title??'Notification')}</strong><p>{String(item.body??'')}</p>{(!item.read_at||destination)&&<button type="button" onClick={()=>void readNotice(item.id,destination)}>{destination?'Open record':'Mark as read'}</button>}</article>
         }):<p>No new notifications.</p>}</div>}
         {profileOpen&&<div className="admin-profile-menu"><header><strong>{name}</strong><span>{user?.email}</span><small>Admin</small></header><NavLink to="/admin/profile"><UserRound/>My Profile</NavLink><NavLink to="/admin/profile#security"><Settings/>Security & password</NavLink><button onClick={()=>void logout()}><LogOut/>Logout</button></div>}

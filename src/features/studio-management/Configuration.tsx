@@ -318,6 +318,7 @@ function ProductSettingsForm({id,saved}:{id:string;saved:ProductSettings|null}) 
     void run(async()=>{
       await studioManagement.saveProduct({product_id:id,category_id:selection||null,is_active:input.has('active'),
         minimum_quantity:Number(read(input,'minimum')),additional_price_paise:amount(read(input,'price')),
+        fixed_customer_price_paise:amount(read(input,'fixed-price')),
         production_days:integerOrNull(read(input,'duration')),instructions:read(input,'instructions').trim()||null,
         supported_fields:allowed})
       await Promise.all([client.invalidateQueries({queryKey:managementKey}),client.invalidateQueries({queryKey:['customisation-configuration']}),
@@ -332,6 +333,8 @@ function ProductSettingsForm({id,saved}:{id:string;saved:ProductSettings|null}) 
         <option value="">Use catalogue mapping</option>{categories.data?.map(item=><option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
       <label>Minimum quantity<input name="minimum" type="number" min={1} max={100000} required defaultValue={saved?.minimum_quantity??1}/></label>
       <label>Indicative additional price (₹)<input name="price" type="number" min={0} step=".01" defaultValue={rupees(saved?.additional_price_paise)}/></label>
+      <label>Fixed customer price before tax (₹)<input name="fixed-price" type="number" min=".01" max="100000000" step=".01"
+        defaultValue={rupees(saved?.fixed_customer_price_paise)}/><small>Optional price for one customized product after staff review.</small></label>
       <label>Indicative production days<input name="duration" type="number" min={1} max={730} defaultValue={saved?.production_days??''}/></label>
     </div>
     <label>Customisation instructions<textarea name="instructions" maxLength={2000} defaultValue={saved?.instructions??''}/></label>

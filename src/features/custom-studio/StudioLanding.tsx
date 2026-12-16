@@ -11,12 +11,12 @@ import './studio.css'
 const description = 'Discover personalised fashion crafted according to your individual preferences, measurements and design requirements.'
 const waysToStart = [
   {
-    title: 'Customise an existing product', image: '/images/look.jpg',
+    title: 'Customise an existing product', image: '/images/look.webp',
     copy: 'Start with a piece from the collection. Tell us how you’d like to adapt its colour, fabric, finish or fit.',
     action: 'Choose a catalogue piece', path: 'customise',
   },
   {
-    title: 'Create your own design', image: '/images/editorial.jpg',
+    title: 'Create your own design', image: '/images/editorial.webp',
     copy: 'Start with a sketch, a fabric or an idea. Build a brief that captures the details you want to bring together.',
     action: 'Start a new design', path: 'create-design',
   },
@@ -58,7 +58,7 @@ export default function StudioLanding() {
           <a className="studio-hero__anchor" href="#studio-options">Explore Customisation <ArrowDown size={15} aria-hidden="true" /></a>
         </div>
       </div>
-      <div className="studio-hero__photo"><img src="/images/hero-3.jpg" alt="Model in a champagne saree with a burgundy border" width={1672} height={941} fetchPriority="high" /></div>
+      <div className="studio-hero__photo"><img src="/images/optimized/hero-3-1672.webp" alt="Model in a champagne saree with a burgundy border" width={1672} height={941} fetchPriority="high" /></div>
     </section>
 
     <section id="studio-options" className="shell section studio-options" aria-labelledby="studio-options-heading">
@@ -96,7 +96,7 @@ export default function StudioLanding() {
     </section>
 
     <section className="shell section studio-wedding">
-      <img src="/images/story.jpg" alt="Two women in coordinated occasion sarees" width={595} height={652} loading="lazy" />
+      <img src="/images/story.webp" alt="Two women in coordinated occasion sarees" width={595} height={652} loading="lazy" />
       <div><h2>Wedding and bulk customisation</h2><p>Planning a bridal party, a family celebration or a group order? Tell us how many pieces you need, what should coordinate and when you need them.</p>
         <Button to="/contact" variant="outline">Enquire about a group order <ArrowRight aria-hidden="true" /></Button>
       </div>

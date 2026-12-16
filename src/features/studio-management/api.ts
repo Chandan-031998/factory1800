@@ -29,6 +29,7 @@ export type Line = {
 }
 export interface Quote {
   id: string; request_id: string; version: number; number: string; status: string; quotation_date: string
+  pricing_basis?: 'configured' | 'quoted'
   valid_until: string; estimated_delivery: string | null; production_days: number; advance_bps: number; tax_bps: number
   subtotal_paise: number; discount_paise: number; tax_paise: number; total_paise: number; advance_paise: number
   remaining_paise: number; internal_total_paise?: number; terms: string; items: Line[]; updated_at?: string
@@ -72,6 +73,7 @@ export interface StudioSettings {
   quotation_valid_days: number; default_advance_bps: number; default_quotation_terms: string
 }
 export interface ProductSettings {
+  fixed_customer_price_paise?: number | null
   product_id: string; category_id: string | null; is_active: boolean; minimum_quantity: number
   additional_price_paise: number | null; production_days: number | null; instructions: string | null; supported_fields: string[] | null
 }
@@ -117,6 +119,13 @@ export const studioManagement = {
   },
   async product(product_id: string) {
     return data<ProductSettings | null>(await requireSupabase().from('product_customisation_settings').select('*').eq('product_id', product_id).maybeSingle())
+  },
+  async configuredPrice(target: string) {
+    return data<{unit_price_paise:number;tax_bps:number;production_days:number} | null>(
+      await requireSupabase().rpc('admin_studio_configured_price',{target}))
+  },
+  async sendConfiguredPrice(target: string, expected_unit_price_paise: number) {
+    return data<string>(await requireSupabase().rpc('admin_send_studio_configured_price',{target,expected_unit_price_paise}))
   },
   async saveProduct(settings: ProductSettings) {
     data(await requireSupabase().from('product_customisation_settings').upsert({ ...settings }, { onConflict: 'product_id' }).select().single())

@@ -43,6 +43,8 @@ export type Database = {
       product_attributes: Table<LooseRow>
       product_attribute_values: Table<LooseRow>
       collection_products: Table<{ collection_id: string; product_id: string; sort_order: number; created_at: string }>
+      catalog_order_expenses: Table<{order_id:string;basis:'estimated'|'actual';shipping_paise:number;marketing_paise:number;
+        packaging_paise:number;processing_paise:number;internal_supply_paise:number;other_paise:number;updated_at:string;updated_by:string|null}>
       inventory: Table<{ variant_id: string; quantity_on_hand: number; quantity_reserved: number; reorder_level: number; updated_at: string }>
       inventory_transactions: Table<LooseRow>
       carts: Table<{ id: string; user_id: string; status: string; currency: string; applied_coupon_code: string | null; applied_bundle_id: string | null } & Timestamped,
@@ -141,6 +143,38 @@ export type Database = {
       customisation_reserve_attachment: { Args: { target: string; attachment: string; field: string | null; filename: string; mime: string; bytes: number }; Returns: Json }
       customisation_remove_attachment: { Args: { target: string; attachment: string }; Returns: undefined }
 
+      admin_catalog_vendor_choices: {Args:{product_ids:string[];search?:string};Returns:{id:string;store_name:string}[]}
+      admin_catalog_assignment_vendors: {Args:Record<never,never>;Returns:{id:string;store_name:string}[]}
+      admin_catalog_assignment_state: {Args:{product_ids:string[]};Returns:Json}
+      admin_catalog_assignment_filter: {Args:{mode:string;supplier:string|null;search:string;publication:string;page_number:number};Returns:Json}
+      admin_save_catalog_assignments: {Args:{supplier:string;assignments:Json};Returns:undefined}
+      admin_end_catalog_assignment: {Args:{assignment:string;reason:string};Returns:undefined}
+      admin_catalog_order_allocations: {Args:{parent:string};Returns:Json}
+      admin_catalog_vendor_pickup: {Args:{target:string};Returns:Json}
+      admin_catalog_vendor_logistics: {Args:{target:string;operation:string;payload:Json};Returns:undefined}
+      catalog_vendor_status_change: {Args:{target:string;next_status:string;note?:string};Returns:undefined}
+      my_catalog_order_shipments: {Args:{target:string};Returns:Json}
+      catalog_vendor_manages_stock: {Args:{variant:string};Returns:boolean}
+      admin_record_catalog_cod_collection: {Args:{target:string;receipt:string};Returns:undefined}
+      admin_build_catalog_vendor_settlement: {Args:{supplier:string;period_start:string;period_end:string};Returns:string}
+      admin_catalog_vendor_settlement_state: {Args:{target:string;next_status:string;reference?:string};Returns:undefined}
+      admin_catalog_settlement_statement: {Args:{target:string};Returns:Json}
+      admin_catalog_operations_summary: {Args:Record<never,never>;Returns:Json}
+      admin_cancel_catalog_order_line: {Args:{target:string;reason:string};Returns:undefined}
+      admin_catalog_return_cases: {Args:{target:string};Returns:Json}
+      admin_record_catalog_refund: {Args:{target:string;amount_paise:number;refund_reference:string};Returns:undefined}
+      admin_reassign_catalog_order_line: {Args:{target:string;reason:string};Returns:string}
+      catalog_vendor_order_message: {Args:{target:string;event:string;note?:string};Returns:undefined}
+      admin_save_catalog_order_expenses: {Args:{target:string;cost_basis:string;amounts:Json};Returns:undefined}
+      admin_catalog_contribution: {Args:{period_start:string;period_end:string;cost_basis:string};Returns:Json}
+      admin_add_catalog_settlement_adjustment: {Args:{target:string;adjustment_type:string;signed_paise:number;reason:string;request_id:string};Returns:undefined}
+      admin_review_catalog_supply_price: {Args:{assignment:string;proposal:number;approved:boolean};Returns:undefined}
+      admin_record_catalog_vendor_invoice: {Args:{target:string;invoice_number:string;attachment:string;correction_reason?:string};Returns:undefined}
+      admin_dispatch_consolidated_catalog_order: {Args:{parent:string;fulfilments:string[];payload:Json};Returns:undefined}
+      admin_studio_configured_price: {Args:{target:string};Returns:Json}
+      admin_send_studio_configured_price: {Args:{target:string;expected_unit_price_paise:number};Returns:string}
+      admin_select_studio_agreed_supplier: {Args:{target:string;assignment:string;agreed_supply_paise:number;production_days:number;agreement:string};Returns:undefined}
+      admin_catalog_return_pickup: {Args:{target:string;operation:string;carrier?:string;tracking_reference?:string;pickup_at?:string};Returns:undefined}
       archive_product: { Args: { target_product_id: string }; Returns: undefined }
       create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null }; Returns: string }
       calculate_cart: { Args: {p_coupon_code?:string|null;p_delivery_method?:string;p_bundle_id?:string|null}; Returns: Json }

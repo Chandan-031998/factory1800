@@ -39,7 +39,7 @@ export default function Auth(){
   return (
     <div className="auth-page">
       <div className="auth-image">
-        <img src="/images/auth.jpg" alt="factory1800 saree editorial" />
+        <img src="/images/auth.webp" alt="factory1800 saree editorial" />
         <span>The art of arriving<br />as yourself.</span>
       </div>
       <div className="auth-form">

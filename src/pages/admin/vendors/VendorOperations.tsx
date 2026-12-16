@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { vendorOperations, vendorQueryKey, type OperationalRow } from '../../../services/vendorAdmin'
 import { vendorDate, vendorMoney } from './format'
 import { operations, type OperationalColumn, type OperationalResource } from './operationalResources'
+import { CatalogSettlement, CreateCatalogSettlement } from './CatalogSettlement'
 import { VendorEmpty, VendorHeading, VendorLoading, VendorPager, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
 
 function Field({ row, field }: { row: OperationalRow; field: OperationalColumn }) {
@@ -23,6 +24,7 @@ export default function VendorOperations({ resource }: { resource: OperationalRe
   const committedSearch = (params.get('q') ?? '').slice(0,120)
   const [search,setSearch] = useState(committedSearch)
   const vendor = params.get('vendor')
+  const [settlement,setSettlement]=useState('')
   const parsedPage = Number(params.get('page') ?? '1')
   const page = Number.isInteger(parsedPage) && parsedPage >= 1 && parsedPage <= 100_000 ? parsedPage : 1
   const config = operations[resource]
@@ -47,15 +49,19 @@ export default function VendorOperations({ resource }: { resource: OperationalRe
       {vendor && <><Link className="admin-button" to={`/admin/vendors/${vendor}`}>Vendor profile</Link>
         <button className="admin-button" onClick={()=>update('vendor','')}>Show all vendors</button></>}
     </div>
+    {resource==='settlements' && vendor && <CreateCatalogSettlement vendorId={vendor} saved={id=>{setSettlement(id);void query.refetch()}}/>}
+    {settlement && <CatalogSettlement id={settlement} close={()=>setSettlement('')} refresh={()=>void query.refetch()}/>}
     {query.isLoading && <VendorLoading />}
     {query.isError && <p className="admin-error" role="alert">{query.error.message}</p>}
     {query.data && <>
-      {query.data.rows.length ? <VendorTable columns={['Vendor',...config.columns.map(column=>column[1]),...(detail?['Actions']:[])]}>
+      {query.data.rows.length ? <VendorTable columns={['Vendor',...config.columns.map(column=>column[1]),...((detail||resource==='settlements'||resource==='shipping')?['Actions']:[])]}>
         {query.data.rows.map(row=><tr key={row.id}>
           <td>{row.vendor_id
             ? <Link className="admin-vendor-table-link" to={`/admin/vendors/${row.vendor_id}`}>{row.store_name}</Link>
             : '—'}</td>
           {config.columns.map(field=><td key={field[0]}><Field field={field} row={row} /></td>)}
+          {resource==='settlements'&&<td><button className="admin-button" onClick={()=>setSettlement(row.id)}>Statement</button></td>}
+          {resource==='shipping'&&<td><Link className="admin-button" to={`/admin/vendors/orders/${row.vendor_order_id??''}`}>Manage shipment</Link></td>}
           {detail&&<td><Link className="admin-button" to={`/admin/vendors/${detail}/${row.id}`}>View details</Link></td>}
         </tr>)}
       </VendorTable> : <VendorEmpty>No {config.title.toLowerCase()} records match this view.</VendorEmpty>}

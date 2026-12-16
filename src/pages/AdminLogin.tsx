@@ -70,7 +70,7 @@ export default function AdminLogin() {
 
   return <div className="admin-login">
     <aside className="admin-login__editorial">
-      <img src="/images/auth.jpg" alt="" />
+      <img src="/images/auth.webp" alt="" />
       <div className="admin-login__editorial-copy">
         <ShieldCheck aria-hidden="true" />
         <h2>Run the store<br />with confidence.</h2>

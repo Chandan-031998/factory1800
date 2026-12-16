@@ -21,3 +21,9 @@ export function vendorMoney(amount: number, currency: string) {
     ? new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(amount)
     : new Intl.NumberFormat('en-IN').format(amount)
 }
+
+export const fulfilmentLabels: Record<string,string> = {
+  new:'Pending vendor acceptance',accepted:'Accepted',processing:'Preparing',
+  ready_to_ship:'Ready for pickup',shipped:'Shipped',delivered:'Delivered',
+  cancelled:'Cancelled',returned:'Returned',
+}

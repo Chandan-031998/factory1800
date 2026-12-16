@@ -215,7 +215,8 @@ export const productAdminService = {
 
   async saveVariant(productId: string, input: VariantInput) {
     const client = requireSupabase()
-    const { id, quantity_on_hand, reorder_level } = input
+    const { id, reorder_level } = input
+    let quantity_on_hand = input.quantity_on_hand
     // Build the database payload explicitly. Product editor variants also carry
     // UI-only fields (currently `key` and `reserved`) that PostgREST rejects.
     const values = {
@@ -238,6 +239,9 @@ export const productAdminService = {
       fail(inserted.error)
       variantId = inserted.data?.id
       if (!variantId) throw new Error('The variant could not be created.')
+      const managed = await client.rpc('catalog_vendor_manages_stock',{variant:variantId})
+      if (managed.error?.code !== 'PGRST202') fail(managed.error)
+      if (managed.data) quantity_on_hand = 0
       const inventory = await client.from('inventory').insert({ variant_id: variantId, quantity_on_hand, quantity_reserved: 0, reorder_level })
       fail(inventory.error)
       if (quantity_on_hand > 0) {
@@ -260,7 +264,9 @@ export const productAdminService = {
       fail(created.error)
     } else {
       const delta = quantity_on_hand - current.data.quantity_on_hand
-      if (delta !== 0) {
+      const managed = delta === 0 ? null : await client.rpc('catalog_vendor_manages_stock',{variant:variantId})
+      if (managed && managed.error?.code !== 'PGRST202') fail(managed.error)
+      if (delta !== 0 && !managed?.data) {
         const adjusted = await client.rpc('adjust_inventory', {
           p_variant_id: variantId,
           p_delta: delta,

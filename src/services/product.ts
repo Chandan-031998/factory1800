@@ -1,3 +1,4 @@
+import { localProductImage } from '../features/seo/storefront-images.mjs'
 import { requireSupabase } from '../lib/supabase'
 import type { Product } from '../types'
 
@@ -13,9 +14,9 @@ export type ProductSearch = {
 }
 
 function imageUrl(path?: string) {
-  if (!path) return '/images/product-1.jpg'
-  if (path.startsWith('demo/')) return `/images/${path.slice(5)}`
-  if (path.startsWith('/')) return path
+  if (!path) return '/images/product-1.webp'
+  if (path.startsWith('demo/')) return localProductImage(`/images/${path.slice(5)}`)
+  if (path.startsWith('/')) return localProductImage(path)
   return requireSupabase().storage.from('product-images').getPublicUrl(path).data.publicUrl
 }
 

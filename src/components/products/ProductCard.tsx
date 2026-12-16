@@ -1,4 +1,3 @@
-import { ResponsiveSources } from '../../features/seo/images'
 import { Heart, Eye } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../../types'
@@ -11,7 +10,7 @@ export function ProductCard({ product, onQuickView }: { product: Product; onQuic
   const saved = wishlist.includes(product.id)
   return <article className="product-card" data-product-id={product.id}>
     <div className="product-card__media">
-      <Link to={`/products/${product.slug}`} aria-label={product.name}><picture><ResponsiveSources source={product.image} sizes="(max-width: 760px) 48vw, (max-width: 1024px) 32vw, 25vw"/><img src={product.image} width={640} height={800} alt={`${product.name} in ${product.colour}`} loading="lazy" /></picture><picture><ResponsiveSources source={product.alternateImage} sizes="(max-width: 760px) 48vw, 25vw"/><img className="product-card__alternate" src={product.alternateImage} width={640} height={800} alt="" loading="lazy" /></picture></Link>
+      <Link to={`/products/${product.slug}`} aria-label={product.name}><img src={product.image} width={640} height={800} alt={`${product.name} in ${product.colour}`} loading="lazy" /><img className="product-card__alternate" src={product.alternateImage} width={640} height={800} alt="" loading="lazy" /></Link>
       <button className={`wishlist-button ${saved ? 'is-saved' : ''}`} onClick={() => toggleWishlist(product.id)} aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name}`}><Heart fill={saved ? 'currentColor' : 'none'} /></button>
       {product.isNew && <span className="product-label">New</span>}
       {onQuickView&&<button className="quick-view" onClick={() => onQuickView(product)}><Eye /> Quick view</button>}
