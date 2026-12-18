@@ -16,7 +16,7 @@ export default function AdminProducts(){
   const { session }=useAuth()
   const canAssign=hasAdminMfa(session)
   const [params,setParams]=useSearchParams()
-  const [assignmentMode,setAssignmentMode]=useState('all')
+  const [assignmentMode,setAssignmentMode]=useState(params.get('assignment') === 'assigned' ? 'assigned' : 'all')
   const [vendor,setVendor]=useState('')
   const [assignmentDialog,setAssignmentDialog]=useState<string[]>([])
   const [notice,setNotice]=useState('')
@@ -29,7 +29,7 @@ export default function AdminProducts(){
   const vendors=useQuery({queryKey:['admin','catalog-assignment-vendors'],queryFn:catalogVendors.vendors,enabled:canAssign,retry:false})
   const visibleSelected=ids.length>0&&ids.every(id=>selected.includes(id))
   const focusedIds=assignmentDialog.length?assignmentDialog:routedProduct?[routedProduct]:[]
-  const closeAssignment=()=>{setAssignmentDialog([]);if(routedProduct)setParams({},{replace:true})}
+  const closeAssignment=()=>{setAssignmentDialog([]);if(routedProduct)setParams(previous=>{const next=new URLSearchParams(previous);next.delete('assign');return next},{replace:true})}
   const change=useMutation({mutationFn:({ids,next}:{ids:string[];next:'draft'|'published'|'archived'})=>adminDataService.setProducts(ids,next),onSuccess:()=>{setSelected([]);setConfirmArchive(false);void client.invalidateQueries({queryKey:['admin','products']})}})
   const rows=(query.data?.rows??[]) as Array<AdminRow&{original_price_paise:number|null}>
   return <><header className="admin-page-header"><div><h1>Products</h1><p>Manage the live catalogue, variants, pricing, stock and publication state.</p></div><div className="admin-actions"><button className="admin-button" onClick={()=>download('products.csv',toCsv(rows))}><Download/>Export CSV</button><label className="admin-button"><Upload/>Import CSV<input hidden type="file" accept=".csv" onChange={event=>void importCsv(event.target.files?.[0],client)}/></label><Link className="admin-button primary" to="/admin/products/new"><Plus/>Add product</Link></div></header>

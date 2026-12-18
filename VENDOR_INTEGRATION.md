@@ -258,3 +258,7 @@ Use the [Phase 7 Vendor contract](FACTORY1800_PHASE7_VENDOR_CONTRACT.md) for `/s
 Use the [Phase 8C Seller security contract](FACTORY1800_PHASE8C_SECURITY_VENDOR_CONTRACT.md) for fulfilment reads, masked banking, write-only account maintenance and verification signing. The Phase 8C contract supersedes earlier browser table and document locator examples for these areas. Onboarding progress, private uploads, document registration and support keep their scoped workflow commands.
 
 Deploy migration 056 and its service prerequisites first, then switch both clients. Apply restrictive migration 057 in a separate agreed cutover after client and role acceptance. A single unattended push would skip that coordination. The [implementation report](FACTORY1800_PHASE8C_SECURITY_IMPLEMENTATION_REPORT.md) records reproduced access, test evidence and the open staging dependencies.
+
+## Phase 8C-2A Vendor dashboard
+
+Use the [Seller dashboard KPI contract](FACTORY1800_PHASE8C_DASHBOARD_VENDOR_CONTRACT.md) for migration 058 and `vendor_dashboard_summary(target, start_day, end_day)`. Approved members get complete owned counters, IST period events and the canonical Phase 6 balance summary. Keep scoped order and finance RPCs for drill-down. The [implementation report](FACTORY1800_PHASE8C_DASHBOARD_IMPLEMENTATION_REPORT.md) records the Admin metric definitions, tested destinations and staged rollout requirements. The 056/057 permission cutover retains its separate sequence.

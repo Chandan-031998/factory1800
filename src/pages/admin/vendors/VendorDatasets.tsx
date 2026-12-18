@@ -100,7 +100,7 @@ export default function VendorDatasets({ inventory = false }: { inventory?: bool
   const selects = [
     ['vendor', 'Vendor', result.data?.vendors ?? []],
     ['category', 'Category', result.data?.categories ?? []],
-    ['status', 'Review status', statuses.map(id => ({ id, name: id.replaceAll('_', ' ') }))],
+    ['status', 'Review status', [{ id: 'pending_review', name: 'Submitted or under review' }, ...statuses.map(id => ({ id, name: id.replaceAll('_', ' ') }))]],
     ['stock', 'Stock availability', stockFilters],
     ['images', 'Original images', mediaFilters],
   ] as const

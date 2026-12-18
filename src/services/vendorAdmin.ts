@@ -112,28 +112,69 @@ export const vendorQueueCountQuery = {
   },
 } as const
 
+type DashboardActivity = {
+  kind: 'dataset' | 'quotation' | 'category' | 'invoice' | 'assignment' | 'assignment_notice' | 'order' | 'settlement' | 'support' | 'account'
+  key: string
+  action: string
+  target: string
+  occurred_at: string
+}
+
+export type VendorDashboard = {
+  as_of: string
+  start_day: string
+  end_day: string
+  current: {
+    vendor_statuses: Partial<Record<VendorStatus, number>>
+    approval_queue: { pending_verification: number; under_review: number }
+    datasets: { submitted: number; under_review: number }
+    assignments: { active: number; pending_confirmation: number; price_proposals: number; unavailable_variants: number }
+    fulfilments: { new: number; preparing: number; ready_for_pickup: number }
+    shipping: { scheduled: number; collected_for_inspection: number; in_transit: number }
+    open_returns: number
+    released_studio_work: number
+    category_review: number
+    quote_admin_response: number
+    quote_vendor_response: number
+    invoice_review: number
+    support_open: number
+    settlement_pending: number
+    settlement_disputed: number
+  }
+  period: {
+    registrations: number
+    fulfilments_created: number
+    deliveries_completed: number
+    returns_opened: number
+    retail_receipts_paise: string
+    supplier_line_value_paise: string | null
+    recorded_earnings_paise: string
+    authorized_adjustments_paise: string
+    approved_invoice_claims_paise: string
+    payment_confirmations: number
+    payments_recorded_paise: string | null
+  }
+  settlements: {
+    eligible_paise: string
+    awaiting_paise: string
+    processing_paise: string
+    confirmed_paise: string
+    outstanding_paise: string
+    disputed_paise: string
+    deductions_paise: string
+    payable_paise: string
+    historical_confirmations: number
+  }
+  registrations_by_day: { day: string; total: number }[]
+  activity: DashboardActivity[]
+}
+
 export const vendorAdmin = {
   async overview(from: string, to: string) {
-    const { data, error } = await requireSupabase().rpc('admin_vendor_overview', { from_date: from, to_date: to })
+    const { data, error } = await requireSupabase().rpc('admin_vendor_dashboard', { start_day: from, end_day: to })
     if (error) throw new Error(error.message)
-    return data as unknown as {
-      statuses: Partial<Record<VendorStatus, number>>
-      pending: number
-      products: number
-      pending_products: number
-      orders: number
-      pending_settlements: number
-      disputed_settlements: number
-      open_returns: number
-      sales: MoneyTotal[]
-      commission: MoneyTotal[]
-      recent_activity: { id: number; created_at: string; action: string; vendor_id: string | null }[]
-      recent_submissions: { id: string; name: string; status: string; submitted_at: string }[]
-      top_stores: (MoneyTotal & { id: string; store_name: string })[]
-      registrations: { day: string; total: number }[]
-      category_counts: { name: string; total: number }[]
-      recent: Pick<VendorAccount, 'id' | 'store_name' | 'status' | 'created_at'>[]
-    }
+    if (!data) throw new Error('Vendor dashboard unavailable.')
+    return data as unknown as VendorDashboard
   },
 
   async list(args: ListArgs) {

@@ -203,6 +203,8 @@ export type Database = {
       get_my_permissions: { Args: Record<never, never>; Returns: string[] }
       admin_dashboard: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       admin_vendor_queue_count: { Args: Record<never, never>; Returns: number }
+      admin_vendor_dashboard: { Args: { start_day: string; end_day: string }; Returns: Json }
+      vendor_dashboard_summary: { Args: { target: string; start_day: string; end_day: string }; Returns: Json }
       admin_vendor_overview: { Args: { from_date: string; to_date: string }; Returns: Json }
       admin_vendor_list: { Args: { q?: string; wanted_status?: string | null; category?: string | null; business_kind?: string | null; registered_from?: string | null; registered_to?: string | null; sort_by?: string; page_number?: number; page_size?: number; review_queue?: boolean }; Returns: Json }
       catalog_settlement_preview: { Args: { supplier: string; from_day: string; through_day: string; selected?: string[] | null; page_number?: number }; Returns: Json }
