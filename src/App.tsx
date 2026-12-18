@@ -15,6 +15,7 @@ const VendorEvidence = lazy(() => import('./pages/admin/vendors/VendorEvidence')
 const VendorProfile = lazy(() => import('./pages/admin/vendors/VendorProfile'))
 
 const VendorSettings = lazy(() => import('./pages/admin/vendors/VendorSettings'))
+const VendorDatasets = lazy(() => import('./pages/admin/vendors/VendorDatasets'))
 const VendorOperations = lazy(() => import('./pages/admin/vendors/VendorOperations'))
 const VendorProductDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorProductDetail })))
 const VendorOrderDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorOrderDetail })))
@@ -83,6 +84,8 @@ export default function App() {
       <Route path="approvals" element={<VendorDirectory reviewQueue/>}/>
       <Route path="documents" element={<VendorEvidence type="documents"/>}/>
       <Route path="categories" element={<VendorEvidence type="categories"/>}/>
+      <Route path="products" element={<VendorDatasets/>}/>
+      <Route path="inventory" element={<VendorDatasets inventory/>}/>
       {(Object.keys(operations) as OperationalResource[]).map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
       <Route path="products/:id" element={<VendorProductDetail/>}/>
       <Route path="orders/:id" element={<VendorOrderDetail/>}/>

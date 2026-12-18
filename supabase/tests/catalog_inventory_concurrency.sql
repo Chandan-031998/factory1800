@@ -167,5 +167,61 @@ begin
   raise notice 'ok - stock update first: checkout denied, on-hand 5, reserved 3, available 2; audit, repeat save and prices verified';
 end
 $$;
+select to_regprocedure('public.adjust_assigned_catalogue_stock(uuid,uuid,integer,integer,text,uuid)') is not null as phase_two \gset
+\if :phase_two
+-- Start a new cart for the first buyer. The second customer's failed checkout kept its original cart.
+insert into public.carts(id,user_id)
+values('19850000-0000-4000-8000-000000000003','19800000-0000-4000-8000-000000000002');
+insert into public.cart_items(cart_id,variant_id,quantity)
+values('19850000-0000-4000-8000-000000000003','19840000-0000-4000-8000-000000000001',1);
+do $$
+declare
+  buyer integer;
+  vendor integer;
+  checkout text := $query$select public.create_order(
+    '{"recipient_name":"Fixture","line1":"Fixture","city":"Fixture","state":"Fixture","postal_code":"570001","country_code":"IN"}',
+    %L,p_delivery_method=>'stock-race')$query$;
+  adjustment text := $query$select public.adjust_assigned_catalogue_stock('19860000-0000-4000-8000-000000000001',
+    '19840000-0000-4000-8000-000000000001',%s,%s,'Concurrent supplier recount',%L)$query$;
+begin
+  buyer := pg_temp.begin_as('buyer','19800000-0000-4000-8000-000000000002');
+  vendor := pg_temp.begin_as('vendor','19800000-0000-4000-8000-000000000001');
+  perform id from dblink('buyer',format(checkout,'phase2-checkout-first')) as result(id uuid);
+  if dblink_send_query('vendor',format(adjustment,3,2,'19870000-0000-4000-8000-000000000001'))<>1 then
+    raise exception 'Could not start stock adjustment';
+  end if;
+  perform pg_temp.expect_blocked(vendor,buyer);
+  perform dblink_exec('buyer','commit');
+  begin
+    perform * from dblink_get_result('vendor') as result(value jsonb);
+    raise exception 'Expected stale availability denial';
+  exception when serialization_failure then null;
+  end;
+  perform * from dblink_get_result('vendor') as result(value jsonb);
+  perform dblink_exec('vendor','rollback');
+  if not exists(select from public.inventory where variant_id='19840000-0000-4000-8000-000000000001'
+    and quantity_on_hand=5 and quantity_reserved=4) then raise exception 'Stale adjustment altered reserved stock'; end if;
+  raise notice 'ok - Phase 2 checkout-first reservation makes the competing stale adjustment fail';
+
+  vendor := pg_temp.begin_as('vendor','19800000-0000-4000-8000-000000000001');
+  buyer := pg_temp.begin_as('buyer','19800000-0000-4000-8000-000000000003');
+  perform value from dblink('vendor',format(adjustment,1,1,'19870000-0000-4000-8000-000000000002')) as result(value jsonb);
+  if dblink_send_query('buyer',format(checkout,'phase2-stock-first'))<>1 then raise exception 'Could not start checkout'; end if;
+  perform pg_temp.expect_blocked(buyer,vendor);
+  perform dblink_exec('vendor','commit');
+  begin
+    perform * from dblink_get_result('buyer') as result(id uuid);
+    raise exception 'Expected checkout to reject quantity above adjusted availability';
+  exception when raise_exception then
+    if sqlerrm<>'one_or_more_items_unavailable' then raise; end if;
+  end;
+  perform * from dblink_get_result('buyer') as result(id uuid);
+  perform dblink_exec('buyer','rollback');
+  if not exists(select from public.inventory where variant_id='19840000-0000-4000-8000-000000000001'
+    and quantity_on_hand=6 and quantity_reserved=4) then raise exception 'Unexpected stock after competing checkout'; end if;
+  raise notice 'ok - Phase 2 stock-first makes checkout enforce the adjusted availability without changing reservations';
+end
+$$;
+\endif
 select dblink_disconnect('buyer');
 select dblink_disconnect('vendor');

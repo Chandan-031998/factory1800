@@ -54,8 +54,8 @@ export function VendorTable({ columns, children }: { columns: string[]; children
   </div>
 }
 
-export function VendorDialog({ title, wide = false, close, children, busy = false }: {
-  title: string; wide?: boolean; close: () => void; children: ReactNode; busy?: boolean
+export function VendorDialog({ title, wide = false, fullScreen = false, close, children, busy = false }: {
+  title: string; wide?: boolean; fullScreen?: boolean; close: () => void; children: ReactNode; busy?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(()=>{
@@ -63,7 +63,7 @@ export function VendorDialog({ title, wide = false, close, children, busy = fals
     dialog?.showModal()
     return ()=>dialog?.close()
   },[])
-  return <dialog ref={ref} className={`admin-vendor-dialog${wide?' admin-vendor-dialog-wide':''}`}
+  return <dialog ref={ref} className={`admin-vendor-dialog${wide?' admin-vendor-dialog-wide':''}${fullScreen?' admin-dataset-fullscreen':''}`}
     aria-label={title} onCancel={event=>{event.preventDefault(); if (!busy) close()}}>
     <h2>{title}</h2>{children}
   </dialog>

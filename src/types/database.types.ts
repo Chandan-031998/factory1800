@@ -145,6 +145,14 @@ export type Database = {
 
       admin_catalog_vendor_choices: {Args:{product_ids:string[];search?:string};Returns:{id:string;store_name:string}[]}
       admin_catalog_assignment_vendors: {Args:Record<never,never>;Returns:{id:string;store_name:string}[]}
+      admin_catalogue_source_options: {Args:{submission:string};Returns:Json}
+      admin_catalogue_sources: {Args:{product?:string;submission?:string};Returns:Json}
+      admin_link_catalogue_source: {Args:{product:string;submission:string;approved_event:string;selected_media:string[];expected_source:string|null;reason?:string};Returns:string}
+      adjust_assigned_catalogue_stock: {Args:{assignment:string;variant:string;delta:number;expected_available:number;reason:string;request_id:string};Returns:Json}
+      vendor_catalogue_assignments: {Args:{supplier:string;page_number?:number};Returns:Json}
+      vendor_catalogue_assignment: {Args:{assignment:string};Returns:Json}
+      vendor_submission_inventory: {Args:{supplier:string;page_number?:number;search?:string};Returns:Json}
+      vendor_dataset_thumbnail_locations: {Args:{supplier:string;media_ids:string[]};Returns:Json}
       admin_catalog_assignment_state: {Args:{product_ids:string[]};Returns:Json}
       admin_catalog_assignment_filter: {Args:{mode:string;supplier:string|null;search:string;publication:string;page_number:number};Returns:Json}
       admin_save_catalog_assignments: {Args:{supplier:string;assignments:Json};Returns:undefined}
@@ -202,6 +210,12 @@ export type Database = {
       admin_vendor_operational_list: { Args: { resource: string; target?: string | null; q?: string; page_number?: number; page_size?: number }; Returns: Json }
       admin_adjust_vendor_inventory: { Args: { target: string; delta: number; reason: string }; Returns: number }
       admin_vendor_product_detail: { Args: { target: string }; Returns: Json }
+      admin_vendor_dataset_list: { Args: { q?: string; supplier?: string | null; category?: string | null; review_status?: string | null; stock?: string | null; images?: string | null; page_number?: number }; Returns: Json }
+      admin_vendor_dataset_detail: { Args: { target: string }; Returns: Json }
+      admin_vendor_dataset_gallery: { Args: { target: string }; Returns: Json }
+      admin_vendor_dataset_media_locations: { Args: { media_ids: string[] }; Returns: Json }
+      admin_review_vendor_dataset: { Args: { target: string; operation: string; note: string; correction_topics: string[]; expected_updated_at: string }; Returns: undefined }
+      vendor_dataset_history: { Args: { target: string }; Returns: Json }
       admin_vendor_order_detail: { Args: { target: string }; Returns: Json }
       admin_vendor_support_thread: { Args: { target: string }; Returns: Json }
       admin_update_vendor_support: { Args: { target: string; body: string; priority: string; state: string }; Returns: undefined }

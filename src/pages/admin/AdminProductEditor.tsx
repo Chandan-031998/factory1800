@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Bold, Check, ChevronDown, Eye, GripVertical, ImagePlus, Italic, Link2, List, LoaderCircle, Plus, RefreshCw, Save, Star, Trash2, UploadCloud, X } from 'lucide-react'
 import { requireSupabase } from '../../lib/supabase'
 import { storageService } from '../../services/storage'
@@ -22,10 +22,14 @@ const sanitize=(value:string)=>{const parsed=new DOMParser().parseFromString(val
 
 function fromDetail(detail:ProductEditorDetail,categories:CatalogueOption[],colours:CatalogueOption[]):FormState{const metadata=asRecord(detail.product.metadata),selected=categories.find(item=>item.id===detail.product.category_id);return{name:detail.product.name,slug:detail.product.slug,shortDescription:String(metadata.short_description??''),description:detail.product.description,care:detail.product.care_instructions??'',externalId:detail.product.external_id??'',categoryId:selected?.parent_id??detail.product.category_id,subcategoryId:selected?.parent_id?selected.id:'',fabricId:detail.product.fabric_id??'',occasionId:detail.product.occasion_id??'',colourName:colours.find(item=>item.id===detail.product.primary_colour_id)?.name??'',collectionIds:detail.collectionIds,status:detail.product.status,featured:detail.product.is_featured,isNew:detail.product.is_new,bestseller:detail.product.is_bestseller,sponsored:metadata.sponsored_listing===true,countryOfOrigin:String(metadata.country_of_origin??''),importerName:String(metadata.importer_name??''),importerDetails:String(metadata.importer_details??''),seoTitle:detail.product.seo_title??'',seoDescription:detail.product.seo_description??'',specifications:(metadata.specifications&&typeof metadata.specifications==='object'&&!Array.isArray(metadata.specifications)?metadata.specifications:{}) as Record<string,string|boolean>,matchingIds:detail.matches.map(item=>item.matching_product_id),variants:detail.variants.map(variant=>{const stock=detail.inventory.find(item=>item.variant_id===variant.id);return{...variant,title:variant.title??'',key:variant.id,colourName:colours.find(item=>item.id===variant.colour_id)?.name??'',quantity_on_hand:stock?.quantity_on_hand??0,reorder_level:stock?.reorder_level??0,reserved:stock?.quantity_reserved??0}})}}
 
+import { CatalogueSourceAndSupplier } from './vendors/CatalogueSource'
 import { ProductStudioSettings } from '../../features/studio-management/Configuration'
 
 export default function AdminProductEditor(){
   const {id}=useParams(),isNew=id==='new',navigate=useNavigate(),client=useQueryClient()
+  const [params]=useSearchParams()
+  const sourceParam=params.get('dataset')
+  const suggestedSubmission=sourceParam&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sourceParam)?sourceParam:undefined
   const [form,setForm]=useState<FormState>(emptyForm),[snapshot,setSnapshot]=useState(''),[images,setImages]=useState<ProductImageRow[]>([]),[pending,setPending]=useState<PendingImage[]>([]),[errors,setErrors]=useState<Errors>({}),[message,setMessage]=useState<{kind:'success'|'error';text:string}|null>(null),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[slugTouched,setSlugTouched]=useState(false)
   const options=useQuery({queryKey:['admin','product-options'],queryFn:productAdminService.options})
   const detail=useQuery({queryKey:['admin','product-editor',id],queryFn:()=>productAdminService.detail(id!),enabled:!isNew&&Boolean(id)})
@@ -83,7 +87,7 @@ export default function AdminProductEditor(){
       setProgress(null)
       setMessage({kind:'success',text:'Product changes saved successfully.'})
       await Promise.all([client.invalidateQueries({queryKey:['admin','products']}),client.invalidateQueries({queryKey:['catalog']}),client.invalidateQueries({queryKey:['admin','product-options']})])
-      if(isNew)navigate(`/admin/products/${savedId}/edit`,{replace:true})
+      if(isNew)navigate(`/admin/products/${savedId}/edit${suggestedSubmission?`?dataset=${suggestedSubmission}`: ''}`,{replace:true})
       else{
         const [fresh,freshOptions]=await Promise.all([detail.refetch(),options.refetch()])
         if(fresh.data&&freshOptions.data)setSnapshot(JSON.stringify(fromDetail(fresh.data,freshOptions.data.categories,freshOptions.data.colours)))
@@ -96,10 +100,10 @@ export default function AdminProductEditor(){
   if(!options.data)return null
   const discard=()=>{if(!dirty||window.confirm('Discard unsaved product changes?'))navigate('/admin/products')}
   const imageReviewRequired=detail.data?.product.external_id==='F18-023'&&detail.data.images.some(image=>image.storage_path.startsWith('demo/'))
-  return <ProductForm isNew={isNew} vendorStock={managedStock.data===true} productId={isNew?undefined:id} form={form} setForm={setForm} images={images} setImages={setImages} pending={pending} setPending={setPending} errors={errors} message={message} progress={progress} saving={save.isPending} dirty={dirty} imageReviewRequired={imageReviewRequired} options={options.data} related={related.data??[]} slugTouched={slugTouched} setSlugTouched={setSlugTouched} onSave={status=>save.mutate(status)} onDiscard={discard} refreshImages={async()=>{if(isNew)return;const fresh=await detail.refetch();if(fresh.data)setImages(fresh.data.images)}}/>
+  return <ProductForm suggestedSubmission={suggestedSubmission} isNew={isNew} vendorStock={managedStock.data===true} productId={isNew?undefined:id} form={form} setForm={setForm} images={images} setImages={setImages} pending={pending} setPending={setPending} errors={errors} message={message} progress={progress} saving={save.isPending} dirty={dirty} imageReviewRequired={imageReviewRequired} options={options.data} related={related.data??[]} slugTouched={slugTouched} setSlugTouched={setSlugTouched} onSave={status=>save.mutate(status)} onDiscard={discard} refreshImages={async()=>{if(isNew)return;const fresh=await detail.refetch();if(fresh.data)setImages(fresh.data.images)}}/>
 }
 
-type Props={isNew:boolean;vendorStock?:boolean;productId?:string;form:FormState;setForm:React.Dispatch<React.SetStateAction<FormState>>;images:ProductImageRow[];setImages:React.Dispatch<React.SetStateAction<ProductImageRow[]>>;pending:PendingImage[];setPending:React.Dispatch<React.SetStateAction<PendingImage[]>>;errors:Errors;message:{kind:'success'|'error';text:string}|null;progress:{done:number;total:number}|null;saving:boolean;dirty:boolean;imageReviewRequired:boolean;options:Awaited<ReturnType<typeof productAdminService.options>>;related:Array<{id:string;name:string;slug:string;status:ProductStatus;category_id:string}>;slugTouched:boolean;setSlugTouched:(value:boolean)=>void;onSave:(status:ProductStatus)=>void;onDiscard:()=>void;refreshImages:()=>Promise<void>}
+type Props={isNew:boolean;suggestedSubmission?:string;vendorStock?:boolean;productId?:string;form:FormState;setForm:React.Dispatch<React.SetStateAction<FormState>>;images:ProductImageRow[];setImages:React.Dispatch<React.SetStateAction<ProductImageRow[]>>;pending:PendingImage[];setPending:React.Dispatch<React.SetStateAction<PendingImage[]>>;errors:Errors;message:{kind:'success'|'error';text:string}|null;progress:{done:number;total:number}|null;saving:boolean;dirty:boolean;imageReviewRequired:boolean;options:Awaited<ReturnType<typeof productAdminService.options>>;related:Array<{id:string;name:string;slug:string;status:ProductStatus;category_id:string}>;slugTouched:boolean;setSlugTouched:(value:boolean)=>void;onSave:(status:ProductStatus)=>void;onDiscard:()=>void;refreshImages:()=>Promise<void>}
 
 export function ProductForm(p:Props){
   const {form,setForm,images,setImages,pending,setPending,errors,options,related}=p,[preview,setPreview]=useState<string|null>(null),[search,setSearch]=useState(''),[dragged,setDragged]=useState<string|null>(null)
@@ -144,7 +148,10 @@ export function ProductForm(p:Props){
         <Field label="Importer name"><input maxLength={160} value={form.importerName} onChange={event=>update('importerName',event.target.value)}/></Field>
         <Field label="Public importer details" full><textarea maxLength={800} rows={3} value={form.importerDetails} onChange={event=>update('importerDetails',event.target.value)}/></Field>
       </div></Card>
-      {p.productId && <><Link className="admin-button" to={`/admin/vendors/assignments?assign=${p.productId}`}>Manage vendor assignment</Link><ProductStudioSettings productId={p.productId}/></>}
+      {p.isNew && p.suggestedSubmission && <Card title="Vendor dataset">
+        <p><Link to={`/admin/vendors/products/${p.suggestedSubmission}`}>Open source dataset</Link>. Save the catalogue product to select and link originals.</p>
+      </Card>}
+      {p.productId && <><CatalogueSourceAndSupplier productId={p.productId} suggestedSubmission={p.suggestedSubmission}/><ProductStudioSettings productId={p.productId}/></>}
     </main><aside className="admin-product-editor__sidebar">
       <Card title="Product status"><label className={`admin-status-select ${form.status}`}><span>Status</span><select value={form.status} onChange={event=>update('status',event.target.value as ProductStatus)}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label><p className="admin-sidebar-help">Only complete, published products appear on the storefront.</p></Card>
       <Card title="Product organisation"><div className="admin-editor-fields">

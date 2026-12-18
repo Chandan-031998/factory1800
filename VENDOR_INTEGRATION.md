@@ -227,3 +227,7 @@ Generate shared database types from the migrated **staging** project using `supa
 ## Verification and limits
 
 The Phase 14C corrections were tested in disposable SQL models with current role fixtures and modeled Seller Core policies. The catalogue suite passed 35 reported checks and the five Studio suites passed 30 reported check groups. The Seller Central application was not deployed or modified. An actual hosted staging checkout with the separate Seller Central application is still needed. Catalogue online payment, automated carrier handoff, automatic payouts and provider refund execution need integrations. Factory1800 operators can already record confirmed results. Separate and consolidated parcel tracking are implemented. Supplier-to-customer tax invoice issuance still requires the actual seller’s invoicing workflow. The Admin stores the supplier invoices it receives.
+
+## Phase 2 catalogue source and inventory addendum
+
+Use the [Phase 2 Vendor contract](FACTORY1800_PHASE2_VENDOR_CONTRACT.md) for the source-link RPCs, supplier-visible history, Vendor submission list/read scope, and the recommended reasoned per-variant stock adjustment. `confirm_catalog_assignment` retains its existing full-set behavior for older clients and initial confirmation. Upgraded Seller Central clients use the new delta RPC for ongoing changes. The [implementation report](FACTORY1800_PHASE2_IMPLEMENTATION_REPORT.md) records migration and validation status.

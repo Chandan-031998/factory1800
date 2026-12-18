@@ -217,11 +217,6 @@ export const vendorOperations = {
     if (error) throw new Error(error.message)
     return data as unknown as { count: number; rows: OperationalRow[] }
   },
-  async product(id: string) {
-    const { data, error } = await requireSupabase().rpc('admin_vendor_product_detail', { target: id })
-    if (error) throw new Error(error.message)
-    return data as unknown as ProductDetail
-  },
   async order(id: string) {
     const { data, error } = await requireSupabase().rpc('admin_vendor_order_detail', { target: id })
     if (error) throw new Error(error.message)
@@ -236,40 +231,6 @@ export const vendorOperations = {
     const { error } = await requireSupabase().rpc('admin_update_vendor_support', { target: id, body, priority, state: status })
     if (error) throw new Error(error.message)
   },
-}
-
-export const productReviewActions = {
-  start: 'Start review',
-  approve: 'Approve submission',
-  reject: 'Reject submission',
-  corrections: 'Request changes',
-  deactivate: 'Mark inactive',
-  archive: 'Archive submission',
-} as const
-export type ProductReviewAction = keyof typeof productReviewActions
-export type ProductReviewMedia = { id: string; label: string; type: string; primary: boolean }
-
-export async function vendorProductMedia(id: string) {
-  const { data, error } = await requireSupabase().rpc('admin_vendor_product_media', { target: id })
-  if (error) throw new Error(error.message)
-  return data as unknown as ProductReviewMedia[]
-}
-
-export async function signVendorProductMedia(id: string, evidence: string) {
-  const client = requireSupabase()
-  const { data, error } = await client.rpc('admin_vendor_product_media', { target: id, evidence })
-  if (error) throw new Error(error.message)
-  const { bucket, path, type } = data as { bucket: string; path: string; type: string }
-  const signed = await client.storage.from(bucket).createSignedUrl(path,60)
-  if (signed.error) throw new Error(signed.error.message)
-  return { url: signed.data.signedUrl, type }
-}
-
-export async function reviewVendorProduct(id: string, action: ProductReviewAction, note: string, price: number | null) {
-  const { error } = await requireSupabase().rpc('admin_review_vendor_product', {
-    target: id, operation: action, note, price_paise: price,
-  })
-  if (error) throw new Error(error.message)
 }
 
 export async function vendorStorageSettings() {

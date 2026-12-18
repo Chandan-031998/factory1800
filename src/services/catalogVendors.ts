@@ -14,6 +14,8 @@ export type CatalogAssignment = {
   created_at: string
   ended_at: string | null
   notes: string | null
+  vendor_notes?: string | null
+  end_reason?: string | null
 }
 
 export type AssignmentInput = {
@@ -23,6 +25,8 @@ export type AssignmentInput = {
   preparation_days: number
   customization_available: boolean
   notes: string
+  vendor_notes?: string
+  replacement_reason?: string
 }
 
 export type Allocation = {

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireSupabase } from '../../../lib/supabase'
 import { adminDataService } from '../../../services/adminData'
 import { catalogVendors, type CatalogAssignment } from '../../../services/catalogVendors'
+import { catalogueSources } from '../../../services/catalogueSources'
 import { productService } from '../../../services/product'
 import { formatPrice } from '../../../lib/format'
 import { VendorDialog, VendorLoading } from './shared'
@@ -26,17 +27,34 @@ export function CatalogAssignmentDialog({ ids, close, saved }: { ids:string[]; c
     mutationFn:async (form:FormData) => {
       if (removal) return catalogVendors.remove(removal.id,String(form.get('reason')))
       if (!supplier) throw new Error('Choose an eligible vendor.')
-      return catalogVendors.save(supplier,ids.map(id=>({
-        product_id:id,
-        expected_assignment_id:state.data?.find(item=>item.product_id===id&&!item.ended_at)?.id??null,
-        supply_price_paise:Math.round(Number(form.get(`price-${id}`))*100),
-        preparation_days:Number(form.get(`days-${id}`)),
-        customization_available:form.has(`custom-${id}`),
-        notes:String(form.get(`notes-${id}`)??''),
-      })))
+      const assignments=ids.map(id=>{
+        const active=state.data?.find(item=>item.product_id===id&&!item.ended_at)
+        const price=Math.round(Number(form.get(`price-${id}`))*100)
+        const days=Number(form.get(`days-${id}`))
+        const customization=form.has(`custom-${id}`)
+        const vendorNotes=String(form.get(`vendor-notes-${id}`)??'').trim()
+        const reason=String(form.get(`replace-${id}`)??'').trim()
+        const replacing=active&&(active.vendor_id!==supplier||active.supply_price_paise!==price||
+          active.preparation_days!==days||active.customization_available!==customization)
+        if(replacing&&reason.length<3)throw new Error('Enter a reason for each assignment whose supplier or confirmed terms will change.')
+        return {
+          product_id:id,
+          expected_assignment_id:active?.id??null,
+          supply_price_paise:price,
+          preparation_days:days,
+          customization_available:customization,
+          notes:String(form.get(`notes-${id}`)??''),
+          ...(vendorNotes||(active?.vendor_id===supplier&&active.vendor_notes)?{vendor_notes:vendorNotes}:{}),
+          ...(reason?{replacement_reason:reason}:{}),
+        }
+      })
+      if(assignments.some(item=>item.vendor_notes!==undefined||item.replacement_reason!==undefined)) {
+        await catalogueSources.history({product:ids[0]})
+      }
+      return catalogVendors.save(supplier,assignments)
     },
     onSuccess:async () => {
-      for (const key of ['catalog-assignment-detail','catalog-assignments','catalog-assignment-stock','catalog-assignment-vendors','products','inventory','product-editor']) {
+      for (const key of ['catalog-assignment-detail','catalog-assignments','catalog-assignment-stock','catalog-assignment-vendors','products','inventory','catalogue-sources']) {
         await client.invalidateQueries({queryKey:['admin',key]})
       }
       await client.invalidateQueries({queryKey:['products']})
@@ -100,6 +118,8 @@ export function CatalogAssignmentDialog({ ids, close, saved }: { ids:string[]; c
                 defaultValue={active?.preparation_days} required /></label>
               <label className="admin-check full"><input name={`custom-${product.id}`} type="checkbox" defaultChecked={active?.customization_available}/>Customization available</label>
               <label className="admin-field full">Admin notes<textarea name={`notes-${product.id}`} defaultValue={active?.notes??''} maxLength={2000}/></label>
+              <label className="admin-field full">Note for Seller Central<textarea key={supplier} name={`vendor-notes-${product.id}`} defaultValue={active?.vendor_id===supplier?active?.vendor_notes??'':''} maxLength={2000}/></label>
+              {active && <label className="admin-field full">Reason for changing supplier or terms<textarea name={`replace-${product.id}`} maxLength={2000}/></label>}
             </div>
             {ids.length===1 && active && <button type="button" className="admin-button danger" onClick={()=>setRemoval(active)} disabled={changes.isPending}>Remove assignment</button>}
           </fieldset>
@@ -108,7 +128,7 @@ export function CatalogAssignmentDialog({ ids, close, saved }: { ids:string[]; c
           <summary>Assignment history</summary>
           <ul>{state.data?.map(item=><li key={item.id}>{item.vendor_name} · {formatPrice(item.supply_price_paise/100)} · {new Date(item.created_at).toLocaleString('en-IN')}
             {item.ended_at ? ` · Ended ${new Date(item.ended_at).toLocaleDateString('en-IN')}` : ' · Active'}
-            {item.notes ? <p>{item.notes}</p> : null}</li>)}</ul>
+            {item.end_reason && <p>{item.end_reason}</p>}{item.notes ? <p>{item.notes}</p> : null}</li>)}</ul>
         </details>}
         <p className="full">The vendor confirms saleable quantities in Seller Central before future orders can route to them.</p>
       </>}

@@ -2,16 +2,6 @@ type FieldKind = 'date' | 'status' | 'money' | 'percent'
 export type OperationalColumn = readonly [key: string, label: string, kind?: FieldKind]
 
 export const operations = {
-  products: {
-    title: 'Vendor Products', detail: 'products',
-    columns: [['name','Product'],['sku','SKU'],['brand','Brand'],['category','Category'],['vendor_price','Supply price'],
-      ['suggested_price','Suggested price'],['marketplace_price','Final price','money'],['available_quantity','Stock'],['status','Approval','status'],['submitted_at','Submitted','date']],
-  },
-  inventory: {
-    title: 'Vendor Inventory', detail: 'products',
-    columns: [['name','Product'],['sku','SKU'],['category','Category'],['available_quantity','Available'],
-      ['low_stock_threshold','Low-stock threshold'],['status','Stock status','status'],['updated_at','Last updated','date']],
-  },
   orders: {
     title: 'Vendor Orders', detail: 'orders',
     columns: [['order_number','Vendor order'],['source_order_reference','Source order'],['payment_status','Payment','status'],

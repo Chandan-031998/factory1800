@@ -1,11 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow, type SupportThread } from '../../../services/vendorAdmin'
 import { fulfilmentLabels, vendorDate, vendorMoney } from './format'
 import { requireSupabase } from '../../../lib/supabase'
 import { CatalogFulfilment } from './CatalogFulfilment'
 import { ProductModeration } from './ProductModeration'
+import { DatasetGallery } from './DatasetMedia'
+import { DatasetCatalogueLinks } from './CatalogueSource'
+import { correctionLabels, datasetKey, mediaStateText, vendorDatasets } from '../../../services/vendorDatasets'
 import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
 
 function Fields({ properties }: { properties: [string, ReactNode][] }) {
@@ -68,44 +71,96 @@ function StockAdjustment({ id, close }: { id:string; close:()=>void }) {
   </VendorDialog>
 }
 
+function specification(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.map(specification).join(', ') || '—'
+  if (typeof value === 'object') return Object.entries(value).map(([key, item]) =>
+    `${key.replaceAll('_', ' ')}: ${specification(item)}`).join(' · ') || '—'
+  return String(value)
+}
+
 export function VendorProductDetail() {
-  const { id='' } = useParams()
-  const [adjust,setAdjust] = useState(false)
-  const query = useQuery({queryKey:[...vendorQueryKey,'product',id],queryFn:()=>vendorOperations.product(id),retry:false})
+  const { id = '' } = useParams()
+  const { hash } = useLocation()
+  const [adjust, setAdjust] = useState(false)
+  const query = useQuery({ queryKey: [...datasetKey, 'detail', id], queryFn: () => vendorDatasets.detail(id), retry: false })
+  const gallery = useQuery({ queryKey: [...datasetKey, 'gallery', id], queryFn: () => vendorDatasets.gallery(id), retry: false })
   const data = query.data
   const product = data?.product
+  const ready = gallery.data?.some(item => item.available && item.type?.startsWith('image/')) === true
+    && gallery.data.every(item => item.available) && gallery.data.length === data?.media_count
+
+  useEffect(() => {
+    if (hash === '#dataset-review' && product) document.getElementById('dataset-review')?.scrollIntoView()
+  }, [hash, product])
 
   return <>
-    <VendorHeading title={String(product?.name??'Vendor product')}>
+    <VendorHeading title={String(product?.name ?? 'Vendor product dataset')}>
       <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/products">Vendor Products</Link>
-        {product&&product.approval_status!=='archived'&&<button className="admin-button" type="button" onClick={()=>setAdjust(true)}>Adjust stock</button>}
-        <VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></div>
+        {product && product.approval_status !== 'archived' && <button className="admin-button" type="button" onClick={() => setAdjust(true)}>Adjust stock</button>}
+        <VendorRefresh refresh={() => { void query.refetch(); void gallery.refetch() }} fetching={query.isFetching || gallery.isFetching} />
+      </div>
     </VendorHeading>
-    <DetailStatus loading={query.isLoading} error={query.error} />
-    {adjust&&<StockAdjustment id={id} close={()=>setAdjust(false)} />}
+    <DetailStatus loading={query.isPending} error={query.error} />
+    {adjust && <StockAdjustment id={id} close={() => setAdjust(false)} />}
     {data && product && <>
       <section className="admin-panel admin-vendor-panel">
         <header><h2>Submission details</h2><VendorStatusBadge status={String(product.approval_status)} /></header>
         <Fields properties={[
-          ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${product.vendor_id}`}>{product.store_name}</Link>],
-          ['SKU',product.sku],['Brand',product.brand],['Category',product.category_name],['Description',product.description],
-          ['Supply price',product.vendor_price],['Suggested price',product.suggested_price],['Stock',product.available_quantity],
-          ['Submitted',vendorDate(String(product.submitted_at??'')||null)],['Approval note',product.approval_notes],
-          ['Final marketplace price',typeof product.marketplace_price_paise==='number'?vendorMoney(product.marketplace_price_paise/100,'INR'):'—'],
-          ['Media items',data.media_count],
+          ['Vendor', <Link className="admin-vendor-table-link" to={`/admin/vendors/${product.vendor_id}`}>{product.store_name}</Link>],
+          ['SKU', product.sku], ['Brand', product.brand],
+          ['Category', data.parent_category ?? product.category_name],
+          ...(data.parent_category ? [['Subcategory', product.category_name] as [string, ReactNode]] : []),
+          ['Short description', product.short_description], ['Description', product.description],
+          ['Unit supply price', typeof product.vendor_price === 'number' ? vendorMoney(product.vendor_price, 'INR') : product.vendor_price],
+          ['Suggested price', typeof product.suggested_price === 'number' ? vendorMoney(product.suggested_price, 'INR') : product.suggested_price],
+          ['Available stock', product.available_quantity],
+          ['Submitted', vendorDate(typeof product.submitted_at === 'string' ? product.submitted_at : null)],
+          ['Last updated', vendorDate(typeof product.updated_at === 'string' ? product.updated_at : null)],
+          ...(product.preparation_days != null ? [['Preparation time', `${product.preparation_days} days`] as [string, ReactNode]] : []),
+          ['Latest review note', product.approval_notes],
+          ...(typeof product.marketplace_price_paise === 'number' ? [
+            ['Historical marketplace price', vendorMoney(product.marketplace_price_paise / 100, 'INR')] as [string, ReactNode],
+          ] : []),
         ]} />
       </section>
-      <ProductModeration product={id} status={String(product.approval_status)} mediaCount={data.media_count} />
+      <div id="dataset-review">
+        <ProductModeration product={id} updatedAt={String(product.updated_at ?? '')} status={String(product.approval_status)} ready={ready} />
+      </div>
+      <DetailStatus loading={gallery.isPending} error={gallery.error} />
+      {gallery.data && <DatasetGallery detail={data} gallery={gallery.data} emptyMessage={mediaStateText[data.media_state]} />}
       <section className="admin-panel admin-vendor-panel">
         <header><h2>Product specifications</h2></header>
-        {data.attributes.length ? <Fields properties={data.attributes.map(attribute=>[
-          attribute.label, [typeof attribute.value==='string'?attribute.value:JSON.stringify(attribute.value),attribute.unit].filter(Boolean).join(' '),
+        {data.attributes.length ? <Fields properties={data.attributes.map(attribute => [
+          attribute.label, [specification(attribute.value), attribute.unit].filter(Boolean).join(' '),
         ])} /> : <VendorEmpty>No recorded product specifications.</VendorEmpty>}
       </section>
-      <Details title="Variants" headings={['SKU','Stock','Supply price','Suggested price','Weight','Active']}
-        fields={['sku','available_quantity','vendor_price','suggested_price','weight','is_active']} records={data.variants} />
-      <Details title="Stock movements" headings={['Recorded','Quantity change','Reason','Variant']}
-        fields={['created_at','quantity_delta','reason','variant_id']} records={data.stock_history} />
+      <section className="admin-panel admin-vendor-panel">
+        <header><h2>Variants</h2></header>
+        {data.variants.length ? <VendorTable columns={['SKU', 'Options', 'Stock', 'Unit supply price', 'Suggested price', 'Weight', 'Active']}>
+          {data.variants.map(variant => <tr key={variant.id}>
+            <td>{variant.sku}</td><td>{specification(variant.attribute_values)}</td><td>{variant.available_quantity}</td>
+            <td>{typeof variant.vendor_price === 'number' ? vendorMoney(variant.vendor_price, 'INR') : variant.vendor_price ?? '—'}</td>
+            <td>{typeof variant.suggested_price === 'number' ? vendorMoney(variant.suggested_price, 'INR') : variant.suggested_price ?? '—'}</td>
+            <td>{variant.weight ?? '—'}</td><td>{variant.is_active ? 'Yes' : 'No'}</td>
+          </tr>)}
+        </VendorTable> : <VendorEmpty>No variants recorded.</VendorEmpty>}
+      </section>
+      <section className="admin-panel admin-vendor-panel">
+        <header><h2>Review and resubmission history</h2></header>
+        {data.history.length ? <VendorTable columns={['Event', 'Status', 'Topics and reason', 'Actor ID', 'Recorded']}>
+          {data.history.map(event => <tr key={event.id}>
+            <td>{event.event.replaceAll('_', ' ')}</td>
+            <td>{[event.from_status, event.to_status].filter(Boolean).join(' → ').replaceAll('_', ' ')}</td>
+            <td className="admin-vendor-breakable">{event.correction_topics.map(topic => correctionLabels[topic]).join(', ')}
+              {event.note && <div>{event.note}</div>}</td>
+            <td className="admin-vendor-breakable">{event.actor_id ?? '—'}</td><td>{vendorDate(event.occurred_at)}</td>
+          </tr>)}
+        </VendorTable> : <VendorEmpty>No dataset history recorded.</VendorEmpty>}
+      </section>
+      <DatasetCatalogueLinks submissionId={id} status={String(product.approval_status)} />
+      <Details title="Stock movements" headings={['Recorded', 'Quantity change', 'Reason', 'Variant']}
+        fields={['created_at', 'quantity_delta', 'reason', 'variant_id']} records={data.stock_history} />
     </>}
   </>
 }

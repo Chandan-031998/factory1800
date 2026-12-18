@@ -261,3 +261,72 @@
 .admin-assignment-card legend{font-weight:650;padding:0 8px}
 .admin-assignment-card .admin-table-wrap{margin:12px 0}
 .admin-assignment-card>.admin-button{margin-top:12px}
+
+.admin-dataset-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.admin-dataset-filters form { align-items: end; }
+.admin-dataset-filters .admin-field { min-width: 120px; }
+.admin-dataset-filters form input { width: min(265px, 100%); }
+.admin-dataset-table td { vertical-align: top; white-space: normal; min-width: 100px; }
+.admin-dataset-table small,
+.admin-dataset-card small { display: block; color: var(--admin-muted); margin-top: 4px; }
+.admin-dataset-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-dataset-row-actions .admin-button { white-space: normal; }
+.admin-dataset-thumb {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+}
+.admin-dataset-media-state { display: block; color: var(--admin-muted); font-size: 12px; }
+.admin-dataset-grid,
+.admin-dataset-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr)); gap: 12px; }
+.admin-dataset-card { display: grid; align-content: start; gap: 10px; padding: 14px; min-width: 0; overflow-wrap: anywhere; }
+.admin-dataset-card .admin-dataset-thumb { width: 100%; height: 165px; }
+.admin-dataset-gallery { margin: 12px 0; }
+.admin-dataset-media-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-dataset-media-card span { color: var(--admin-muted); font-size: 12px; }
+.admin-dataset-preview-tile {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 144px;
+  border: 1px solid var(--admin-line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.admin-dataset-preview-tile .admin-dataset-thumb { width: 100%; height: 142px; border: none; }
+.admin-dataset-corrections { display: grid; gap: 8px; border: 1px solid var(--admin-line); }
+.admin-vendor-dialog.admin-dataset-fullscreen {
+  width: calc(100vw - 16px);
+  max-width: none;
+  height: calc(100dvh - 16px);
+  max-height: none;
+  overflow-wrap: anywhere;
+}
+.admin-dataset-fullscreen img,
+.admin-dataset-fullscreen video { max-height: calc(100dvh - 165px); }
+
+.admin-catalogue-source-record {
+  border-bottom: 1px solid var(--admin-line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
