@@ -44,7 +44,7 @@ export type VendorListRow = VendorAccount & {
   requirements: string[] | null
 }
 
-type ReviewedDocument = {
+export type ReviewedDocument = {
   id: string
   document_type: string
   status: 'pending' | 'verified' | 'rejected'
@@ -54,6 +54,15 @@ type ReviewedDocument = {
   reviewed_at: string | null
   review_note: string | null
   preview_available: boolean
+  mime_type?: string | null
+  size_bytes?: string | null
+  expires_on?: string | null
+  expiry_required?: boolean
+  category_request_id?: string | null
+  request_reference?: string | null
+  replaces_document_id?: string | null
+  replaced_by?: string | null
+  history?: { action: string; date: string; status: string | null; note: string | null }[]
 }
 
 export type VendorProfile = {

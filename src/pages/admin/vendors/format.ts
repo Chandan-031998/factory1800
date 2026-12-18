@@ -27,3 +27,20 @@ export const fulfilmentLabels: Record<string,string> = {
   ready_to_ship:'Ready for pickup',shipped:'Shipped',delivered:'Delivered',
   cancelled:'Cancelled',returned:'Returned',
 }
+
+export function vendorPage(value: string | null) {
+  const page = Number(value)
+  return Number.isInteger(page) && page >= 1 && page <= 100000 ? page : 1
+}
+
+export function vendorDocumentState(status: string, expiry: string | null | undefined, today = vendorDateInput(new Date())) {
+  return status === 'verified' && expiry && expiry < today ? 'expired' : status
+}
+
+export function vendorFileMetadata(mime: string | null | undefined, bytes: string | null | undefined) {
+  const size = Number(bytes)
+  const label = bytes && Number.isSafeInteger(size) && size > 0
+    ? new Intl.NumberFormat('en-IN', { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 }).format(Math.max(0.1, size / 1000))
+    : null
+  return [mime, label].filter(Boolean).join(' · ')
+}

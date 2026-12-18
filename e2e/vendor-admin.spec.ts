@@ -54,6 +54,8 @@ async function mockVendorReview(page: Page, roles: string[] = ['admin'], complet
       categories:complete?[{id:categoryId,name:'Fixture category',is_active:true,approved_at:categoryApproved?vendor.created_at:null}]:[],
     }
     else if (path.endsWith('/rpc/admin_vendor_evidence_queue')) body={count:0,rows:[]}
+    else if (path.endsWith('/rpc/admin_vendor_documents')) body={count:0,rows:[]}
+
     else if (path.endsWith('/rpc/admin_vendor_category_verification')) body={
       categories:complete||existingApproved?[{
         id:categoryId,name:'Fixture category',approved_at:categoryApproved?vendor.created_at:null,

@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, ExternalLink } from 'lucide-react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import {
   vendorAdmin, vendorQueryKey, type CategoryVerification, type EvidenceAction, type VendorAction, type VendorProfile,
 } from '../../../services/vendorAdmin'
 import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorLogo, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
-import { vendorDate, vendorDateInput } from './format'
+import { vendorDate, vendorDateInput, vendorDocumentState, vendorFileMetadata } from './format'
 import { VendorCategoryReview } from './VendorCategoryReview'
 
 const tabs = {
@@ -40,7 +40,7 @@ const evidenceActions = {
 type Action = { operation: VendorAction } | { operation: EvidenceAction; evidence: string; expiryRequired?: boolean }
 type Tab = keyof typeof tabs
 
-function ReviewDialog({ vendor, action, close }: { vendor: string; action: Action; close: () => void }) {
+export function ReviewDialog({ vendor, action, close }: { vendor: string; action: Action; close: () => void }) {
   const client = useQueryClient()
   const [note,setNote] = useState('')
   const [expiresOn,setExpiresOn] = useState('')
@@ -94,7 +94,7 @@ function ReviewDialog({ vendor, action, close }: { vendor: string; action: Actio
   </VendorDialog>
 }
 
-function DocumentDialog({ document, close }: { document: VendorProfile['documents'][number]; close: () => void }) {
+export function DocumentDialog({ document, close }: { document: VendorProfile['documents'][number]; close: () => void }) {
   const [error,setError] = useState('')
   const [downloading,setDownloading] = useState(false)
   const preview = useQuery({
@@ -161,28 +161,38 @@ function ProfileContent({ profile, tab, verification, setAction, setPreview, ope
     ['Store name',account.store_name],['Business type',account.business_type],['Description',account.business_description],
     ['Website',account.website_url],['Year established',account.year_established],['Requested categories',categories.map(item=>item.name).join(', ') || null],
   ]} />
-  if (tab==='categories') return verification
-    ? <VendorCategoryReview categories={verification.categories} review={setAction} openDocuments={openDocuments} />
-    : null
+  if (tab==='categories') return <>
+    <div className="admin-vendor-actions"><Link className="admin-button" to={`/admin/vendors/categories?vendor=${account.id}`}>Category requests</Link></div>
+    {verification && <VendorCategoryReview categories={verification.categories} review={setAction} openDocuments={openDocuments} />}
+  </>
   if (tab==='addresses') return addresses.length ? <VendorTable columns={['Type','Address','City','State','Postcode','Country']}>
     {addresses.map(item=><tr key={item.id}><td>{item.address_type}</td><td>{[item.address_line1,item.address_line2].filter(Boolean).join(', ')}</td>
       <td>{item.city}</td><td>{item.state??'—'}</td><td>{item.postal_code}</td><td>{item.country}</td></tr>)}
   </VendorTable> : <VendorEmpty>No addresses were submitted.</VendorEmpty>
-  if (tab==='documents') return documents.length ? <VendorTable columns={['Type','File','Uploaded','Status','Expiry','Reviewed','Notes','Actions']}>
+  if (tab==='documents') return documents.length ? <VendorTable columns={['Type and scope','File','Uploaded','Status','Expiry','Reviewed','Notes and versions','Actions']}>
     {documents.map(item=>{
       const review = verification?.documents[item.id]
-      const missingExpiry = item.status==='verified' && review?.expiry_required && !review.expires_on
-      return <tr key={item.id}>
-      <td>{item.document_type}</td><td>{item.filename}</td><td>{vendorDate(item.created_at)}</td>
-      <td><VendorStatusBadge status={review?.expired?'expired':item.status} /></td>
-      <td>{vendorDate(review?.expires_on ?? null)}</td><td>{vendorDate(item.reviewed_at)}<div>{item.reviewed_by}</div></td>
-      <td>{item.review_note||'—'}</td>
+      const expiry = item.expires_on ?? review?.expires_on ?? null
+      const expiryRequired = item.expiry_required ?? review?.expiry_required
+      const missingExpiry = item.status==='verified' && expiryRequired && !expiry
+      return <tr key={item.id} id={`document-${item.id}`}>
+      <td>{item.document_type}<div>{item.category_request_id
+        ? <Link to={`/admin/vendors/categories/${item.category_request_id}`}>{item.request_reference || 'Category request'}</Link> : 'Account'}</div></td>
+      <td>{item.filename}<div>{vendorFileMetadata(item.mime_type, item.size_bytes)}</div></td><td>{vendorDate(item.created_at)}</td>
+      <td><VendorStatusBadge status={vendorDocumentState(item.status, expiry)} /></td>
+      <td>{vendorDate(expiry)}</td><td>{vendorDate(item.reviewed_at)}<div>{item.reviewed_by}</div></td>
+      <td>{item.review_note || '—'}
+        {item.replaces_document_id && <div><a href={`#document-${item.replaces_document_id}`}>Previous document</a></div>}
+        {item.replaced_by && <div><a href={`#document-${item.replaced_by}`}>Replacement document</a></div>}
+        {!!item.history?.length && <details><summary>Review history</summary><ul>{item.history.map((entry, index) =>
+          <li key={index}>{entry.action.replace(/^vendor\./, '').replaceAll('_', ' ')} · {vendorDate(entry.date)}{entry.note && ` · ${entry.note}`}</li>)}</ul></details>}
+      </td>
       <td><div className="admin-vendor-actions">
         {item.preview_available
           ? <button className="admin-button" onClick={()=>setPreview(item)}>Preview or download</button>
           : <span>Private file unavailable</span>}
         {review?.can_review && (item.status==='pending' || missingExpiry) && item.preview_available && <button className="admin-button"
-          onClick={()=>setAction({operation:'verify_document',evidence:item.id,expiryRequired:review.expiry_required})}>{missingExpiry?'Record expiry':'Verify'}</button>}
+          onClick={()=>setAction({operation:'verify_document',evidence:item.id,expiryRequired})}>{missingExpiry?'Record expiry':'Verify'}</button>}
         {review?.can_review && item.status!=='rejected' && <>
           <button className="admin-button" onClick={()=>setAction({operation:'reject_document',evidence:item.id})}>Reject</button>
           <button className="admin-button" onClick={()=>setAction({operation:'replace_document',evidence:item.id})}>Request replacement</button>
@@ -206,6 +216,7 @@ function ProfileContent({ profile, tab, verification, setAction, setPreview, ope
 export default function VendorProfilePage() {
   const { id = '' } = useParams()
   const [params,setParams] = useSearchParams()
+  const { hash } = useLocation()
   const [action,setAction] = useState<Action|null>(null)
   const [preview,setPreview] = useState<VendorProfile['documents'][number]|null>(null)
   const valid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)
@@ -219,6 +230,10 @@ export default function VendorProfilePage() {
     enabled:valid && reviewingEvidence,
     retry:false,
   })
+  useEffect(() => {
+    if (tab !== 'documents' || !profile.data || !hash.startsWith('#document-')) return
+    window.document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'nearest' })
+  }, [hash, profile.data, tab])
   if (!valid) return <><VendorHeading title="Vendor profile" /><VendorEmpty>Vendor ID is invalid.</VendorEmpty></>
   if (profile.isLoading) return <><VendorHeading title="Vendor profile" /><VendorLoading /></>
   if (profile.isError) return <><VendorHeading title="Vendor profile">
@@ -227,6 +242,10 @@ export default function VendorProfilePage() {
 
   if (!profile.data) return null
   const { account, requirements } = profile.data
+  const documentFromLink = tab === 'documents'
+    ? profile.data.documents.find(item => item.id === params.get('document') && item.preview_available)
+    : undefined
+  const activePreview = preview ?? documentFromLink
   const actions: VendorAction[] = account.status==='pending_verification' && account.onboarding_completed
     ? ['start','corrections','reject'] : account.status==='under_review'
       ? ['approve','corrections','reject'] : account.status==='approved'
@@ -267,6 +286,9 @@ export default function VendorProfilePage() {
       </div>}
     </section>
     {action && <ReviewDialog vendor={id} action={action} close={()=>setAction(null)} />}
-    {preview && <DocumentDialog document={preview} close={()=>setPreview(null)} />}
+    {activePreview && <DocumentDialog key={activePreview.id} document={activePreview} close={()=>{
+      setPreview(null)
+      if (documentFromLink) setParams({tab:'documents'}, {replace:true})
+    }} />}
   </>
 }

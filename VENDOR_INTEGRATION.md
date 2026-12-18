@@ -235,3 +235,7 @@ Use the [Phase 2 Vendor contract](FACTORY1800_PHASE2_VENDOR_CONTRACT.md) for the
 ## Phase 3 commercial supplier quotation addendum
 
 Use the [Phase 3 Vendor contract](FACTORY1800_PHASE3_VENDOR_CONTRACT.md) for the distinct bilateral catalogue negotiation workflow, immutable sent versions, confirmation requirements, and scoped document rendering. Keep Custom Studio supplier and customer quotations on their previous contracts. The [Phase 3 implementation report](FACTORY1800_PHASE3_IMPLEMENTATION_REPORT.md) records local validation and the outstanding shared release gate.
+
+## Phase 4 category expansion, onboarding and private verification
+
+Use the [Phase 4 Vendor contract](FACTORY1800_PHASE4_VENDOR_CONTRACT.md) for the post-approval category request API, version and decision history, onboarding submission and account status, and private document registration and replacement. Expansion approval writes the existing exact `vendor_categories` grant. Initial category selection and legacy review remain available. Seller notification destinations are `/category-requests/:id`, `/documents?document=:id` and `/onboarding`. The [Phase 4 implementation report](FACTORY1800_PHASE4_IMPLEMENTATION_REPORT.md) records verification and release dependencies.

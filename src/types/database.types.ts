@@ -205,6 +205,17 @@ export type Database = {
       admin_vendor_queue_count: { Args: Record<never, never>; Returns: number }
       admin_vendor_overview: { Args: { from_date: string; to_date: string }; Returns: Json }
       admin_vendor_list: { Args: { q?: string; wanted_status?: string | null; category?: string | null; business_kind?: string | null; registered_from?: string | null; registered_to?: string | null; sort_by?: string; page_number?: number; page_size?: number; review_queue?: boolean }; Returns: Json }
+      admin_vendor_documents: { Args: { target?: string | null; page_number?: number }; Returns: Json }
+      vendor_category_request_list: { Args: { side: string; supplier?: string | null; status_filter?: string | null; category?: string | null; search?: string; from_date?: string | null; to_date?: string | null; page_number?: number }; Returns: Json }
+      vendor_category_request_detail: { Args: { target: string; side: string }; Returns: Json }
+      vendor_category_request_command: { Args: { target: string | null; supplier: string; category: string; side: string; action: string; expected_revision: number; request_id: string; body?: Json }; Returns: Json }
+      vendor_category_permissions: { Args: { target: string }; Returns: Json }
+      vendor_documents_status: { Args: { target: string }; Returns: Json }
+      vendor_document_location: { Args: { target: string; evidence: string }; Returns: Json }
+      vendor_register_document: { Args: { target: string; document_type: string; storage_path: string; request_id: string; category_request?: string | null; replaces?: string | null }; Returns: Json }
+      vendor_verification_storage: { Args: { target: string }; Returns: Json }
+      vendor_onboarding_status: { Args: { target: string }; Returns: Json }
+      vendor_submit_onboarding: { Args: { target: string; expected_updated_at: string; request_id: string }; Returns: Json }
       admin_vendor_profile: { Args: { target: string }; Returns: Json }
       admin_vendor_document_location: { Args: { evidence: string }; Returns: Json }
       admin_vendor_evidence_queue: { Args: { evidence_type: string; page_number?: number; page_size?: number }; Returns: Json }

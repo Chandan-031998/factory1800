@@ -12,6 +12,9 @@ const AdminOverview=lazy(()=>import('./pages/admin/AdminOverview')),AdminProduct
 const VendorOverview = lazy(() => import('./pages/admin/vendors/VendorOverview'))
 const VendorDirectory = lazy(() => import('./pages/admin/vendors/VendorDirectory'))
 const VendorEvidence = lazy(() => import('./pages/admin/vendors/VendorEvidence'))
+const VendorCategoryRequests = lazy(() => import('./pages/admin/vendors/VendorCategoryRequests'))
+const VendorCategoryRequest = lazy(() => import('./pages/admin/vendors/VendorCategoryRequest'))
+const VendorDocuments = lazy(() => import('./pages/admin/vendors/VendorDocuments'))
 const VendorProfile = lazy(() => import('./pages/admin/vendors/VendorProfile'))
 
 const VendorSettings = lazy(() => import('./pages/admin/vendors/VendorSettings'))
@@ -83,8 +86,10 @@ export default function App() {
       <Route path="dashboard" element={<VendorOverview/>}/>
       <Route path="assignments" element={<AdminProducts/>}/>
       <Route path="approvals" element={<VendorDirectory reviewQueue/>}/>
-      <Route path="documents" element={<VendorEvidence type="documents"/>}/>
-      <Route path="categories" element={<VendorEvidence type="categories"/>}/>
+      <Route path="documents" element={<VendorDocuments/>}/>
+      <Route path="categories" element={<VendorCategoryRequests/>}/>
+      <Route path="categories/legacy" element={<VendorEvidence type="categories"/>}/>
+      <Route path="categories/:id" element={<VendorCategoryRequest/>}/>
       <Route path="products" element={<VendorDatasets/>}/>
       <Route path="inventory" element={<VendorDatasets inventory/>}/>
       <Route path="quotations" element={<CommercialQuotes/>}/>
