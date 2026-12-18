@@ -231,3 +231,7 @@ The Phase 14C corrections were tested in disposable SQL models with current role
 ## Phase 2 catalogue source and inventory addendum
 
 Use the [Phase 2 Vendor contract](FACTORY1800_PHASE2_VENDOR_CONTRACT.md) for the source-link RPCs, supplier-visible history, Vendor submission list/read scope, and the recommended reasoned per-variant stock adjustment. `confirm_catalog_assignment` retains its existing full-set behavior for older clients and initial confirmation. Upgraded Seller Central clients use the new delta RPC for ongoing changes. The [implementation report](FACTORY1800_PHASE2_IMPLEMENTATION_REPORT.md) records migration and validation status.
+
+## Phase 3 commercial supplier quotation addendum
+
+Use the [Phase 3 Vendor contract](FACTORY1800_PHASE3_VENDOR_CONTRACT.md) for the distinct bilateral catalogue negotiation workflow, immutable sent versions, confirmation requirements, and scoped document rendering. Keep Custom Studio supplier and customer quotations on their previous contracts. The [Phase 3 implementation report](FACTORY1800_PHASE3_IMPLEMENTATION_REPORT.md) records local validation and the outstanding shared release gate.

@@ -16,6 +16,7 @@ const VendorProfile = lazy(() => import('./pages/admin/vendors/VendorProfile'))
 
 const VendorSettings = lazy(() => import('./pages/admin/vendors/VendorSettings'))
 const VendorDatasets = lazy(() => import('./pages/admin/vendors/VendorDatasets'))
+const CommercialQuotes = lazy(() => import('./pages/admin/vendors/CommercialQuotes'))
 const VendorOperations = lazy(() => import('./pages/admin/vendors/VendorOperations'))
 const VendorProductDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorProductDetail })))
 const VendorOrderDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorOrderDetail })))
@@ -86,7 +87,12 @@ export default function App() {
       <Route path="categories" element={<VendorEvidence type="categories"/>}/>
       <Route path="products" element={<VendorDatasets/>}/>
       <Route path="inventory" element={<VendorDatasets inventory/>}/>
-      {(Object.keys(operations) as OperationalResource[]).map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
+      <Route path="quotations" element={<CommercialQuotes/>}/>
+      <Route path="quotations/new" element={<CommercialQuotes mode="new"/>}/>
+      <Route path="quotations/:id" element={<CommercialQuotes mode="detail"/>}/>
+      <Route path="quotations/:id/print/:version" element={<CommercialQuotes mode="print"/>}/>
+      <Route path="quotations/legacy" element={<VendorOperations resource="quotations"/>}/>
+      {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
       <Route path="products/:id" element={<VendorProductDetail/>}/>
       <Route path="orders/:id" element={<VendorOrderDetail/>}/>
       <Route path="support/:id" element={<VendorSupportDetail/>}/>

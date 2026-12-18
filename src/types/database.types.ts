@@ -145,6 +145,11 @@ export type Database = {
 
       admin_catalog_vendor_choices: {Args:{product_ids:string[];search?:string};Returns:{id:string;store_name:string}[]}
       admin_catalog_assignment_vendors: {Args:Record<never,never>;Returns:{id:string;store_name:string}[]}
+      commercial_quote_list: {Args:{side:string;supplier?:string|null;tab?:string;search?:string;from_date?:string|null;to_date?:string|null;page_number?:number};Returns:Json}
+      commercial_quote_detail: {Args:{target:string;side:string;supplier?:string};Returns:Json}
+      commercial_quote_products: {Args:{supplier:string;side:string;search?:string};Returns:Json}
+      commercial_quote_command: {Args:{target:string|null;supplier:string;side:string;action:string;expected_revision:number;expected_version:string|null;request_id:string;body:Json};Returns:Json}
+      commercial_quote_review_context: {Args:{target:string;line_id:string};Returns:Json}
       admin_catalogue_source_options: {Args:{submission:string};Returns:Json}
       admin_catalogue_sources: {Args:{product?:string;submission?:string};Returns:Json}
       admin_link_catalogue_source: {Args:{product:string;submission:string;approved_event:string;selected_media:string[];expected_source:string|null;reason?:string};Returns:string}

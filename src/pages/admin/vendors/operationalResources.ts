@@ -13,7 +13,7 @@ export const operations = {
       ['expected_delivery_date','Expected delivery','date'],['status','Status','status'],['created_at','Created','date']],
   },
   quotations: {
-    title: 'Quotations',
+    title: 'Legacy custom-request quotations',
     columns: [['id','Quotation ID'],['custom_request_id','Request ID'],['proposed_customer_price','Proposed price','money'],
       ['estimated_delivery_days','Delivery days'],['valid_until','Valid until','date'],['status','Status','status']],
   },
