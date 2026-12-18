@@ -66,12 +66,20 @@ export type ReviewedDocument = {
 }
 
 export type VendorProfile = {
-  account: VendorAccount & { reviewed_at: string | null; approved_at: string | null; verification_remarks: string | null }
+  account: VendorAccount & { reviewed_at: string | null; approved_at: string | null; verification_remarks: string | null; banner_url: string | null }
   requirements: string[]
   categories: { id: string; name: string; is_active: boolean; approved_at: string | null }[]
-  addresses: { id: string; address_type: string; address_line1: string; address_line2: string | null; city: string; state: string | null; postal_code: string; country: string }[]
+  addresses: {
+    id: string; address_type: string; address_line1: string; address_line2: string | null; city: string
+    state: string | null; postal_code: string; country: string; landmark: string | null
+    contact_name: string | null; contact_number: string | null
+  }[]
   documents: ReviewedDocument[]
-  bank_accounts: { id: string; account_holder_name: string; bank_name: string; branch: string | null; account_on_file: boolean }[]
+  bank_accounts: {
+    id: string; account_holder_name: string; bank_name: string; branch: string | null; account_on_file: boolean
+    status?: 'pending' | 'verified' | 'rejected' | null; masked_account_number?: string | null
+  }[]
+  memberships?: { user_id: string; role: 'owner' | 'member'; created_at: string; is_account_creator: boolean }[] | null
   agreements: { id: string; agreement_version: string; accepted_at: string }[]
   activity: { id: number; action: string; note: string | null; actor_id: string | null; created_at: string }[]
 }

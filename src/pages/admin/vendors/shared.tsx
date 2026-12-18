@@ -3,12 +3,14 @@ import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabaseConfiguration } from '../../../lib/supabase'
 import { vendorStatusLabels, type VendorStatus } from '../../../services/vendorAdmin'
 
-export function VendorLogo({ url }: { url: string | null }) {
-  if (!url || !supabaseConfiguration.url) return null
-  if (!URL.canParse(url, supabaseConfiguration.url)) return null
+export function VendorLogo({ url, banner = false, fallback = null }: {
+  url: string | null; banner?: boolean; fallback?: ReactNode
+}) {
+  if (!url || !supabaseConfiguration.url) return fallback
+  if (!URL.canParse(url, supabaseConfiguration.url)) return fallback
   const image = new URL(url, supabaseConfiguration.url)
-  if (image.origin !== new URL(supabaseConfiguration.url).origin || !image.pathname.startsWith('/storage/v1/object/public/')) return null
-  return <img src={image.href} className="admin-vendor-logo" alt="" loading="lazy" referrerPolicy="no-referrer" />
+  if (image.origin !== new URL(supabaseConfiguration.url).origin || !image.pathname.startsWith('/storage/v1/object/public/')) return fallback
+  return <img src={image.href} className={banner ? "admin-vendor-banner" : "admin-vendor-logo"} alt="" loading="lazy" referrerPolicy="no-referrer" />
 }
 
 export function VendorStatusBadge({ status }: { status: string }) {

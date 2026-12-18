@@ -50,6 +50,14 @@ export default function VendorSettings() {
   const settings = useQuery({queryKey:[...vendorQueryKey,'storage'],queryFn:vendorStorageSettings,retry:false})
   return <>
     <VendorHeading title="Vendor Settings"><VendorRefresh refresh={()=>void settings.refetch()} fetching={settings.isFetching} /></VendorHeading>
+    <section className="admin-panel admin-vendor-panel" aria-labelledby="vendor-account-review">
+      <header><h2 id="vendor-account-review">Vendor account review</h2></header>
+      <div className="admin-vendor-actions">
+        <Link className="admin-button" to="/admin/vendors">All Vendors</Link>
+        <Link className="admin-button" to="/admin/vendors/approvals">Pending Approvals</Link>
+        <Link className="admin-button" to="/admin/vendors/documents">Document Verification</Link>
+      </div>
+    </section>
     {settings.isLoading&&<VendorLoading />}
     {settings.isError&&<p className="admin-error" role="alert">{settings.error.message}</p>}
     {settings.data&&<section className="admin-panel admin-vendor-panel">

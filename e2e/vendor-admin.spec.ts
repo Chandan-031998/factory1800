@@ -16,7 +16,7 @@ const user = {
 const vendor = {
   id: vendorId, store_name: 'Fixture Store', business_name: 'Fixture Business', owner_name: 'Fixture Owner',
   status: 'pending_verification', created_at: '2026-12-01T00:00:00Z', submitted_at: null, onboarding_completed: true,
-  onboarding_step: 7, categories: [], document_count: 0, requirements: ['Upload business verification documents'],
+  onboarding_step: 7, categories: [], document_count: 0, products: 0, orders: 0, earnings: [], requirements: ['Upload business verification documents'],
 }
 
 async function mockVendorReview(page: Page, roles: string[] = ['admin'], complete = false, existingApproved = false, requiresMfa = false) {
@@ -48,13 +48,19 @@ async function mockVendorReview(page: Page, roles: string[] = ['admin'], complet
     else if (path.endsWith('/rpc/admin_vendor_profile')) body={
       account:{...vendor,status},requirements:complete
         ? [...(!verified?['Verify document']:[]),...(!categoryApproved?['Approve category']:[])] : vendor.requirements,
-      addresses:[],agreements:[],bank_accounts:[],activity:[],
+      addresses:[{id:'address-fixture',address_type:'pickup',address_line1:'12 Test Road',city:'Mysuru',
+        postal_code:'570001',country:'IN',landmark:'Warehouse gate',contact_name:'Pickup contact',contact_number:'1234567890'}],
+      agreements:[],activity:[],
+      bank_accounts:[{id:'bank-fixture',account_holder_name:'Fixture Owner',bank_name:'Fixture Bank',
+        account_on_file:true,masked_account_number:'••••1234',status:'pending'}],
+      memberships:[{user_id:user.id,role:'owner',is_account_creator:true,created_at:vendor.created_at}],
       documents:complete?[{id:documentId,document_type:'identity',status:verified?'verified':'pending',
         filename:'identity.pdf',created_at:vendor.created_at,preview_available:true}]:[],
       categories:complete?[{id:categoryId,name:'Fixture category',is_active:true,approved_at:categoryApproved?vendor.created_at:null}]:[],
     }
     else if (path.endsWith('/rpc/admin_vendor_evidence_queue')) body={count:0,rows:[]}
     else if (path.endsWith('/rpc/admin_vendor_documents')) body={count:0,rows:[]}
+    else if (path.endsWith('/rpc/admin_vendor_storage_settings')) body={documents:null,media:null,private_buckets:[]}
 
     else if (path.endsWith('/rpc/admin_vendor_category_verification')) body={
       categories:complete||existingApproved?[{
@@ -189,7 +195,7 @@ test('an admin reviews signed evidence and confirms a complete vendor approval',
   await page.getByRole('button',{name:'Verify',exact:true}).click()
   await page.getByRole('dialog').getByRole('button',{name:'Verify document',exact:true}).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await page.getByRole('navigation',{name:'Vendor profile sections'}).getByRole('button',{name:'Categories',exact:true}).click()
+  await page.getByRole('navigation',{name:'Vendor profile sections'}).getByRole('button',{name:'Category permissions',exact:true}).click()
   await page.getByRole('button',{name:'Approve category',exact:true}).click()
   await page.getByRole('dialog').getByRole('button',{name:'Approve category',exact:true}).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -224,3 +230,30 @@ for (const width of [390,1440]) {
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   })
 }
+
+
+test('Vendor Settings links to the existing account profile and scoped review tabs', async ({page})=>{
+  const mutations = await mockVendorReview(page,['admin'],true,true)
+  await page.goto('/admin/vendors/settings')
+  const settings = page.getByRole('region',{name:'Vendor account review'})
+  await settings.getByRole('link',{name:'All Vendors'}).click()
+  await page.getByRole('link',{name:'View vendor'}).click()
+  const tabs = page.getByRole('navigation',{name:'Vendor profile sections'})
+  await expect(page.getByRole('heading',{name:'Account status',exact:true})).toBeVisible()
+  await tabs.getByRole('button',{name:'Business profile'}).click()
+  await expect(page.getByRole('region',{name:'Business profile'}).getByText('Fixture Business',{exact:true})).toBeVisible()
+  await tabs.getByRole('button',{name:'Addresses'}).click()
+  await expect(page.getByRole('cell',{name:'Pickup contact'})).toBeVisible()
+  await expect(page.getByRole('cell',{name:'1234567890'})).toBeVisible()
+  await tabs.getByRole('button',{name:'Banking status'}).click()
+  await expect(page.getByRole('cell',{name:'••••1234'})).toBeVisible()
+  await expect(page.getByRole('cell',{name:'pending',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Review verification documents'}).click()
+  await expect(page.getByRole('heading',{name:'Documents',exact:true})).toBeVisible()
+  await tabs.getByRole('button',{name:'Membership'}).click()
+  await expect(page.getByRole('cell',{name:'Owner',exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Invite member'})).toHaveCount(0)
+  await tabs.getByRole('button',{name:'Account history'}).click()
+  await expect(page.getByText('No account activity has been recorded.')).toBeVisible()
+  expect(mutations).toEqual([])
+})

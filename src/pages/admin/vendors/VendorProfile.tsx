@@ -10,14 +10,15 @@ import { vendorDate, vendorDateInput, vendorDocumentState, vendorFileMetadata } 
 import { VendorCategoryReview } from './VendorCategoryReview'
 
 const tabs = {
-  overview: 'Overview',
-  business: 'Business Information',
-  categories: 'Categories',
+  overview: 'Account status',
+  business: 'Business profile',
+  categories: 'Category permissions',
   addresses: 'Addresses',
   documents: 'Documents',
-  bank: 'Bank Details',
+  bank: 'Banking status',
+  membership: 'Membership',
   agreements: 'Agreements',
-  activity: 'Activity History',
+  activity: 'Account history',
 } as const
 
 const accountActions = {
@@ -150,24 +151,29 @@ function ProfileContent({ profile, tab, verification, setAction, setPreview, ope
   setPreview: (value: VendorProfile['documents'][number]) => void
   openDocuments: () => void
 }) {
-  const { account, addresses, documents, categories, agreements, bank_accounts, activity } = profile
+  const { account, addresses, documents, categories, agreements, bank_accounts, memberships, activity } = profile
   if (tab==='overview') return <Fields values={[
-    ['Vendor ID',account.id],['Account owner',account.owner_name],['Registration date',vendorDate(account.created_at)],
+    ['Status',<VendorStatusBadge status={account.status} />],['Vendor ID',account.id],['Account owner',account.owner_name],['Registration date',vendorDate(account.created_at)],
     ['Submission date',vendorDate(account.submitted_at)],['Onboarding',account.onboarding_completed?'Submitted':`Step ${account.onboarding_step} of 7`],
     ['Last reviewed',vendorDate(account.reviewed_at)],['Approved',vendorDate(account.approved_at)],['Latest review remarks',account.verification_remarks],
   ]} />
   if (tab==='business') return <Fields values={[
     ['Owner',account.owner_name],['Email',account.business_email],['Phone',account.business_phone],['Business name',account.business_name],
     ['Store name',account.store_name],['Business type',account.business_type],['Description',account.business_description],
-    ['Website',account.website_url],['Year established',account.year_established],['Requested categories',categories.map(item=>item.name).join(', ') || null],
+    ['Website',account.website_url],['Year established',account.year_established],
+    ['Store logo',<VendorLogo url={account.logo_url} fallback="—" />],
+    ['Store banner',<VendorLogo url={account.banner_url} banner fallback="—" />],
+    ['Requested categories',categories.map(item=>item.name).join(', ') || null],
   ]} />
   if (tab==='categories') return <>
     <div className="admin-vendor-actions"><Link className="admin-button" to={`/admin/vendors/categories?vendor=${account.id}`}>Category requests</Link></div>
     {verification && <VendorCategoryReview categories={verification.categories} review={setAction} openDocuments={openDocuments} />}
   </>
-  if (tab==='addresses') return addresses.length ? <VendorTable columns={['Type','Address','City','State','Postcode','Country']}>
-    {addresses.map(item=><tr key={item.id}><td>{item.address_type}</td><td>{[item.address_line1,item.address_line2].filter(Boolean).join(', ')}</td>
-      <td>{item.city}</td><td>{item.state??'—'}</td><td>{item.postal_code}</td><td>{item.country}</td></tr>)}
+  if (tab==='addresses') return addresses.length ? <VendorTable columns={['Type','Address','City','State','Postcode','Country','Contact','Contact number']}>
+    {addresses.map(item=><tr key={item.id}><td>{item.address_type}</td><td>{[item.address_line1,item.address_line2].filter(Boolean).join(', ')}
+      {item.landmark && <div>{item.landmark}</div>}</td>
+      <td>{item.city}</td><td>{item.state??'—'}</td><td>{item.postal_code}</td><td>{item.country}</td>
+      <td>{item.contact_name??'—'}</td><td>{item.contact_number??'—'}</td></tr>)}
   </VendorTable> : <VendorEmpty>No addresses were submitted.</VendorEmpty>
   if (tab==='documents') return documents.length ? <VendorTable columns={['Type and scope','File','Uploaded','Status','Expiry','Reviewed','Notes and versions','Actions']}>
     {documents.map(item=>{
@@ -201,16 +207,33 @@ function ProfileContent({ profile, tab, verification, setAction, setPreview, ope
     </tr>
     })}
   </VendorTable> : <VendorEmpty>No documents were uploaded for this vendor.</VendorEmpty>
-  if (tab==='bank') return bank_accounts.length ? <VendorTable columns={['Account holder','Bank','Branch','Account number']}>
-    {bank_accounts.map(item=><tr key={item.id}><td>{item.account_holder_name}</td><td>{item.bank_name}</td><td>{item.branch??'—'}</td><td>{item.account_on_file?'•••• ••••':'—'}</td></tr>)}
-  </VendorTable> : <VendorEmpty>No bank details were submitted.</VendorEmpty>
+  if (tab==='bank') return <>
+    {bank_accounts.length ? <VendorTable columns={['Account holder','Bank','Branch','Account on file','Masked number','Verification status']}>
+      {bank_accounts.map(item=><tr key={item.id}><td>{item.account_holder_name}</td><td>{item.bank_name}</td>
+        <td>{item.branch??'—'}</td><td>{item.account_on_file?'Yes':'No'}</td>
+        <td>{/^••••[0-9]{4}$/.test(item.masked_account_number ?? '') ? item.masked_account_number : '—'}</td>
+        <td>{item.status ? <VendorStatusBadge status={item.status} /> : '—'}</td></tr>)}
+    </VendorTable> : <VendorEmpty>No bank details were submitted.</VendorEmpty>}
+    <div className="admin-vendor-actions admin-vendor-profile-links">
+      <button type="button" className="admin-button" onClick={openDocuments}>Review verification documents</button>
+    </div>
+  </>
+  if (tab==='membership') {
+    if (memberships === null) return <VendorEmpty>An independent Admin can view membership for this account.</VendorEmpty>
+    if (memberships === undefined) return <VendorEmpty>Membership information is unavailable from this environment.</VendorEmpty>
+    return memberships.length ? <VendorTable columns={['User ID','Role','Account creator','Joined']}>
+      {memberships.map(member=><tr key={member.user_id}><td>{member.user_id}</td>
+        <td>{member.role==='owner'?'Owner':'Member'}</td><td>{member.is_account_creator?'Yes':'No'}</td>
+        <td>{vendorDate(member.created_at)}</td></tr>)}
+    </VendorTable> : <VendorEmpty>No membership was recorded for this account.</VendorEmpty>
+  }
   if (tab==='agreements') return agreements.length ? <VendorTable columns={['Agreement version','Accepted']}>
     {agreements.map(item=><tr key={item.id}><td>{item.agreement_version}</td><td>{vendorDate(item.accepted_at)}</td></tr>)}
   </VendorTable> : <VendorEmpty>No agreement acceptance was recorded.</VendorEmpty>
-  return activity.length ? <VendorTable columns={['Action','Admin','Date','Remarks']}>
+  return activity.length ? <VendorTable columns={['Action','Actor','Date','Remarks']}>
     {activity.map(item=><tr key={item.id}><td>{item.action.replace(/^vendor\./,'').replaceAll('_',' ')}</td>
       <td>{item.actor_id??'—'}</td><td>{new Date(item.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</td><td>{item.note??'—'}</td></tr>)}
-  </VendorTable> : <VendorEmpty>No administrative review activity has been recorded.</VendorEmpty>
+  </VendorTable> : <VendorEmpty>No account activity has been recorded.</VendorEmpty>
 }
 
 export default function VendorProfilePage() {

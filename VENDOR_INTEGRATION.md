@@ -274,3 +274,9 @@ Existing contracts cover the projection and read-path transition. Migration 059 
 ## Phase 8C-C6F.1 Rejected onboarding correction
 
 [Migration 059](supabase/migrations/202612180059_vendor_rejected_profile_correction.sql) allows members of their own rejected Vendor to PATCH the existing 057 profile allowlist and makes the Phase 4 `can_edit` flag match that policy. Approval fields, decision history, evidence signing, banking and the creator-only resubmission RPC keep their existing contracts. Stage 057 first, then 059 before enabling rejected core editing in Windows. [Seller onboarding contract](FACTORY1800_PHASE8C_C6F1_SELLER_ONBOARDING_CONTRACT.md) · [Admin implementation and validation](FACTORY1800_PHASE8C_C6F1_ADMIN_IMPLEMENTATION_REPORT.md)
+
+## Phase 8C-3A Vendor account and settings
+
+Use the [Seller account contract](FACTORY1800_PHASE8C3_SELLER_ACCOUNT_CONTRACT.md) and [permission matrix](FACTORY1800_PHASE8C3_ACCOUNT_PERMISSION_MATRIX.md) for explicit profile and address projections, the 059 rejected-account correction, masked banking, verification history/signing and own membership. Migration 060 extends the existing Admin Vendor profile with read-only bank status and membership for independent Admins. Seller grants and existing write endpoints retain their prior constraints.
+
+Approved core profile change requests and staff management require reviewed backend workflows. Persisted notification preference flags are not wired to delivery and remain outside the settings UI until Phase 8C-5. See the [Admin implementation report](FACTORY1800_PHASE8C3_ADMIN_ACCOUNT_IMPLEMENTATION_REPORT.md) for proposals and shared-staging prerequisites.
