@@ -60,8 +60,10 @@ select public.admin_set_vendor_storage('isolated-028-documents','isolated-028-me
 set local "request.jwt.claims" = '{"sub":"a2800000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}';
 insert into storage.objects(bucket_id,name,metadata)
 values('isolated-028-documents',pg_temp.fixture_id(2)::text||'/registration.pdf','{"mimetype":"application/pdf"}');
+reset role;
 insert into public.vendor_documents(id,vendor_id,document_type,storage_path)
 values(pg_temp.fixture_id(31),pg_temp.fixture_id(10),'business_registration_028',pg_temp.fixture_id(2)::text||'/registration.pdf');
+set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"a2800000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select public.admin_review_vendor_evidence(pg_temp.fixture_id(10),pg_temp.fixture_id(31),'verify_document');
 select public.admin_review_vendor_evidence(pg_temp.fixture_id(10),pg_temp.fixture_id(20),'approve_category');
@@ -111,20 +113,23 @@ select pg_temp.expect_category_failure(
   $$insert into storage.objects(bucket_id,name) values('isolated-028-documents',pg_temp.fixture_id(3)::text||'/forged.pdf')$$,'42501');
 insert into storage.objects(bucket_id,name,metadata)
 values('isolated-028-documents',pg_temp.fixture_id(2)::text||'/certificate.pdf','{"mimetype":"application/pdf"}');
+select pg_temp.assert_category_check(exists(select from storage.objects where bucket_id='isolated-028-documents'
+  and name=pg_temp.fixture_id(2)::text||'/certificate.pdf'),'Owner can access the new unregistered upload');
+reset role;
 insert into public.vendor_documents(id,vendor_id,document_type,storage_path)
 values(pg_temp.fixture_id(30),pg_temp.fixture_id(10),'certificate_028',pg_temp.fixture_id(2)::text||'/certificate.pdf');
+set local role authenticated;
 select pg_temp.expect_category_failure(
   $$update public.vendor_documents set expires_on=current_date+10 where id=pg_temp.fixture_id(30)$$,'42501');
 select pg_temp.assert_category_check((
-  select count(*)=1 from storage.objects where bucket_id='isolated-028-documents' and name=pg_temp.fixture_id(2)::text||'/certificate.pdf'
-),'Owner can see their private upload');
+  select count(*)=0 from storage.objects where bucket_id='isolated-028-documents' and name=pg_temp.fixture_id(2)::text||'/certificate.pdf'
+),'Registered uploads are only accessible through the signer');
 set local "request.jwt.claims" = '{"sub":"a2800000-0000-4000-8000-000000000003","role":"authenticated","aal":"aal1"}';
 select pg_temp.assert_category_check((
   select count(*)=0 from storage.objects where bucket_id='isolated-028-documents'
 ),'Other vendor cannot read uploaded certificate');
-select pg_temp.assert_category_check((
-  select count(*)=0 from public.vendor_documents where id=pg_temp.fixture_id(30)
-),'Other vendor cannot read linked document record');
+select pg_temp.expect_category_failure(
+  $$select public.vendor_documents_status(pg_temp.fixture_id(10))$$,'42501');
 select pg_temp.expect_category_failure(
   $$select public.admin_vendor_document_location(pg_temp.fixture_id(30))$$,'42501');
 select pg_temp.expect_category_failure(
@@ -150,9 +155,11 @@ select pg_temp.expect_category_failure(
 select pg_temp.expect_category_failure(
   $$select public.admin_review_vendor_evidence_dated(pg_temp.fixture_id(10),pg_temp.fixture_id(30),'verify_document',null,current_date-2)$$,
   'P0001','requires a current document');
-select pg_temp.assert_category_check(
-  public.admin_vendor_document_location(pg_temp.fixture_id(30))->>'bucket'='isolated-028-documents',
-  'MFA admin can resolve a private evidence object');
+set local role service_role;
+select pg_temp.assert_category_check(exists(select from public.vendor_verification_document_signing_location(
+  pg_temp.fixture_id(30),pg_temp.fixture_id(1),'aal2','admin') where bucket='isolated-028-documents'),
+  'The signer can resolve a private evidence object on behalf of an independent MFA Admin');
+set local role authenticated;
 select 'ok 5 - Unverified files and missing or elapsed expiry dates block approval';
 
 select public.admin_review_vendor_evidence_dated(pg_temp.fixture_id(10),pg_temp.fixture_id(30),'verify_document','Checked certificate',current_date+365);

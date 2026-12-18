@@ -66,8 +66,11 @@ async function mockVendorReview(page: Page, roles: string[] = ['admin'], complet
       }]:[],
       documents:complete?{[documentId]:{expires_on:null,expired:false,expiry_required:false,can_review:true}}:{},
     }
-    else if (path.endsWith('/rpc/admin_vendor_document_location')) body={bucket:'private-fixture',path:vendorId+'/identity.pdf',type:'application/pdf'}
-    else if (path.includes('/storage/v1/object/sign/')) body={signedURL:'/object/sign/private-fixture/identity.pdf?token=fixture'}
+    else if (path.endsWith('/functions/v1/vendor-verification-document')) {
+      expect(route.request().postDataJSON()).toEqual({ evidence_id: documentId, side: 'admin', download: false })
+      body={signed_url:`https://${projectRef}.supabase.co/storage/v1/object/sign/private-fixture/identity.pdf?token=fixture`,
+        mime_type:'application/pdf',expires_in:60}
+    }
     else if (path.endsWith('/rpc/admin_review_vendor_evidence_dated')) {
       const payload=route.request().postDataJSON() as Record<string, unknown>
       mutations.push(payload)

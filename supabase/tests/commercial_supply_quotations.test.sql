@@ -61,8 +61,10 @@ select case when f.name='registration.pdf' then 'isolated-051-docs' else 'isolat
 from (values ('registration.pdf','{"mimetype":"application/pdf"}'::jsonb),
   ('front.png','{"mimetype":"image/png","width":400,"height":600,"size":1928}'::jsonb),
   ('back.png','{"mimetype":"image/png","size":2248}'::jsonb)) f(name,metadata);
+reset role;
 insert into public.vendor_documents(id,vendor_id,document_type,storage_path)
 values(pg_temp.dataset_id(40),pg_temp.dataset_id(10),'registration_051',pg_temp.dataset_id(2)::text||'/registration.pdf');
+set local role authenticated;
 insert into public.vendor_product_media(id,product_id,storage_path,media_type,is_primary,display_order)
 select pg_temp.dataset_id(f.id),pg_temp.dataset_id(30),pg_temp.dataset_id(2)::text||'/'||f.name,'image',f.id=41,f.id-41
 from (values (41,'front.png'),(42,'back.png'),(43,'absent.png')) f(id,name);

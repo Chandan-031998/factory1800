@@ -48,3 +48,6 @@ verify_jwt = false
 
 [functions.vendor-support-attachment]
 verify_jwt = false
+
+[functions.vendor-verification-document]
+verify_jwt = false

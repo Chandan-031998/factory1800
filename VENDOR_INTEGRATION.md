@@ -155,7 +155,7 @@ Select own `vendor_notifications` using the signed-in vendor session. Update onl
 ## Seller Central implementation checklist
 
 1. Under **Assigned Products**, select active `catalog_vendor_assignments` by the current vendor ID. Display details from `catalog_assignment_products`. Offer **Confirm availability** before confirmation and **Edit available stock** afterward. Both actions send all active variant quantities through `confirm_catalog_assignment`. Expose the separate price proposal action.
-2. Under **Orders**, keep using `vendor_orders`, `vendor_order_items`, `vendor_order_status_history`, and `vendor_shipments`. Accept the nullable legacy link fields and a null `vendor_product_id`. Use the transition RPC, including **Ready for pickup** for `ready_to_ship`. Dispatch remains a Factory1800 action. Never render the customer’s retail pricing from supply price fields.
+2. Under **Orders**, use the scoped `vendor_fulfilment_list` RPC introduced by migration 056. Use the existing transition RPC, including **Ready for pickup** for `ready_to_ship`. Dispatch remains a Factory1800 action. Verify the Windows client transition before migration 057 restricts the direct order and shipment projections.
 3. Use the existing Studio assignment and production modules for customized requests, versioned private quotes and confirmed custom orders. Use `vendor_return_cases`, `vendor_transactions` and `vendor_settlements` for the linked regular operations.
 4. The existing `vendor_notifications` table adds nullable `destination text`. Map known destinations to Seller Central routes. Retain `read_at timestamptz` for read/unread. Members may update only `read_at` on their own inbox rows. Admin notifications use the existing `notifications` table and `mark_notification_read(uuid)`.
 5. Migration 047 requires approved ownership for the covered operational reads. The catalogue assignment policy permits approved owning members and AAL2 Admin. Legacy baseline policies still need end-to-end verification. Customer data and financial actions go through the server checks. Vendor/browser clients never use service-role keys.
@@ -251,3 +251,10 @@ Use the [Phase 6 Vendor contract](FACTORY1800_PHASE6_VENDOR_CONTRACT.md) for sco
 ## Phase 7 Vendor Support
 
 Use the [Phase 7 Vendor contract](FACTORY1800_PHASE7_VENDOR_CONTRACT.md) for `/support`, `/support/new` and `/support/:ticketId`. It defines the authorized ticket and reply commands, status and read-state rules, private attachment signing, business record links and inbox destinations. Members can reach support while their account is pending, rejected or suspended. The [Phase 7 implementation report](FACTORY1800_PHASE7_IMPLEMENTATION_REPORT.md) records the local validation and shared staging gates.
+
+
+## Phase 8C-1B shared backend security
+
+Use the [Phase 8C Seller security contract](FACTORY1800_PHASE8C_SECURITY_VENDOR_CONTRACT.md) for fulfilment reads, masked banking, write-only account maintenance and verification signing. The Phase 8C contract supersedes earlier browser table and document locator examples for these areas. Onboarding progress, private uploads, document registration and support keep their scoped workflow commands.
+
+Deploy migration 056 and its service prerequisites first, then switch both clients. Apply restrictive migration 057 in a separate agreed cutover after client and role acceptance. A single unattended push would skip that coordination. The [implementation report](FACTORY1800_PHASE8C_SECURITY_IMPLEMENTATION_REPORT.md) records reproduced access, test evidence and the open staging dependencies.

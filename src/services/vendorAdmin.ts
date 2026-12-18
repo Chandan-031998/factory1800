@@ -184,13 +184,12 @@ export const vendorAdmin = {
   },
 
   async document(evidence: string, download = false) {
-    const client = requireSupabase()
-    const { data, error } = await client.rpc('admin_vendor_document_location', { evidence })
+    const { data, error } = await requireSupabase().functions.invoke<{ signed_url: string; mime_type: string }>(
+      'vendor-verification-document', { body: { evidence_id: evidence, side: 'admin', download } },
+    )
     if (error) throw new Error(error.message)
-    const { bucket, path, type } = data as { bucket: string; path: string; type: string | null }
-    const signed = await client.storage.from(bucket).createSignedUrl(path, 60, { download })
-    if (signed.error) throw new Error(signed.error.message)
-    return { url: signed.data.signedUrl, type }
+    if (!data?.signed_url) throw new Error('Document unavailable')
+    return { url: data.signed_url, type: data.mime_type }
   },
 }
 

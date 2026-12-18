@@ -53,8 +53,10 @@ select case when f.name='registration.pdf' then 'isolated-050-docs' else 'isolat
 from (values ('registration.pdf','{"mimetype":"application/pdf"}'::jsonb),
   ('front.png','{"mimetype":"image/png","width":400,"height":600,"size":1928}'::jsonb),
   ('back.png','{"mimetype":"image/png","size":2248}'::jsonb)) f(name,metadata);
+reset role;
 insert into public.vendor_documents(id,vendor_id,document_type,storage_path)
 values(pg_temp.dataset_id(40),pg_temp.dataset_id(10),'registration_050',pg_temp.dataset_id(2)::text||'/registration.pdf');
+set local role authenticated;
 insert into public.vendor_product_media(id,product_id,storage_path,media_type,is_primary,display_order)
 select pg_temp.dataset_id(f.id),pg_temp.dataset_id(30),pg_temp.dataset_id(2)::text||'/'||f.name,'image',f.id=41,f.id-41
 from (values (41,'front.png'),(42,'back.png'),(43,'absent.png')) f(id,name);
@@ -169,6 +171,9 @@ end
 $$;
 select pg_temp.check_dataset((select count(*) from public.inventory where variant_id=pg_temp.dataset_id(60) and quantity_reserved=4)=1,
   'Checkout for one to four lines preserves the cumulative reservation');
+insert into phase_ids
+select 'vendor-work',id from public.vendor_orders
+where catalog_order_id=(select id from phase_ids where key='order') and vendor_id=pg_temp.dataset_id(10);
 
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"a5000000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}';
@@ -181,9 +186,9 @@ select pg_temp.deny_dataset($$select public.adjust_assigned_catalogue_stock((sel
   pg_temp.dataset_id(60),1,4,'Stale stock',pg_temp.dataset_id(81))$$,'40001');
 select pg_temp.deny_dataset($$select public.adjust_assigned_catalogue_stock((select id from phase_ids where key='assignment'),
   pg_temp.dataset_id(60),-4,3,'Would use reserved stock',pg_temp.dataset_id(82))$$,'22023');
-select pg_temp.check_dataset((select count(*) from public.vendor_order_items i join public.vendor_orders o on o.id=i.vendor_order_id
-  where o.catalog_order_id=(select id from phase_ids where key='order'))=2,
-  'Seller sees only the two lines allocated to their vendor');
+select pg_temp.check_dataset((select jsonb_array_length(f.items)=2
+  from public.vendor_fulfilment_list((select id from phase_ids where key='vendor-work')) f),
+  'Seller sees only the two lines allocated to their vendor through the fulfilment projection');
 
 set local "request.jwt.claims" = '{"sub":"a5000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select public.admin_adjust_vendor_inventory(pg_temp.dataset_id(30),1,'Counted one additional listing unit');

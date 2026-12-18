@@ -25,6 +25,7 @@ $$;
 
 create temp table responses(key text primary key,value jsonb);
 grant all on responses to authenticated;
+grant select on responses to service_role;
 create function pg_temp.id(key text) returns uuid language sql
 as $$ select (value->>'id')::uuid from responses where responses.key=id.key $$;
 create function pg_temp.command(saved text,category integer,side text,operation text,revision integer,token integer,body jsonb default '{}')
@@ -138,7 +139,10 @@ select pg_temp.check_phase4(true,'Vendor B cannot read Vendor A verification rec
 
 set local "request.jwt.claims"='{"sub":"a5200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select pg_temp.deny_phase4($$select public.vendor_category_request_detail(pg_temp.id('earrings'),'admin')$$,'42501');
-select pg_temp.deny_phase4($$select public.admin_vendor_document_location(pg_temp.id('optional'))$$,'P0001');
+set local role service_role;
+select pg_temp.check_phase4(not exists(select from public.vendor_verification_document_signing_location(
+  pg_temp.id('optional'),pg_temp.fixture(1),'aal2','admin')),'Signer keeps draft category evidence private from Admin');
+set local role authenticated;
 select pg_temp.check_phase4(not exists(select from jsonb_array_elements(public.admin_vendor_profile(pg_temp.fixture(10))->'documents') x
   where x->>'id'=pg_temp.id('optional')::text)
   and not (public.admin_vendor_category_verification(pg_temp.fixture(10))->'documents' ? pg_temp.id('optional')::text),
@@ -157,9 +161,13 @@ select pg_temp.deny_phase4($$select pg_temp.command('earrings',22,'admin','start
 set local "request.jwt.claims"='{"sub":"a5200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select pg_temp.command('earrings',22,'admin','start',1,115);
 select pg_temp.deny_phase4($$select pg_temp.command('earrings',22,'admin','approve',2,116)$$,'23514');
-select pg_temp.check_phase4(public.vendor_category_request_detail(pg_temp.id('earrings'),'admin')#>>'{checklist,requirements,0,state}'='missing'
-  and public.admin_vendor_document_location(pg_temp.id('optional'))->>'bucket'='isolated-052-docs',
-  'Inherited checklist blocks approval and submitted evidence has an authorized private locator');
+select pg_temp.check_phase4(public.vendor_category_request_detail(pg_temp.id('earrings'),'admin')#>>'{checklist,requirements,0,state}'='missing',
+  'Inherited checklist blocks approval');
+set local role service_role;
+select pg_temp.check_phase4(exists(select from public.vendor_verification_document_signing_location(
+  pg_temp.id('optional'),pg_temp.fixture(1),'aal2','admin') where bucket='isolated-052-docs'),
+  'Submitted evidence can be signed for an independent MFA Admin');
+set local role authenticated;
 select pg_temp.command('earrings',22,'admin','corrections',2,117,'{"reason":"Provide the inherited certificate"}');
 
 set local "request.jwt.claims"='{"sub":"a5200000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}';
@@ -301,9 +309,13 @@ select public.admin_review_vendor(pg_temp.fixture(10),'suspend','Review account 
 set local "request.jwt.claims"='{"sub":"a5200000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}';
 select pg_temp.deny_phase4($$select pg_temp.command('reapplied',23,'vendor','submit',0,133,'{"reason":"Should fail"}')$$,'42501');
 select pg_temp.check_phase4(public.vendor_onboarding_status(pg_temp.fixture(10))->>'status'='suspended'
- and public.vendor_category_request_detail(pg_temp.id('reapplied'),'vendor')->'allowed_actions'='[]'::jsonb
- and public.vendor_document_location(pg_temp.fixture(10),pg_temp.id('renewed'))->>'bucket'='isolated-052-docs',
- 'Suspension blocks expansion safely while retaining account and authorized document reads');
+ and public.vendor_category_request_detail(pg_temp.id('reapplied'),'vendor')->'allowed_actions'='[]'::jsonb,
+ 'Suspension blocks expansion safely while retaining account details');
+set local role service_role;
+select pg_temp.check_phase4(exists(select from public.vendor_verification_document_signing_location(
+  pg_temp.id('renewed'),pg_temp.fixture(2),'aal1','vendor') where bucket='isolated-052-docs'),
+  'Suspension retains authorized private evidence access through the signer');
+set local role authenticated;
 set local "request.jwt.claims"='{"sub":"a5200000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select public.admin_review_vendor(pg_temp.fixture(10),'reactivate','Account evidence reviewed',false);
 select pg_temp.check_phase4((public.vendor_category_request_list('admin',pg_temp.fixture(10),'approved')->>'count')::int=1,

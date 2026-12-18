@@ -77,10 +77,11 @@ async function fixture(page: Page, initial = 'submitted') {
       actions.push(route.request().postDataJSON())
       verified = true
     } else if (endpoint === 'admin_vendor_documents') value = { count: 1, rows: docs() }
-    else if (endpoint === 'admin_vendor_document_location') value = { bucket: 'private-fixture', path: `${vendor}/certificate.pdf`, type: 'application/pdf' }
-    else if (path.includes('/object/sign/') && route.request().method() === 'POST') {
-      signs.push(route.request().postDataJSON())
-      value = { signedURL: `/object/sign/private-fixture/${vendor}/certificate.pdf?token=fixture` }
+    else if (endpoint === 'vendor-verification-document') {
+      const input = route.request().postDataJSON()
+      signs.push(input)
+      value = { signed_url: `${url.origin}/storage/v1/object/sign/private-fixture/${vendor}/certificate.pdf?token=fixture${input.download ? '&download=certificate.pdf' : ''}`,
+        mime_type: 'application/pdf', expires_in: 60 }
     } else if (path.includes('/object/sign/')) {
       const headers = url.searchParams.has('download') ? { 'Content-Disposition': 'attachment; filename="certificate.pdf"' } : {}
       return route.fulfill({ contentType: 'application/pdf', headers, body: '%PDF-1.4\n%%EOF' })
@@ -145,5 +146,8 @@ test('Admin document queue uses a short-lived private preview and exposes replac
   const downloaded = page.waitForEvent('download')
   await preview.getByRole('button', { name: 'Download' }).click()
   expect((await downloaded).suggestedFilename()).toBe('certificate.pdf')
-  expect(signs).toEqual([{ expiresIn: 60 }, { expiresIn: 60 }])
+  expect(signs).toEqual([
+    { evidence_id: document, side: 'admin', download: false },
+    { evidence_id: document, side: 'admin', download: true },
+  ])
 })
