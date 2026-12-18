@@ -247,3 +247,7 @@ Use the [Phase 5 Vendor contract](FACTORY1800_PHASE5_VENDOR_CONTRACT.md) for the
 ## Phase 6 vendor settlements and payment reconciliation
 
 Use the [Phase 6 Vendor contract](FACTORY1800_PHASE6_VENDOR_CONTRACT.md) for scoped statements, exact balances, confirmed payment advice, invoice reconciliation and Vendor disputes. The Seller entry points are `/settlements` and `/settlements/:id`. The [Phase 6 implementation report](FACTORY1800_PHASE6_IMPLEMENTATION_REPORT.md) records local validation and outstanding shared staging checks.
+
+## Phase 7 Vendor Support
+
+Use the [Phase 7 Vendor contract](FACTORY1800_PHASE7_VENDOR_CONTRACT.md) for `/support`, `/support/new` and `/support/:ticketId`. It defines the authorized ticket and reply commands, status and read-state rules, private attachment signing, business record links and inbox destinations. Members can reach support while their account is pending, rejected or suspended. The [Phase 7 implementation report](FACTORY1800_PHASE7_IMPLEMENTATION_REPORT.md) records the local validation and shared staging gates.

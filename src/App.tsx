@@ -27,7 +27,8 @@ const SupplierInvoice = lazy(() => import('./pages/admin/vendors/SupplierInvoice
 const VendorOperations = lazy(() => import('./pages/admin/vendors/VendorOperations'))
 const VendorProductDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorProductDetail })))
 const VendorOrderDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorOrderDetail })))
-const VendorSupportDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorSupportDetail })))
+const VendorSupport = lazy(() => import('./pages/admin/vendors/VendorSupport'))
+const VendorSupportThread = lazy(() => import('./pages/admin/vendors/VendorSupportThread'))
 
 const StudioLanding = lazy(() => import('./features/custom-studio/StudioLanding'))
 const StudioWizard = lazy(() => import('./features/custom-studio/StudioWizard'))
@@ -112,10 +113,12 @@ export default function App() {
       <Route path="settlements/:id" element={<VendorSettlement/>}/>
       <Route path="settlements/:id/statement" element={<VendorSettlement print="statement"/>}/>
       <Route path="settlements/:id/payment-advice" element={<VendorSettlement print="payment-advice"/>}/>
-      {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations'&&resource!=='vendor-invoices'&&resource!=='settlements').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
+      {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations'&&resource!=='vendor-invoices'&&resource!=='settlements'&&resource!=='support').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
       <Route path="products/:id" element={<VendorProductDetail/>}/>
       <Route path="orders/:id" element={<VendorOrderDetail/>}/>
-      <Route path="support/:id" element={<VendorSupportDetail/>}/>
+      <Route path="support" element={<VendorSupport/>}/>
+      <Route path="support/new" element={<VendorSupport create/>}/>
+      <Route path="support/:id" element={<VendorSupportThread/>}/>
       <Route path="reports" element={<VendorOverview report/>}/>
       <Route path="settings" element={<VendorSettings/>}/>
       <Route path=":id" element={<VendorProfile/>}/>

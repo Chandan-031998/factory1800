@@ -244,6 +244,11 @@ export type Database = {
       admin_review_vendor_dataset: { Args: { target: string; operation: string; note: string; correction_topics: string[]; expected_updated_at: string }; Returns: undefined }
       vendor_dataset_history: { Args: { target: string }; Returns: Json }
       admin_vendor_order_detail: { Args: { target: string }; Returns: Json }
+      vendor_support_config: { Args: { side: string; supplier?: string | null }; Returns: Json }
+      vendor_support_list: { Args: { side: string; supplier?: string | null; search?: string; category_filter?: string | null; priority_filter?: string | null; status_filter?: string | null; from_day?: string | null; through_day?: string | null; page_number?: number }; Returns: Json }
+      vendor_support_detail: { Args: { target: string; side: string; before_message?: string | null }; Returns: Json }
+      vendor_support_command: { Args: { target: string | null; supplier: string; side: string; operation: string; expected_revision: number; request_id: string; body?: Json }; Returns: Json }
+      vendor_support_mark_read: { Args: { target: string; side: string; seen_revision: number }; Returns: undefined }
       admin_vendor_support_thread: { Args: { target: string }; Returns: Json }
       admin_update_vendor_support: { Args: { target: string; body: string; priority: string; state: string }; Returns: undefined }
       admin_vendor_product_media: { Args: { target: string; evidence?: string }; Returns: Json }

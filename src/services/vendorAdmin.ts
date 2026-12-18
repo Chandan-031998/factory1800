@@ -208,16 +208,6 @@ export type ProductDetail = {
   stock_history: OperationalRow[]
 }
 export type OrderDetail = { order: OperationalRow; items: OperationalRow[]; history: OperationalRow[]; shipments: OperationalRow[] }
-export type SupportThread = {
-  ticket: OperationalRow & {
-    subject: string
-    description: string
-    status: string
-    priority: string
-  }
-  messages: { id: string; author_id: string; body: string; created_at: string; has_attachment: boolean }[]
-}
-
 export const vendorOperations = {
   async list(resource: string, vendor: string | null, search: string, page: number, size = 25) {
     const { data, error } = await requireSupabase().rpc('admin_vendor_operational_list', {
@@ -231,15 +221,7 @@ export const vendorOperations = {
     if (error) throw new Error(error.message)
     return data as unknown as OrderDetail
   },
-  async thread(id: string) {
-    const { data, error } = await requireSupabase().rpc('admin_vendor_support_thread', { target: id })
-    if (error) throw new Error(error.message)
-    return data as unknown as SupportThread
-  },
-  async updateSupport(id: string, body: string, priority: string, status: string) {
-    const { error } = await requireSupabase().rpc('admin_update_vendor_support', { target: id, body, priority, state: status })
-    if (error) throw new Error(error.message)
-  },
+
 }
 
 export async function vendorStorageSettings() {

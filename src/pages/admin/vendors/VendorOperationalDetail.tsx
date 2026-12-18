@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow, type SupportThread } from '../../../services/vendorAdmin'
+import { adjustVendorInventory, vendorOperations, vendorQueryKey, type OperationalRow } from '../../../services/vendorAdmin'
 import { fulfilmentLabels, vendorDate, vendorMoney } from './format'
 import { requireSupabase } from '../../../lib/supabase'
 import { CatalogFulfilment } from './CatalogFulfilment'
@@ -227,72 +227,4 @@ function VendorInvoiceIdentity({ vendorId }: { vendorId: string }) {
       {save.isSuccess && <p role="status">Seller GSTIN saved.</p>}
     </form>
   </section>
-}
-
-function SupportForm({ ticket }: { ticket: SupportThread['ticket'] }) {
-  const client = useQueryClient()
-  const [reply,setReply] = useState('')
-  const [priority,setPriority] = useState(ticket.priority)
-  const [status,setStatus] = useState(ticket.status)
-  const [saving,setSaving] = useState(false)
-  const [error,setError] = useState('')
-  const [saved,setSaved] = useState(false)
-
-  async function save() {
-    setSaving(true)
-    setError('')
-    setSaved(false)
-    try {
-      await vendorOperations.updateSupport(ticket.id,reply,priority,status)
-      setReply('')
-      setSaved(true)
-      await client.invalidateQueries({queryKey:vendorQueryKey})
-    } catch (problem) {
-      setError(problem instanceof Error?problem.message:'Support update failed.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return <section className="admin-panel admin-vendor-panel"><header><h2>Respond to vendor</h2></header>
-    <form className="admin-form" onSubmit={event=>{event.preventDefault();void save()}}>
-      <label className="admin-field">Priority<select value={priority} onChange={event=>setPriority(event.target.value)} disabled={saving}>
-        {['low','normal','high','urgent'].map(value=><option key={value} value={value}>{value}</option>)}
-      </select></label>
-      <label className="admin-field">Status<select value={status} onChange={event=>setStatus(event.target.value)} disabled={saving}>
-        {['open','in_progress','resolved','closed'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}
-      </select></label>
-      <label className="admin-field full">Reply<textarea value={reply} onChange={event=>setReply(event.target.value)} disabled={saving} maxLength={4000} rows={4} /></label>
-      {error && <p className="admin-error full" role="alert">{error}</p>}
-      {saved && <p className="full" role="status">Support ticket updated.</p>}
-      <div className="admin-actions full"><button type="submit" className="admin-button primary"
-        disabled={saving||(!reply.trim()&&priority===ticket.priority&&status===ticket.status)}>{saving?'Saving…':'Save support update'}</button></div>
-    </form>
-  </section>
-}
-
-export function VendorSupportDetail() {
-  const { id='' } = useParams()
-  const query = useQuery({queryKey:[...vendorQueryKey,'support',id],queryFn:()=>vendorOperations.thread(id),retry:false})
-  const data = query.data
-  return <>
-    <VendorHeading title={data?.ticket.subject??'Support ticket'}>
-      <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/support">Vendor Support</Link>
-        <VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></div>
-    </VendorHeading>
-    <DetailStatus loading={query.isLoading} error={query.error} />
-    {data && <>
-      <section className="admin-panel admin-vendor-panel"><header><h2>Conversation</h2><VendorStatusBadge status={data.ticket.status} /></header>
-        <Fields properties={[
-          ['Vendor',<Link className="admin-vendor-table-link" to={`/admin/vendors/${data.ticket.vendor_id}`}>{data.ticket.store_name}</Link>],
-          ['Category',data.ticket.category],['Priority',data.ticket.priority],['Opened',vendorDate(String(data.ticket.created_at))],
-          ['Description',data.ticket.description],
-        ]} />
-        {data.messages.length>0 && <VendorTable columns={['Author','Date','Message','Attachment']}>{data.messages.map(message=><tr key={message.id}>
-          <td>{message.author_id}</td><td>{vendorDate(message.created_at)}</td><td className="admin-vendor-breakable">{message.body}</td>
-          <td>{message.has_attachment?'File on record':'—'}</td></tr>)}</VendorTable>}
-      </section>
-      <SupportForm key={data.ticket.id} ticket={data.ticket} />
-    </>}
-  </>
 }
