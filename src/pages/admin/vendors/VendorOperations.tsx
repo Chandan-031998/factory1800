@@ -39,7 +39,7 @@ export default function VendorOperations({ resource }: { resource: OperationalRe
     setParams(next)
   }
   return <>
-    <VendorHeading title={config.title}>{resource==='quotations'&&<Link className="admin-button" to="/admin/vendors/quotations">Commercial quotations</Link>}<VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></VendorHeading>
+    <VendorHeading title={config.title}>{resource==='quotations'&&<Link className="admin-button" to="/admin/vendors/quotations">Commercial quotations</Link>}{resource==='settlements'&&<Link className="admin-button" to="/admin/vendors/settlements">Payments &amp; Settlements</Link>}{resource==='vendor-invoices'&&<Link className="admin-button" to="/admin/vendors/vendor-invoices">Structured invoices</Link>}<VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></VendorHeading>
     <div className="admin-toolbar">
       <form className="admin-vendor-actions" onSubmit={event=>{event.preventDefault();update('q',search.trim())}}>
         <input aria-label={`Search ${config.title.toLowerCase()}`} placeholder="Search records" maxLength={120} value={search}

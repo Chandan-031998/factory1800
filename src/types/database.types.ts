@@ -205,6 +205,17 @@ export type Database = {
       admin_vendor_queue_count: { Args: Record<never, never>; Returns: number }
       admin_vendor_overview: { Args: { from_date: string; to_date: string }; Returns: Json }
       admin_vendor_list: { Args: { q?: string; wanted_status?: string | null; category?: string | null; business_kind?: string | null; registered_from?: string | null; registered_to?: string | null; sort_by?: string; page_number?: number; page_size?: number; review_queue?: boolean }; Returns: Json }
+      catalog_settlement_preview: { Args: { supplier: string; from_day: string; through_day: string; selected?: string[] | null; page_number?: number }; Returns: Json }
+      catalog_settlement_command: { Args: { target: string | null; supplier: string; side: string; operation: string; expected_revision: number; request_id: string; body?: Json }; Returns: Json }
+      catalog_settlement_statement: { Args: { target: string; side: string }; Returns: Json }
+      catalog_settlement_proof: { Args: { target: string }; Returns: Json }
+      catalog_settlement_list: { Args: { side: string; supplier?: string | null; from_day?: string | null; through_day?: string | null; state?: string | null; order_search?: string; settlement_search?: string; page_number?: number }; Returns: Json }
+      supplier_invoice_candidates: { Args: { side: string; supplier: string; target?: string | null; search?: string; page_number?: number }; Returns: Json }
+      supplier_invoice_register_original: { Args: { target: string; side: string; object_path: string; filename: string }; Returns: Json }
+      supplier_invoice_original: { Args: { target: string; side: string; version_number: number }; Returns: Json }
+      supplier_invoice_command: { Args: { target: string | null; supplier: string; side: string; action: string; expected_revision: number; request_id: string; body?: Json }; Returns: Json }
+      supplier_invoice_detail: { Args: { target: string; side: string }; Returns: Json }
+      supplier_invoice_list: { Args: { side: string; supplier?: string | null; status_filter?: string | null; search?: string; from_date?: string | null; to_date?: string | null; page_number?: number }; Returns: Json }
       admin_vendor_documents: { Args: { target?: string | null; page_number?: number }; Returns: Json }
       vendor_category_request_list: { Args: { side: string; supplier?: string | null; status_filter?: string | null; category?: string | null; search?: string; from_date?: string | null; to_date?: string | null; page_number?: number }; Returns: Json }
       vendor_category_request_detail: { Args: { target: string; side: string }; Returns: Json }

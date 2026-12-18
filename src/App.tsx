@@ -20,6 +20,10 @@ const VendorProfile = lazy(() => import('./pages/admin/vendors/VendorProfile'))
 const VendorSettings = lazy(() => import('./pages/admin/vendors/VendorSettings'))
 const VendorDatasets = lazy(() => import('./pages/admin/vendors/VendorDatasets'))
 const CommercialQuotes = lazy(() => import('./pages/admin/vendors/CommercialQuotes'))
+const VendorSettlements = lazy(() => import('./pages/admin/vendors/VendorSettlements'))
+const VendorSettlement = lazy(() => import('./pages/admin/vendors/VendorSettlement'))
+const SupplierInvoices = lazy(() => import('./pages/admin/vendors/SupplierInvoices'))
+const SupplierInvoice = lazy(() => import('./pages/admin/vendors/SupplierInvoice'))
 const VendorOperations = lazy(() => import('./pages/admin/vendors/VendorOperations'))
 const VendorProductDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorProductDetail })))
 const VendorOrderDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorOrderDetail })))
@@ -97,7 +101,18 @@ export default function App() {
       <Route path="quotations/:id" element={<CommercialQuotes mode="detail"/>}/>
       <Route path="quotations/:id/print/:version" element={<CommercialQuotes mode="print"/>}/>
       <Route path="quotations/legacy" element={<VendorOperations resource="quotations"/>}/>
-      {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
+      <Route path="vendor-invoices" element={<SupplierInvoices/>}/>
+      <Route path="vendor-invoices/new" element={<SupplierInvoices create/>}/>
+      <Route path="vendor-invoices/legacy" element={<VendorOperations resource="vendor-invoices"/>}/>
+      <Route path="vendor-invoices/:id" element={<SupplierInvoice/>}/>
+      <Route path="vendor-invoices/:id/print/:version" element={<SupplierInvoice print/>}/>
+      <Route path="settlements" element={<VendorSettlements/>}/>
+      <Route path="settlements/new" element={<VendorSettlements create/>}/>
+      <Route path="settlements/legacy" element={<VendorOperations resource="settlements"/>}/>
+      <Route path="settlements/:id" element={<VendorSettlement/>}/>
+      <Route path="settlements/:id/statement" element={<VendorSettlement print="statement"/>}/>
+      <Route path="settlements/:id/payment-advice" element={<VendorSettlement print="payment-advice"/>}/>
+      {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations'&&resource!=='vendor-invoices'&&resource!=='settlements').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
       <Route path="products/:id" element={<VendorProductDetail/>}/>
       <Route path="orders/:id" element={<VendorOrderDetail/>}/>
       <Route path="support/:id" element={<VendorSupportDetail/>}/>

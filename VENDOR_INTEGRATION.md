@@ -239,3 +239,11 @@ Use the [Phase 3 Vendor contract](FACTORY1800_PHASE3_VENDOR_CONTRACT.md) for the
 ## Phase 4 category expansion, onboarding and private verification
 
 Use the [Phase 4 Vendor contract](FACTORY1800_PHASE4_VENDOR_CONTRACT.md) for the post-approval category request API, version and decision history, onboarding submission and account status, and private document registration and replacement. Expansion approval writes the existing exact `vendor_categories` grant. Initial category selection and legacy review remain available. Seller notification destinations are `/category-requests/:id`, `/documents?document=:id` and `/onboarding`. The [Phase 4 implementation report](FACTORY1800_PHASE4_IMPLEMENTATION_REPORT.md) records verification and release dependencies.
+
+## Phase 5 supplier invoices
+
+Use the [Phase 5 Vendor contract](FACTORY1800_PHASE5_VENDOR_CONTRACT.md) for the structured received-invoice workflow, complete-line eligibility, immutable versions, private originals and read-only earning reconciliation. Seller routes are `/invoices` and `/invoices/:id`. Legacy order-slot downloads retain their order UUID and existing Edge Function. The [Phase 5 implementation report](FACTORY1800_PHASE5_IMPLEMENTATION_REPORT.md) records validation, migration gates and the outstanding authority for supplier invoice issuance.
+
+## Phase 6 vendor settlements and payment reconciliation
+
+Use the [Phase 6 Vendor contract](FACTORY1800_PHASE6_VENDOR_CONTRACT.md) for scoped statements, exact balances, confirmed payment advice, invoice reconciliation and Vendor disputes. The Seller entry points are `/settlements` and `/settlements/:id`. The [Phase 6 implementation report](FACTORY1800_PHASE6_IMPLEMENTATION_REPORT.md) records local validation and outstanding shared staging checks.

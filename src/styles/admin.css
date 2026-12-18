@@ -352,3 +352,10 @@
   .admin-commercial-print .admin-table-wrap { overflow: visible; }
   .admin-commercial-print tr { break-inside: avoid; }
 }
+
+.supplier-invoice-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 14px; margin: 0; }
+.supplier-invoice-totals dt { color: var(--admin-muted); font-size: 11px; }
+.supplier-invoice-totals dd { margin: 5px 0 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.supplier-invoice-editor input[inputmode="decimal"] { width: 120px; }
+.supplier-invoice-editor fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.supplier-invoice-editor h3 { margin-top: 18px; }

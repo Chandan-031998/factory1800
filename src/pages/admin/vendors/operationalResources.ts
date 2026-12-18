@@ -35,7 +35,7 @@ export const operations = {
       ['effective_to','Effective to','date'],['version','Version'],['is_active','Active']],
   },
   'vendor-invoices': {
-    title:'Vendor Invoices', detail:'orders',
+    title:'Legacy Supplier Invoice Archive', detail:'orders',
     columns:[['order_number','Vendor order'],['vendor_invoice_number','Invoice number'],['vendor_invoice_received_at','Received','date'],
       ['vendor_earnings','Agreed supply amount','money']],
   },
