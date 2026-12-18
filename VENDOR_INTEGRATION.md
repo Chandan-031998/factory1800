@@ -150,7 +150,7 @@ window.location.assign(data.signed_url)
 
 ### Vendor notification permissions
 
-Select own `vendor_notifications` using the signed-in vendor session. Update only `read_at` on the notification ID. Send an ISO timestamp to mark it read or null to mark it unread. Migration 040 grants column-level update on `read_at`. Seller baseline membership policies scope SELECT and UPDATE to the vendor owning the row, including a pending, suspended or rejected member’s own account notices. Ownership, content, category where present, destination, creation time and other fields are protected. A foreign row is hidden, and a filtered update against it changes zero rows. Use a safe UI fallback when `destination` is null. Studio per-user notices use `notifications` and `mark_notification_read(notification_id uuid)`. [Permissions](supabase/migrations/202612160040_catalog_vendor_fulfilment.sql#L21) · [Local authorization tests](supabase/tests/catalog_vendor_operations.test.sql)
+Select `id,vendor_id,title,body,created_at,destination,read_at` from `vendor_notifications` with the current Vendor filter. Migration 040 grants only `UPDATE(read_at)`. Member RLS scopes reads and updates, including for a non-approved member. Mark one notice with its ID or all unread notices using the current Vendor filter and `read_at IS NULL`. Send an ISO timestamp to mark read or null for an individual unread action. Safely handle unknown or absent destinations. Studio's per-user inbox uses `notifications` and `mark_notification_read(notification_id uuid)`. [C6F notification and cutover contract](FACTORY1800_PHASE8C_C6F_SELLER_CUTOVER_CONTRACT.md#vendor-inbox)
 
 ## Seller Central implementation checklist
 
@@ -262,3 +262,10 @@ Deploy migration 056 and its service prerequisites first, then switch both clien
 ## Phase 8C-2A Vendor dashboard
 
 Use the [Seller dashboard KPI contract](FACTORY1800_PHASE8C_DASHBOARD_VENDOR_CONTRACT.md) for migration 058 and `vendor_dashboard_summary(target, start_day, end_day)`. Approved members get complete owned counters, IST period events and the canonical Phase 6 balance summary. Keep scoped order and finance RPCs for drill-down. The [implementation report](FACTORY1800_PHASE8C_DASHBOARD_IMPLEMENTATION_REPORT.md) records the Admin metric definitions, tested destinations and staged rollout requirements. The 056/057 permission cutover retains its separate sequence.
+
+
+## Phase 8C-C6F Admin and Seller security reconciliation
+
+Use the [final Seller cutover contract](FACTORY1800_PHASE8C_C6F_SELLER_CUTOVER_CONTRACT.md) and [dependency matrix](FACTORY1800_PHASE8C_C6F_DEPENDENCY_MATRIX.md) for the exact notification, profile, membership, settlement and assignment queries. [Migration 057](supabase/migrations/202612180057_vendor_security_browser_cutover.sql) is authoritative. A [byte-identical review copy](handover/phase8c-c6f/202612180057_vendor_security_browser_cutover.reference.sql) is available for the Windows team and stays outside migration execution.
+
+Existing contracts cover the projection and read-path transition. Compare the actual inherited RLS policies before enabling rejected core profile corrections. Approved core profile editing needs an explicit business decision and authorized workflow if self-service is required. Reconcile 048–055, verify 056 and its Vault/signers, stage 058, and keep 057 as a separate coordinated cutover after both clients pass staging. [Admin reconciliation and backend acceptance criteria](FACTORY1800_PHASE8C_C6F_ADMIN_CONTRACT_RECONCILIATION.md)
