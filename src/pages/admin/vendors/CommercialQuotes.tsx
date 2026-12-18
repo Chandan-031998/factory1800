@@ -1,3 +1,4 @@
+import { newRequestId } from '../../../lib/requestId'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -25,7 +26,7 @@ function useCommand(onSaved?: (id: string) => void) {
   return useMutation({
     mutationFn: (input: QuoteCommand) => {
       const data = JSON.stringify(input)
-      if (last.current?.input !== data) last.current = { input: data, request: crypto.randomUUID() }
+      if (last.current?.input !== data) last.current = { input: data, request: newRequestId() }
       return commercialQuotes.command(input, last.current.request)
     },
     onSuccess: async response => {

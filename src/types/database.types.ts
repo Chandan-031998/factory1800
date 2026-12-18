@@ -198,6 +198,16 @@ export type Database = {
       upsert_shipment: {Args:{p_order_id:string;p_courier:string;p_tracking_number:string;p_tracking_url:string;p_estimated:string;p_status:Database['public']['Enums']['fulfilment_status']};Returns:Database['public']['Tables']['shipments']['Row']}
       has_permission: { Args: { requested_permission: string }; Returns: boolean }
       is_administrator: { Args: Record<never, never>; Returns: boolean }
+      vendor_inbox_preferences: { Args: { target: string; low_stock?: boolean; reminders?: boolean }; Returns: Json }
+      vendor_notification_inbox: { Args: { target: string; page_number?: number }; Returns: Json }
+      vendor_mark_notifications_read: { Args: { target: string; notification_id?: string }; Returns: number }
+      studio_vendor_notification_inbox: { Args: { target: string; page_number?: number }; Returns: Json }
+      mark_inbox_read: { Args: { scope?: string; target?: string; notification_id?: string }; Returns: number }
+      vendor_profile_change_inbox: { Args: { target: string; side: string; page_number?: number; change_id?: string }; Returns: Json }
+      vendor_submit_profile_change: { Args: { target: string; request_id: string; changes: Json }; Returns: Json }
+      admin_review_vendor_profile_change: { Args: { target: string; change_id: string; approve: boolean; note: string }; Returns: Json }
+      vendor_performance_report: { Args: { target: string; start_day: string; end_day: string; page_number?: number }; Returns: Json }
+      vendor_published_review_ratings: { Args: { target: string; page_number?: number }; Returns: Json }
       mark_notification_read: { Args: { notification_id: string }; Returns: undefined }
       get_my_roles: { Args: Record<never, never>; Returns: string[] }
       get_my_permissions: { Args: Record<never, never>; Returns: string[] }
@@ -247,6 +257,9 @@ export type Database = {
       vendor_dataset_history: { Args: { target: string }; Returns: Json }
       admin_vendor_order_detail: { Args: { target: string }; Returns: Json }
       vendor_support_config: { Args: { side: string; supplier?: string | null }; Returns: Json }
+      vendor_support_record_candidates: { Args: { side: string; supplier: string; kind: string; search?: string; page_number?: number }; Returns: Json }
+      vendor_return_record: { Args: { target: string; side: string }; Returns: Json }
+      admin_vendor_archived_record: { Args: { target: string; kind: string }; Returns: Json }
       vendor_support_list: { Args: { side: string; supplier?: string | null; search?: string; category_filter?: string | null; priority_filter?: string | null; status_filter?: string | null; from_day?: string | null; through_day?: string | null; page_number?: number }; Returns: Json }
       vendor_support_detail: { Args: { target: string; side: string; before_message?: string | null }; Returns: Json }
       vendor_support_command: { Args: { target: string | null; supplier: string; side: string; operation: string; expected_revision: number; request_id: string; body?: Json }; Returns: Json }

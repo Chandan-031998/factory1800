@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { components, managementKey, studioManagement, type Charge, type Quote, type WorkflowStatus } from './api'
@@ -8,7 +9,7 @@ import { commerceKey, studioCommerce } from '../studio-commerce/api'
 import type { Json } from '../../types/database.types'
 
 interface EditLine { key: string; component: Charge; description: string; quantity: string; selling: string; internal: string }
-const newLine = (): EditLine => ({ key: crypto.randomUUID(), component: 'base', description: '', quantity: '1', selling: '', internal: '' })
+const newLine = (): EditLine => ({ key: newRequestId(), component: 'base', description: '', quantity: '1', selling: '', internal: '' })
 const terminal = new Set(['accepted','rejected','revision_requested','superseded','withdrawn'])
 const canPrepare = new Set(['under_review','quotation_prepared','quotation_sent','quotation_rejected'])
 
@@ -141,7 +142,7 @@ function QuoteEditor({ quote, defaults, busy, onClose, onSave }: {
   busy: boolean; onClose: () => void; onSave: (value: Json) => void
 }) {
   const [lines, setLines] = useState<EditLine[]>(() => quote?.items.map((item) => ({
-    key: item.id ?? crypto.randomUUID(), component: item.component, description: item.description,
+    key: item.id ?? newRequestId(), component: item.component, description: item.description,
     quantity: String(item.quantity), selling: rupees(item.unit_price_paise), internal: rupees(item.unit_internal_paise),
   })) ?? [newLine()])
   const [error, setError] = useState<unknown>()

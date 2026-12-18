@@ -18,6 +18,9 @@ async function mockSession(page: Page, membership: boolean) {
   const operations: string[] = []
   let stage = 'invited'
   let bids: object[] = []
+  let unread = true
+  let profileChanges: object[] = []
+  let preferences = {low_stock:true,reminders:true,can_edit:true}
   await page.route('https://*.supabase.co/**', async route => {
     const { pathname } = new URL(route.request().url())
     let body: unknown = []
@@ -31,6 +34,24 @@ async function mockSession(page: Page, membership: boolean) {
         instructions:'Use a brushed steel case.',quote_deadline:'2099-12-31',files:[],quotes:bids,production:null,
         request:{reference,product_name:'Custom watch',category:'Accessories',quantity:8,closed:false},
       }]}
+    } else if (pathname.endsWith('/rpc/studio_vendor_notification_inbox')) {
+      body = {count:1,unread:unread ? 1 : 0,rows:[{id:id(407),request_id:requestId,title:'Studio invitation',body:'Review this request.',
+        read_at:unread ? null : '2026-12-12T00:00:00Z',created_at:'2026-12-12T00:00:00Z'}]}
+    } else if (pathname.endsWith('/rpc/mark_inbox_read')) {
+      expect(route.request().postDataJSON()).toMatchObject({scope:'studio',target:vendorId})
+      unread = false
+      body = 1
+    } else if (pathname.endsWith('/rpc/vendor_profile_change_inbox')) {
+      body = {count:profileChanges.length,can_submit:profileChanges.length===0,profile:{store_name:'Watch Atelier'},rows:profileChanges}
+    } else if (pathname.endsWith('/rpc/vendor_submit_profile_change')) {
+      const input = route.request().postDataJSON()
+      expect(input.changes).toEqual({store_name:'Updated Watch Atelier'})
+      profileChanges = [{id:input.request_id,state:'pending',proposed:input.changes,baseline:{store_name:'Watch Atelier'},created_at:'2026-12-12T00:00:00Z'}]
+      body = {id:input.request_id,state:'pending'}
+    } else if (pathname.endsWith('/rpc/vendor_inbox_preferences')) {
+      const input = route.request().postDataJSON()
+      if (typeof input.low_stock==='boolean') preferences = {...preferences,low_stock:input.low_stock,reminders:input.reminders}
+      body = preferences
     } else if (pathname.endsWith('/rpc/studio_assignment_action')) {
       const {target,operation,payload} = route.request().postDataJSON()
       operations.push(operation)
@@ -92,4 +113,35 @@ test('the existing tracker accepts a Studio reference and shows the shipment', a
   await page.getByRole('button',{name:'Track order'}).click()
   await expect(page.getByText('TRACK403',{exact:true})).toBeVisible()
   await expect(page.getByRole('link',{name:'Track shipment'})).toHaveAttribute('href','https://courier.example.test/TRACK403')
+})
+
+
+test('Studio inbox opens the exact authorized request and marks its own notices read on mobile',async ({page})=>{
+  await mockSession(page,true)
+  await page.setViewportSize({width:390,height:844})
+  await page.goto(`/seller/custom-orders/inbox?vendor=${vendorId}`)
+  await expect(page.getByText('1 unread')).toBeVisible()
+  await page.getByRole('button',{name:'Mark all as read'}).click()
+  await expect(page.getByText('0 unread')).toBeVisible()
+  await page.getByRole('link',{name:'Open record'}).click()
+  await expect(page).toHaveURL(`/custom-requests?request=${requestId}&vendor=${vendorId}`)
+  await expect(page.getByText('Use a brushed steel case.')).toBeVisible()
+  await page.goto(`/custom-requests?request=${id(999)}&vendor=${vendorId}`)
+  await expect(page.getByRole('alert')).toContainText('This Studio record is unavailable')
+  await expect(page.getByText('Use a brushed steel case.')).toHaveCount(0)
+})
+
+test('Vendor proposes a profile change and persists real delivery settings', async ({page})=>{
+  await mockSession(page,true)
+  await page.goto(`/seller/account?vendor=${vendorId}`)
+  await page.getByLabel('Store name').fill('Updated Watch Atelier')
+  await page.getByRole('button',{name:'Submit changes for review'}).click()
+  await expect(page.getByRole('cell',{name:'Updated Watch Atelier'})).toBeVisible()
+  await expect(page.getByRole('cell',{name:'Watch Atelier',exact:true})).toBeVisible()
+  await page.getByRole('link',{name:'Notification settings'}).click()
+  await page.getByRole('checkbox',{name:'Submission low-stock alerts'}).uncheck()
+  await page.getByRole('button',{name:'Save notification settings'}).click()
+  await expect(page.getByRole('status')).toContainText('Notification settings saved.')
+  await page.reload()
+  await expect(page.getByRole('checkbox',{name:'Submission low-stock alerts'})).not.toBeChecked()
 })

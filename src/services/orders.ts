@@ -1,3 +1,4 @@
+import { newRequestId } from '../lib/requestId'
 import { requireSupabase } from '../lib/supabase'
 
 export type ShippingAddress = {
@@ -16,7 +17,10 @@ export const orderService = {
     const { data, error } = await requireSupabase().functions.invoke('create-order',{headers:{'Idempotency-Key':values.idempotencyKey},body:{shipping_address:values.shippingAddress,billing_address:values.billingAddress??values.shippingAddress,coupon_code:values.couponCode??null,delivery_method:values.deliveryMethod??'standard',payment_method:'cod',bundle_id:values.bundleId??null}})
     if (error) throw error
     if(data?.error)throw new Error(String(data.error))
-    return String(data.order_id)
+    if (typeof data?.order_id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(data.order_id)) {
+      throw new Error('The order reference is unavailable. Retry checkout to confirm the same order.')
+    }
+    return data.order_id as string
   },
   async listMine() {
     const { data, error } = await requireSupabase().from('orders').select('*').order('created_at', { ascending: false })
@@ -37,7 +41,7 @@ export const orderService = {
   async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>;vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>}},
   async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[] }) {
     const client=requireSupabase(),{data:user}=await client.auth.getUser();if(!user.user)throw new Error('Authentication required.')
-    const paths:string[]=[];for(const file of values.files??[]){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${user.user.id}/${crypto.randomUUID()}-${safe}`;const uploaded=await client.storage.from('return-attachments').upload(path,file);if(uploaded.error)throw uploaded.error;paths.push(path)}
+    const paths:string[]=[];for(const file of values.files??[]){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${user.user.id}/${newRequestId()}-${safe}`;const uploaded=await client.storage.from('return-attachments').upload(path,file);if(uploaded.error)throw uploaded.error;paths.push(path)}
     const { data, error } = await client.rpc('request_return',{p_order_id:values.order_id,p_type:values.type,p_reason:values.reason,p_details:values.details??null,p_attachments:paths})
     if (error) throw error
     return data

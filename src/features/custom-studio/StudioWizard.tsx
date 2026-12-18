@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -81,7 +82,7 @@ function Wizard({ scope, defaults, configuration, existing, returnTo }: {
 }) {
   const [initial] = useState(() => readStudioDraft(scope, defaults))
   const [draft, setDraft] = useState(() => existing ? restoreStudioDraft(existing.draft) : initial.draft)
-  const [requestId] = useState(() => existing?.id ?? (isStudioId(initial.requestId) ? initial.requestId : crypto.randomUUID()))
+  const [requestId] = useState(() => existing?.id ?? (isStudioId(initial.requestId) ? initial.requestId : newRequestId()))
   const [current, setCurrent] = useState<StepId>(existing ? 'product' : initial.step)
   const [attachments, setAttachments] = useState<ReferenceAttachment[]>([])
   const [savedAttachments, setSavedAttachments] = useState<StudioAttachment[]>(() =>

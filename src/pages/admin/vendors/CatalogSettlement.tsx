@@ -1,3 +1,4 @@
+import { newRequestId } from '../../../lib/requestId'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { catalogVendors } from '../../../services/catalogVendors'
@@ -37,7 +38,7 @@ export function CatalogSettlement({id,close,refresh}:{id:string;close:()=>void;r
   })
   const adjustment=useMutation({
     mutationFn:(form:FormData)=>{
-      adjustmentId.current??=crypto.randomUUID()
+      adjustmentId.current??=newRequestId()
       return catalogVendors.settlementAdjustment(id,String(form.get('type')),Math.round(Number(form.get('amount'))*100),
         String(form.get('reason')),adjustmentId.current)
     },

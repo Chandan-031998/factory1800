@@ -27,6 +27,7 @@ const SupplierInvoice = lazy(() => import('./pages/admin/vendors/SupplierInvoice
 const VendorOperations = lazy(() => import('./pages/admin/vendors/VendorOperations'))
 const VendorProductDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorProductDetail })))
 const VendorOrderDetail = lazy(() => import('./pages/admin/vendors/VendorOperationalDetail').then(module => ({ default: module.VendorOrderDetail })))
+const VendorRecordDetail = lazy(() => import('./pages/admin/vendors/VendorRecordDetail').then(module => ({ default: module.VendorRecordDetail })))
 const VendorSupport = lazy(() => import('./pages/admin/vendors/VendorSupport'))
 const VendorSupportThread = lazy(() => import('./pages/admin/vendors/VendorSupportThread'))
 
@@ -43,6 +44,7 @@ const StudioAdminForms = lazy(() => import('./features/studio-management/Configu
 const StudioAdminSettings = lazy(() => import('./features/studio-management/Configuration').then(module => ({ default: module.StudioAdminSettings })))
 
 const SellerStudio = lazy(() => import('./features/studio-manufacturing/SellerStudio'))
+const SellerAccount = lazy(() => import('./features/studio-manufacturing/SellerAccount'))
 const StudioManufacturers = lazy(() => import('./features/studio-manufacturing/AdminManufacturing'))
 
 const StudioFinancialReports = lazy(() => import('./features/studio-commerce/AdminCommerce'))
@@ -65,7 +67,7 @@ export default function App() {
     <Route path="request" element={<StudioWizard/>}/>
     <Route path="confirmation" element={<StudioConfirmation/>}/>
   </Route>
-  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/><Route path="seller/custom-orders/:section?/:assignment?" element={<SellerStudio/>}/></Route>{Object.entries(informationRoutes).flatMap(([path, legacy]) => [
+  <Route path="search" element={<Search/>}/><Route path="wishlist" element={<Wishlist/>}/><Route path="cart" element={<Cart/>}/><Route element={<ProtectedRoute/>}><Route path="checkout" element={<Checkout/>}/><Route path="account" element={<Account/>}/><Route path="account/custom-orders/:id" element={<CustomOrderDetail/>}/><Route path="track-order" element={<TrackOrder/>}/><Route path="seller/custom-orders/:section?/:assignment?" element={<SellerStudio/>}/><Route path="custom-requests" element={<SellerStudio/>}/><Route path="seller/account" element={<SellerAccount/>}/></Route>{Object.entries(informationRoutes).flatMap(([path, legacy]) => [
     <Route key={path} path={path} element={<InfoPage/>}/>,
     ...(path === legacy ? [] : [<Route key={legacy} path={legacy} element={<Navigate to={`/${path}`} replace/>}/>]),
   ])}<Route path="*" element={<NotFound/>}/></Route>
@@ -90,6 +92,7 @@ export default function App() {
       <Route index element={<VendorDirectory/>}/>
       <Route path="dashboard" element={<VendorOverview/>}/>
       <Route path="assignments" element={<AdminProducts/>}/>
+      <Route path="assignments/:id" element={<VendorRecordDetail kind="assignment"/>}/>
       <Route path="approvals" element={<VendorDirectory reviewQueue/>}/>
       <Route path="documents" element={<VendorDocuments/>}/>
       <Route path="categories" element={<VendorCategoryRequests/>}/>
@@ -102,6 +105,7 @@ export default function App() {
       <Route path="quotations/:id" element={<CommercialQuotes mode="detail"/>}/>
       <Route path="quotations/:id/print/:version" element={<CommercialQuotes mode="print"/>}/>
       <Route path="quotations/legacy" element={<VendorOperations resource="quotations"/>}/>
+      <Route path="quotations/legacy/:id" element={<VendorRecordDetail kind="legacy_quotation"/>}/>
       <Route path="vendor-invoices" element={<SupplierInvoices/>}/>
       <Route path="vendor-invoices/new" element={<SupplierInvoices create/>}/>
       <Route path="vendor-invoices/legacy" element={<VendorOperations resource="vendor-invoices"/>}/>
@@ -116,6 +120,7 @@ export default function App() {
       {(Object.keys(operations) as OperationalResource[]).filter(resource=>resource!=='quotations'&&resource!=='vendor-invoices'&&resource!=='settlements'&&resource!=='support').map(resource=><Route key={resource} path={resource} element={<VendorOperations resource={resource}/>}/>)}
       <Route path="products/:id" element={<VendorProductDetail/>}/>
       <Route path="orders/:id" element={<VendorOrderDetail/>}/>
+      <Route path="returns/:id" element={<VendorRecordDetail kind="return"/>}/>
       <Route path="support" element={<VendorSupport/>}/>
       <Route path="support/new" element={<VendorSupport create/>}/>
       <Route path="support/:id" element={<VendorSupportThread/>}/>

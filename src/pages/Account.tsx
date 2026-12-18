@@ -326,7 +326,7 @@ function NotificationsPanel() {
     const audience=data&&typeof data==='object'&&!Array.isArray(data)?data.audience:null
     const vendorId=data&&typeof data==='object'&&!Array.isArray(data)?data.vendor_id:null
     const link=audience==='admin'? `/admin/custom-studio/requests/${studioId}`
-      : audience==='vendor'&&typeof vendorId==='string'&&isStudioId(vendorId)? `${sellerStudioPath}?vendor=${vendorId}` : `/account/custom-orders/${studioId}`
+      : audience==='vendor'&&typeof vendorId==='string'&&isStudioId(vendorId)? `${sellerStudioPath}?vendor=${vendorId}&request=${studioId}` : `/account/custom-orders/${studioId}`
     return <article key={item.id}><strong>{String(item.title??'Update')}</strong><span>{String(item.body??'')}</span>
       <small>{new Date(String(item.created_at??'')).toLocaleString('en-IN')}</small>
       <div className="account-item-actions">

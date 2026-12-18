@@ -17,13 +17,17 @@ function Fields({ properties }: { properties: [string, ReactNode][] }) {
   </dl>
 }
 
-function Details({ title, headings, fields, records }: {
-  title: string; headings: string[]; fields: string[]; records: OperationalRow[]
+function Details({ title, headings, fields, records, shipmentFocus }: {
+  title: string; headings: string[]; fields: string[]; records: OperationalRow[]; shipmentFocus?: string
 }) {
   return <section className="admin-panel admin-vendor-panel">
     <header><h2>{title}</h2></header>
-    {records.length ? <VendorTable columns={headings}>{records.map(row=><tr key={row.id}>
+    {records.length ? <VendorTable columns={headings}>{records.map(row=><tr key={row.id} id={shipmentFocus !== undefined ? `shipment-${row.id}` : undefined}
+      tabIndex={shipmentFocus === row.id ? -1 : undefined}>
       {fields.map(key=><td key={key}>{row[key] === true ? 'Yes' : row[key] === false ? 'No'
+        : key==='product_name' && row.catalog_product_id ? <Link to={`/admin/products/${row.catalog_product_id}/edit`}>{row[key]}</Link>
+        : key==='product_name' && row.related_submission_id ? <Link to={`/admin/vendors/products/${row.related_submission_id}`}>{row[key]}</Link>
+        : key==='related_assignment_id' && row[key] ? <Link to={`/admin/vendors/assignments/${row[key]}`}>Catalogue assignment</Link>
         : key==='created_at' ? vendorDate(String(row[key]??'')||null) : row[key]??'—'}</td>)}
     </tr>)}</VendorTable> : <VendorEmpty>No {title.toLowerCase()} recorded.</VendorEmpty>}
   </section>
@@ -167,8 +171,19 @@ export function VendorProductDetail() {
 
 export function VendorOrderDetail() {
   const { id='' } = useParams()
+  const { hash } = useLocation()
+  const shipmentFocus = hash.startsWith('#shipment-') ? hash.slice(10) : ''
   const query = useQuery({queryKey:[...vendorQueryKey,'order',id],queryFn:()=>vendorOperations.order(id),retry:false})
   const data = query.data
+  const selectedShipment = data?.shipments.find(row => row.id === shipmentFocus)
+  useEffect(() => {
+    if (selectedShipment) {
+      const row = document.getElementById(`shipment-${selectedShipment.id}`)
+      row?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'center' })
+    }
+  }, [selectedShipment])
+
   return <>
     <VendorHeading title={String(data?.order.order_number??'Vendor order')}>
       <div className="admin-actions"><Link className="admin-button" to="/admin/vendors/orders">Vendor Orders</Link>
@@ -186,10 +201,21 @@ export function VendorOrderDetail() {
       </section>
       <CatalogFulfilment id={id} status={String(data.order.status)} refresh={query.refetch}/>
       <VendorInvoiceIdentity vendorId={String(data.order.vendor_id)}/>
-      <Details title="Order items" headings={['Product','Variant','Quantity','Unit price','Status']}
-        fields={['product_name','variant_description','quantity','unit_price','status']} records={data.items} />
+      <Details title="Order items" headings={['Product','Variant','Quantity','Unit price','Status','Assignment']}
+        fields={['product_name','variant_description','quantity','unit_price','status','related_assignment_id']} records={data.items} />
       <Details title="Shipments" headings={['Fulfilment','Carrier','Tracking','Status']}
-        fields={['fulfilment_type','provider_code','awb_number','status']} records={data.shipments} />
+        fields={['fulfilment_type','provider_code','awb_number','status']} records={data.shipments} shipmentFocus={shipmentFocus} />
+      {shipmentFocus && !selectedShipment && <p role="status">This shipment is unavailable.</p>}
+      {data.related && <section className="admin-panel admin-vendor-panel">
+        <header><h2>Related records</h2></header>
+        <ul>
+          {data.related.returns.map(caseId => <li key={caseId}><Link to={`/admin/vendors/returns/${caseId}`}>Vendor return case {caseId}</Link></li>)}
+          {data.related.invoices.map(invoice => <li key={invoice.id}><Link to={`/admin/vendors/vendor-invoices/${invoice.id}`}>Supplier invoice {invoice.reference}</Link></li>)}
+          {data.related.settlements.map(settlementId => <li key={settlementId}><Link to={`/admin/vendors/settlements/${settlementId}`}>Settlement {settlementId}</Link></li>)}
+        </ul>
+        {!data.related.returns.length && !data.related.invoices.length && !data.related.settlements.length &&
+          <VendorEmpty>No related returns, invoices or settlements.</VendorEmpty>}
+      </section>}
       <Details title="Status history" headings={['Recorded','Previous status','Status','Note']}
         fields={['created_at','from_status','to_status','note']} records={data.history} />
     </>}

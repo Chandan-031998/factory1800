@@ -13,7 +13,7 @@ export const operations = {
       ['expected_delivery_date','Expected delivery','date'],['status','Status','status'],['created_at','Created','date']],
   },
   quotations: {
-    title: 'Legacy custom-request quotations',
+    title: 'Legacy custom-request quotations', detail: 'quotations/legacy',
     columns: [['id','Quotation ID'],['custom_request_id','Request ID'],['proposed_customer_price','Proposed price','money'],
       ['estimated_delivery_days','Delivery days'],['valid_until','Valid until','date'],['status','Status','status']],
   },
@@ -24,7 +24,7 @@ export const operations = {
       ['expected_delivery_at','Expected delivery','date'],['status','Status','status']],
   },
   returns: {
-    title: 'Returns & Disputes',
+    title: 'Returns & Disputes', detail: 'returns',
     columns: [['id','Case ID'],['vendor_order_item_id','Vendor order item'],['reason','Reason'],
       ['recommendation','Recommendation'],['status','Status','status'],['created_at','Requested','date']],
   },

@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 import { CommerceSettingsPanel } from '../studio-commerce/AdminCommerce'
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -117,7 +118,7 @@ export function StudioAdminForms() {
 
 type EditingField = { key: string; field: FormField; options: string; defaultText: string; conditionValue: string }
 const editField = (field: FormField): EditingField => ({
-  key: crypto.randomUUID(),field,
+  key: newRequestId(),field,
   options: field.options?.map(item=>item.value===item.label?item.value:`${item.value} | ${item.label}`).join('\n')??'',
   defaultText:field.defaultValue===undefined?'':JSON.stringify(field.defaultValue),
   conditionValue:field.visibility?JSON.stringify(field.visibility.value):'',

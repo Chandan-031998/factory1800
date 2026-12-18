@@ -25,10 +25,10 @@ function DatasetResults({ rows, grid, inventory }: { rows: DatasetRow[]; grid: b
     },
   })
   function cells(row: DatasetRow) {
-    const url = thumbnails.data?.[row.media.thumbnail_id ?? '']
+    const file = thumbnails.data?.[row.media.thumbnail_id ?? '']
     const path = `/admin/vendors/products/${row.id}`
     return [
-      <MediaThumbnail key={url ?? 'empty'} url={url} label={`${row.name} original`}
+      <MediaThumbnail key={thumbnails.dataUpdatedAt} file={file} label={`${row.name} original`}
         message={row.media.thumbnail_id && thumbnails.isFetching ? 'Preparing preview…' : mediaStateText[row.media.state]} />,
       <><Link to={path} className="admin-vendor-table-link">{row.name}</Link><small>SKU {row.sku || '—'}</small></>,
       <Link to={`/admin/vendors/${row.vendor_id}`} className="admin-vendor-table-link">{row.store_name}</Link>,

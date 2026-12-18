@@ -1,3 +1,4 @@
+import { newRequestId } from '../lib/requestId'
 import { requireSupabase } from '../lib/supabase'
 import type { Database, Json } from '../types/database.types'
 
@@ -11,8 +12,8 @@ function fail(error:{message:string}|null){if(error)throw error}
 export const adminDataService={
   async permissions(){const {data,error}=await requireSupabase().rpc('get_my_permissions');fail(error);return (data??[]) as string[]},
   async dashboard(from:string,to:string){const {data,error}=await requireSupabase().rpc('admin_dashboard',{p_from:from,p_to:to});fail(error);return data as unknown as DashboardData},
-  async notifications(userId:string){const {data,error}=await requireSupabase().from('notifications').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(20);fail(error);return data??[]},
-  async unreadNotifications(userId:string){const {count,error}=await requireSupabase().from('notifications').select('id',{count:'exact',head:true}).eq('user_id',userId).is('read_at',null);fail(error);return count??0},
+  async notifications(userId:string){const {data,error}=await requireSupabase().from('notifications').select('id,type,title,body,data,read_at,created_at').eq('user_id',userId).or('data->>audience.is.null,data->>audience.neq.vendor').order('created_at',{ascending:false}).limit(20);fail(error);return data??[]},
+  async unreadNotifications(userId:string){const {count,error}=await requireSupabase().from('notifications').select('id',{count:'exact',head:true}).eq('user_id',userId).or('data->>audience.is.null,data->>audience.neq.vendor').is('read_at',null);fail(error);return count??0},
   async search(query:string){if(query.trim().length<2)return[];const value=query.trim();const [products,orders,customers]=await Promise.all([requireSupabase().from('products').select('id,name,slug').ilike('name',`%${value}%`).limit(5),requireSupabase().from('orders').select('id,order_number,status').ilike('order_number',`%${value}%`).limit(5),requireSupabase().from('profiles').select('id,full_name').ilike('full_name',`%${value}%`).limit(5)]);fail(products.error);fail(orders.error);fail(customers.error);return[...(products.data??[]).map((item)=>({id:item.id,label:item.name,type:'Product',url:`/admin/products/${item.id}`})),...(orders.data??[]).map((item)=>({id:item.id,label:item.order_number,type:'Order',url:`/admin/orders/${item.id}`})),...(customers.data??[]).map((item)=>({id:item.id,label:item.full_name??'Customer',type:'Customer',url:`/admin/customers?selected=${item.id}`}))]},
   async products(page=1,query='',status='all',filtered?:{ids:string[];count:number}){
     if(filtered&&!filtered.ids.length)return{rows:[] as AdminRow[],count:filtered.count}
@@ -42,7 +43,7 @@ export const adminDataService={
   async bulkPrice(ids:string[],percent:number){const variants=await requireSupabase().from('product_variants').select('id,selling_price_paise,original_price_paise').in('product_id',ids);fail(variants.error);for(const variant of variants.data??[]){const next=Math.max(0,Math.round(variant.selling_price_paise*(1+percent/100)));const{error}=await requireSupabase().from('product_variants').update({selling_price_paise:next,original_price_paise:variant.original_price_paise&&variant.original_price_paise<next?next:variant.original_price_paise}).eq('id',variant.id);fail(error)}},
   async duplicateProduct(id:string){const {product}=await this.product(id);if(!product)throw new Error('Product not found.');const stamp=Date.now().toString().slice(-6);return this.saveProduct({category_id:product.category_id,name:`${product.name} Copy`,slug:`${product.slug}-copy-${stamp}`,description:product.description,care_instructions:product.care_instructions,status:'draft',fabric_id:product.fabric_id,occasion_id:product.occasion_id,primary_colour_id:product.primary_colour_id,metadata:product.metadata,seo_title:product.seo_title,seo_description:product.seo_description,external_id:null})},
   async addVariant(values:Database['public']['Tables']['product_variants']['Insert']){const {data,error}=await requireSupabase().from('product_variants').insert(values).select().single();fail(error);if(data){const inventory=await requireSupabase().from('inventory').insert({variant_id:data.id,quantity_on_hand:0,quantity_reserved:0,reorder_level:0});fail(inventory.error)}return data},
-  async uploadProductImages(productId:string,files:File[]){const client=requireSupabase();const existing=await client.from('product_images').select('sort_order').eq('product_id',productId).order('sort_order',{ascending:false}).limit(1);fail(existing.error);let order=(existing.data?.[0]?.sort_order??-1)+1;for(const file of files){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${productId}/${crypto.randomUUID()}-${safe}`;const upload=await client.storage.from('product-images').upload(path,file);fail(upload.error);const inserted=await client.from('product_images').insert({product_id:productId,storage_path:path,alt_text:'',sort_order:order++,is_primary:order===1});fail(inserted.error)}},
+  async uploadProductImages(productId:string,files:File[]){const client=requireSupabase();const existing=await client.from('product_images').select('sort_order').eq('product_id',productId).order('sort_order',{ascending:false}).limit(1);fail(existing.error);let order=(existing.data?.[0]?.sort_order??-1)+1;for(const file of files){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${productId}/${newRequestId()}-${safe}`;const upload=await client.storage.from('product-images').upload(path,file);fail(upload.error);const inserted=await client.from('product_images').insert({product_id:productId,storage_path:path,alt_text:'',sort_order:order++,is_primary:order===1});fail(inserted.error)}},
   async reorderImage(id:string,sort_order:number,is_primary=false,productId?:string){if(is_primary&&productId){const cleared=await requireSupabase().from('product_images').update({is_primary:false}).eq('product_id',productId);fail(cleared.error)}const {error}=await requireSupabase().from('product_images').update({sort_order,is_primary}).eq('id',id);fail(error)},
   async categories(){const {data,error}=await requireSupabase().from('categories').select('*').order('sort_order');fail(error);return data??[]},
   async collections(){const {data,error}=await requireSupabase().from('collections').select('*').order('updated_at',{ascending:false});fail(error);return (data??[]) as AdminRow[]},
@@ -58,15 +59,27 @@ export const adminDataService={
   async customer(id:string){const [profile,addresses,orders,tickets]=await Promise.all([requireSupabase().from('profiles').select('*').eq('id',id).single(),requireSupabase().from('addresses').select('*').eq('user_id',id),requireSupabase().from('orders').select('*').eq('user_id',id).order('created_at',{ascending:false}),requireSupabase().from('support_tickets').select('*').eq('user_id',id).order('created_at',{ascending:false})]);fail(profile.error);if(!profile.data)throw new Error('Customer not found.');return{profile:profile.data,addresses:addresses.data??[],orders:orders.data??[],tickets:tickets.data??[]}},
   async saveCategory(values:{id?:string;name:string;slug:string;description?:string|null;parent_id?:string|null;image_path?:string|null;sort_order:number;is_active:boolean;vendor_required_documents?:string[];vendor_expiring_documents?:string[]}){const{id,...payload}=values;const result=id?await requireSupabase().from('categories').update(payload).eq('id',id).select().single():await requireSupabase().from('categories').insert(payload).select().single();fail(result.error);return result.data},
   async saveCollection(values:{id?:string;name:string;slug:string;description?:string|null;status:'draft'|'published'|'archived';starts_at?:string|null;ends_at?:string|null}){const{id,...payload}=values;const result=id?await requireSupabase().from('collections').update(payload).eq('id',id).select().single():await requireSupabase().from('collections').insert(payload).select().single();fail(result.error);return result.data},
+  async returnRequest(id:string){
+    const {data,error}=await requireSupabase().from('return_requests')
+      .select('id,order_id,status,reason,details,attachment_paths,request_type,refund_status,reverse_scheduled_at,reverse_tracking_reference,reverse_picked_up_at')
+      .eq('id',id).maybeSingle()
+    fail(error)
+    return data as AdminRow | null
+  },
   async resource(table:AdminResourceTable){
     const client=requireSupabase()
-    const {data,error}=table==='payments'
-      ?await client.from('payments').select('id,order_id,provider,provider_payment_id,amount_paise,status,created_at').limit(500)
-      :await client.from(table).select('*').limit(500)
+    const fields=table==='payments'?'id,order_id,provider,provider_payment_id,amount_paise,status,created_at'
+      :table==='product_reviews'?'id,product_id,rating,title,body,status,published_at,created_at':'*'
+    const {data,error}=await client.from(table).select(fields).limit(500)
     fail(error)
-    return (data??[]) as AdminRow[]
+    return (data??[]) as unknown as AdminRow[]
   },
-  async updateResource(table:'collections'|'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs'|'product_reviews'|'support_tickets',id:string,values:Record<string,unknown>){const{data,error}=await requireSupabase().from(table).update(values as never).eq('id',id).select().single();fail(error);return data},
+  async updateResource(table:'collections'|'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs'|'product_reviews'|'support_tickets',id:string,values:Record<string,unknown>){
+    const fields=table==='product_reviews'?'id,status':'*'
+    const {data,error}=await requireSupabase().from(table).update(values as never).eq('id',id).select(fields).single()
+    fail(error)
+    return data
+  },
   async createResource(table:'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs',values:Record<string,unknown>){const{data,error}=await requireSupabase().from(table).insert(values as never).select().single();fail(error);return data},
   async settings(){const{data,error}=await requireSupabase().from('website_settings').select('*').order('key');fail(error);return data??[]},
   async saveSetting(key:string,value:Json,is_public=false,description?:string){const{data,error}=await requireSupabase().from('website_settings').upsert({key,value,is_public,description:description??null}).select().single();fail(error);return data},

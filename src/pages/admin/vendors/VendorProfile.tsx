@@ -7,11 +7,13 @@ import {
 } from '../../../services/vendorAdmin'
 import { VendorDialog, VendorEmpty, VendorHeading, VendorLoading, VendorLogo, VendorRefresh, VendorStatusBadge, VendorTable } from './shared'
 import { vendorDate, vendorDateInput, vendorDocumentState, vendorFileMetadata } from './format'
+import { VendorProfileChanges } from './VendorProfileChanges'
 import { VendorCategoryReview } from './VendorCategoryReview'
 
 const tabs = {
   overview: 'Account status',
   business: 'Business profile',
+  'profile-changes': 'Profile change requests',
   categories: 'Category permissions',
   addresses: 'Addresses',
   documents: 'Documents',
@@ -300,8 +302,10 @@ export default function VendorProfilePage() {
       <header><h2>{tabs[tab]}</h2></header>
       {reviewingEvidence && verification.isLoading && <VendorLoading />}
       {reviewingEvidence && verification.isError && <p className="admin-error" role="alert">{verification.error.message}</p>}
+      {tab === 'profile-changes' ? <VendorProfileChanges key={`${id}:${params.get('change') ?? ''}`} vendor={id}
+        selected={params.get('change')} showAll={()=>setParams({tab:'profile-changes'})}/> :
       <ProfileContent profile={profile.data} tab={tab} verification={verification.data}
-        setAction={setAction} setPreview={setPreview} openDocuments={()=>setParams({tab:'documents'})} />
+        setAction={setAction} setPreview={setPreview} openDocuments={()=>setParams({tab:'documents'})} />}
       {tab==='overview' && <div className="admin-vendor-actions admin-vendor-profile-links">
         {([['products','Products'],['inventory','Inventory'],['orders','Orders'],['custom-requests','Custom Requests'],
           ['quotations','Quotations'],['settlements','Finance'],['support','Support']] as const).map(([path,label])=>

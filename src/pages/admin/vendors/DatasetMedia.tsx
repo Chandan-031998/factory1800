@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../../context/AuthContext'
 import { datasetKey, previewFreshTime, vendorDatasets, type DatasetDetail, type DatasetMedia } from '../../../services/vendorDatasets'
@@ -12,26 +12,40 @@ const unavailableReasons = {
   private_object_unavailable: 'The linked object is missing or does not qualify for private review.',
 }
 
-export function MediaThumbnail({ url, label, message }: { url?: string; label: string; message: string }) {
+function useMediaSource<T extends HTMLImageElement | HTMLVideoElement>(file?: Blob) {
+  const element = useRef<T>(null)
+  useEffect(() => {
+    if (!file || !element.current) return
+    const url = URL.createObjectURL(file)
+    element.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return element
+}
+
+export function MediaThumbnail({ file, label, message }: { file?: Blob; label: string; message: string }) {
   const [broken, setBroken] = useState(false)
-  return url && !broken ? <img className="admin-dataset-thumb" src={url} alt={label} loading="lazy"
+  const element = useMediaSource<HTMLImageElement>(file)
+  return file && !broken ? <img ref={element} className="admin-dataset-thumb" alt={label} loading="lazy"
     referrerPolicy="no-referrer" onError={() => setBroken(true)} /> :
     <span className="admin-dataset-media-state">{broken ? 'Preview unavailable' : message}</span>
 }
 
-function PreviewContent({ item, url }: { item: DatasetMedia; url: string }) {
+function PreviewContent({ item, file }: { item: DatasetMedia; file: Blob }) {
   const [broken, setBroken] = useState(false)
-  if (broken) return <p role="alert">Preview failed. Refresh the preview to request a new link.</p>
+  const video = useMediaSource<HTMLVideoElement>(file)
+  const image = useMediaSource<HTMLImageElement>(file)
+  if (broken) return <p role="alert">Preview failed. Refresh to try again.</p>
   return item.type?.startsWith('video/')
-    ? <video className="admin-vendor-video" controls preload="metadata" src={url} onError={() => setBroken(true)} />
-    : <img src={url} alt={item.filename ?? item.label} referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+    ? <video ref={video} className="admin-vendor-video" controls preload="metadata" onError={() => setBroken(true)} />
+    : <img ref={image} alt={item.filename ?? item.label} referrerPolicy="no-referrer" onError={() => setBroken(true)} />
 }
 
 function OriginalPreview({ item, close }: { item: DatasetMedia; close: () => void }) {
   const { user } = useAuth()
   const preview = useQuery({
     queryKey: [...datasetKey, 'original-preview', user?.id, item.id],
-    queryFn: async () => (await vendorDatasets.previews([item.id]))[item.id] ?? null,
+    queryFn: () => vendorDatasets.original(item.id),
     staleTime: previewFreshTime, gcTime: previewFreshTime, retry: false,
   })
   const download = useMutation({ mutationFn: () => downloadOriginal(item) })
@@ -43,10 +57,9 @@ function OriginalPreview({ item, close }: { item: DatasetMedia; close: () => voi
       <button className="admin-button" type="button" onClick={() => void preview.refetch()} disabled={preview.isFetching}>Refresh preview</button>
       <button className="admin-button" type="button" onClick={close}>Close</button>
     </div>
-    {(preview.error || download.error) && <p role="alert" className="admin-error">{(preview.error ?? download.error)?.message}</p>}
+    {(preview.error || download.error) && <p role="alert" className="admin-error">{download.error?.message ?? 'Preview failed. Refresh to try again.'}</p>}
     {preview.isPending && <p role="status">Preparing private preview…</p>}
-    {preview.data === null && <p role="alert">A private preview could not be authorized.</p>}
-    {preview.data && <PreviewContent key={`${preview.dataUpdatedAt}:${preview.data}`} url={preview.data} item={item} />}
+    {preview.data && <PreviewContent key={preview.dataUpdatedAt} file={preview.data} item={item} />}
   </VendorDialog>
 }
 
@@ -86,12 +99,12 @@ export function DatasetGallery({ detail, gallery, emptyMessage }: { detail: Data
     {!gallery.length && <VendorEmpty>{emptyMessage}</VendorEmpty>}
     <div className="admin-dataset-gallery" ref={setPreviewElement}>
       {shown.map(item => {
-        const url = thumbnails.data?.[item.id]
+        const file = thumbnails.data?.[item.id]
         return <article className="admin-dataset-media-card" key={item.id}>
           {item.available ? <button type="button" className="admin-dataset-preview-tile" onClick={() => setSelected(item)}
             aria-label={`Preview ${item.filename ?? item.label}`}>
             {item.type?.startsWith('video/') ? <span>Play original video</span> :
-              <MediaThumbnail key={url ?? 'empty'} url={url} label={item.label}
+              <MediaThumbnail key={thumbnails.dataUpdatedAt} file={file} label={item.label}
                 message={thumbnails.isFetching ? 'Preparing preview…' : 'Open original preview'} />}
           </button> : <p>{unavailableReasons[item.unavailable_reason ?? 'private_object_unavailable']}</p>}
           <strong>{item.filename ?? item.label}</strong>

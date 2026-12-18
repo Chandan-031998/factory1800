@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 const projectRef = process.env.E2E_SUPABASE_REF ?? 'xfrrpvwaenbagwdguxbn'
+const profileChange = '00000000-0000-4000-8000-000000000068'
 const documentId = '00000000-0000-4000-8000-000000000063'
 const categoryId = '00000000-0000-4000-8000-000000000064'
 const vendorId = '00000000-0000-4000-8000-000000000061'
@@ -32,6 +33,7 @@ async function mockVendorReview(page: Page, roles: string[] = ['admin'], complet
   let verified = false
   let categoryApproved = false
   let remarks: string | null = null
+  let profileState = 'pending'
   await page.addInitScript(({key,session})=>localStorage.setItem(key,JSON.stringify(session)),{
     key:`sb-${projectRef}-auth-token`,
     session:sessionFor(requiresMfa?'aal1':'aal2'),
@@ -57,6 +59,17 @@ async function mockVendorReview(page: Page, roles: string[] = ['admin'], complet
       documents:complete?[{id:documentId,document_type:'identity',status:verified?'verified':'pending',
         filename:'identity.pdf',created_at:vendor.created_at,preview_available:true}]:[],
       categories:complete?[{id:categoryId,name:'Fixture category',is_active:true,approved_at:categoryApproved?vendor.created_at:null}]:[],
+    }
+    else if (path.endsWith('/rpc/vendor_profile_change_inbox')) {
+      expect(route.request().postDataJSON()).toMatchObject({target:vendorId,side:'admin',change_id:profileChange})
+      body={profile:{store_name:'Fixture Store'},can_submit:false,count:1,rows:[{id:profileChange,state:profileState,
+        baseline:{store_name:'Fixture Store'},proposed:{store_name:'Curated Fixture Store'},created_at:vendor.created_at,
+        review_note:profileState==='approved'?'Checked the business identity.':null}]}
+    }
+    else if (path.endsWith('/rpc/admin_review_vendor_profile_change')) {
+      mutations.push(route.request().postDataJSON())
+      profileState='approved'
+      body={id:profileChange,state:profileState}
     }
     else if (path.endsWith('/rpc/admin_vendor_evidence_queue')) body={count:0,rows:[]}
     else if (path.endsWith('/rpc/admin_vendor_documents')) body={count:0,rows:[]}
@@ -256,4 +269,15 @@ test('Vendor Settings links to the existing account profile and scoped review ta
   await tabs.getByRole('button',{name:'Account history'}).click()
   await expect(page.getByText('No account activity has been recorded.')).toBeVisible()
   expect(mutations).toEqual([])
+})
+
+
+test('Admin can open and approve the exact proposed profile change',async ({page})=>{
+  const mutations=await mockVendorReview(page,['admin'],true,true)
+  await page.goto(`/admin/vendors/${vendorId}?tab=profile-changes&change=${profileChange}`)
+  await expect(page.getByRole('cell',{name:'Curated Fixture Store'})).toBeVisible()
+  await page.getByLabel('Review reason').fill('Checked the business identity.')
+  await page.getByRole('button',{name:'Approve changes'}).click()
+  await expect(page.getByText('Checked the business identity.',{exact:true})).toBeVisible()
+  expect(mutations[0]).toEqual({target:vendorId,change_id:profileChange,approve:true,note:'Checked the business identity.'})
 })

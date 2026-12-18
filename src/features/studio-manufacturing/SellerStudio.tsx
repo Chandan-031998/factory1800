@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { SellerInbox } from './SellerInbox'
+import { isStudioId } from '../custom-studio/draft'
 import { useAuth } from '../../context/AuthContext'
 import { usePageMeta } from '../../hooks/usePageMeta'
 import { AdminSection, ErrorText, Status } from '../studio-management/shared'
@@ -15,7 +17,7 @@ import './manufacturing.css'
 const sections = [
   ['overview','Overview'],['new','New Assignments'],['quotations','Quotation Requests'],['accepted','Accepted Assignments'],
   ['production','Production Orders'],['quality','Quality Inspection'],['completed','Completed Orders'],
-  ['earnings','Earnings'],['settlements','Settlements'],['capabilities','Capabilities'],
+  ['earnings','Earnings'],['settlements','Settlements'],['capabilities','Capabilities'],['inbox','Studio inbox'],
 ] as const
 type Section = typeof sections[number][0]
 function sellerLink(section:string,vendor:string) {
@@ -39,37 +41,51 @@ export default function SellerStudio() {
   const { section, assignment }=useParams()
   const [search,setSearch]=useSearchParams()
   const selected=search.get('vendor')
+  const request=search.get('request')
   const active=sections.find(([key])=>key===section)?.[0]??'overview'
   const client=useQueryClient()
   usePageMeta('Vendor Custom Orders','Manage Factory1800 Custom Studio assignments and production.',{noindex:true})
   const accounts=useQuery({queryKey:[...manufacturingKey,'vendor-accounts',user?.id],queryFn:manufacturing.accounts,enabled:Boolean(user),retry:false})
-  const vendor=accounts.data?.find(item=>item.id===selected)??accounts.data?.[0]
+  const vendor=selected ? accounts.data?.find(item=>item.id===selected) : accounts.data?.[0]
   const portal=useQuery({queryKey:[...manufacturingKey,'portal',user?.id,vendor?.id],queryFn:()=>manufacturing.portal(vendor!.id),
     enabled:Boolean(vendor),retry:false})
   const refresh=()=>client.invalidateQueries({queryKey:manufacturingKey})
-  const chosen=portal.data?.assignments.find(item=>item.id===assignment)
+  const requestAssignments = isStudioId(request) ? portal.data?.assignments.filter(item=>item.request_id===request) ?? [] : []
+  const open = new Set(['invited','accepted','quoted','selected'])
+  const chosen = assignment
+    ? portal.data?.assignments.find(item=>item.id===assignment && (!request || item.request_id===request))
+    : requestAssignments.find(item=>open.has(item.status)) ?? requestAssignments[0]
+  const focused = Boolean(assignment || request)
   const rows=portal.data?.assignments.filter(item=>matches(active,item))??[]
   return <main className="shell studio-seller">
     <header className="studio-seller-header"><div><p>Factory1800 Seller Central</p><h1>Custom Orders</h1></div>
-      {vendor&&<label>Vendor account<select value={vendor.id} onChange={event=>setSearch({vendor:event.target.value})}>
+      {Boolean(accounts.data?.length)&&<label>Vendor account<select value={vendor?.id ?? ''} onChange={event=>setSearch({vendor:event.target.value})}>
+        {!vendor && <option value="">Choose an approved Vendor</option>}
         {accounts.data?.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
-      </select></label>}</header>
+      </select></label>}<Link to={`/seller/account${vendor ? `?vendor=${vendor.id}` : ''}`}>Vendor account and reports</Link></header>
     <ErrorText error={accounts.error??portal.error}/>
     {accounts.isLoading&&<p role="status">Checking existing vendor memberships…</p>}
     {accounts.isSuccess&&!accounts.data.length&&<section className="admin-panel studio-management-empty">
       <h2>Approved vendor membership required</h2><p>Sign in with the Auth account linked to an approved Factory1800 vendor.</p>
       <Link className="text-link" to="/account">My account</Link>
     </section>}
+    {selected && accounts.isSuccess && !vendor && <p role="alert">This account is unavailable.</p>}
     {vendor&&<>
       <nav className="studio-seller-nav" aria-label="Vendor custom orders">{sections.map(([key,label])=>
-        <NavLink key={key} to={sellerLink(key,vendor.id)} end={false} className={active===key&&!assignment?'active':undefined}>{label}</NavLink>)}</nav>
+        <NavLink key={key} to={sellerLink(key,vendor.id)} end={false} className={active===key&&!focused?'active':undefined}>{label}</NavLink>)}</nav>
       {portal.isLoading&&<p role="status">Loading vendor custom orders…</p>}
       {portal.data&&<>
-        {assignment&&!chosen&&<p role="alert">This assignment is unavailable for the selected account.</p>}
+        {focused&&!chosen&&<p role="alert">This Studio record is unavailable for the selected account.</p>}
+        {requestAssignments.length>1&&<nav className="studio-seller-nav" aria-label="Assignments for this request">
+          {requestAssignments.map((item,index)=><Link key={item.id}
+            to={`${sellerStudioPath}/overview/${item.id}?vendor=${vendor.id}&request=${item.request_id}`}
+            aria-current={chosen?.id===item.id?'page':undefined}>Assignment {index+1} · {item.status.replaceAll('_',' ')}</Link>)}
+        </nav>}
         {chosen&&<AssignmentDetail key={chosen.id} assignment={chosen} vendor={vendor} refresh={refresh}/>}
-        {!assignment&&active==='capabilities'&&<CapabilityForm key={vendor.id} vendor={vendor} data={portal.data} refresh={refresh}/>}
-        {!assignment&&active==='overview'&&<SellerOverview data={portal.data} vendor={vendor.id}/>}
-        {!assignment&&active!=='capabilities'&&active!=='overview'&&
+        {!focused&&active==='capabilities'&&<CapabilityForm key={vendor.id} vendor={vendor} data={portal.data} refresh={refresh}/>}
+        {!focused&&active==='overview'&&<SellerOverview data={portal.data} vendor={vendor.id}/>}
+        {!focused&&active==='inbox'&&<SellerInbox key={vendor.id} vendor={vendor.id} studio/>}
+        {!focused&&active!=='capabilities'&&active!=='overview'&&active!=='inbox'&&
           <AssignmentList rows={rows} vendor={vendor.id} section={active}/>}
       </>}
     </>}

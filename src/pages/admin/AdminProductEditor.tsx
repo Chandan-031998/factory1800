@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,7 +14,7 @@ type PendingImage={id:string;file:File;url:string;alt:string}
 type FormState={name:string;slug:string;shortDescription:string;description:string;care:string;externalId:string;categoryId:string;subcategoryId:string;fabricId:string;occasionId:string;colourName:string;collectionIds:string[];status:ProductStatus;featured:boolean;isNew:boolean;bestseller:boolean;sponsored:boolean;countryOfOrigin:string;importerName:string;importerDetails:string;seoTitle:string;seoDescription:string;specifications:Record<string,string|boolean>;matchingIds:string[];variants:EditorVariant[]}
 type Errors=Record<string,string>
 
-const newVariant=():EditorVariant=>({key:crypto.randomUUID(),sku:'',title:'Default',colour_id:null,colourName:'',size_id:null,selling_price_paise:0,original_price_paise:null,weight_grams:null,attributes:{},is_active:true,quantity_on_hand:0,reorder_level:3,reserved:0})
+const newVariant=():EditorVariant=>({key:newRequestId(),sku:'',title:'Default',colour_id:null,colourName:'',size_id:null,selling_price_paise:0,original_price_paise:null,weight_grams:null,attributes:{},is_active:true,quantity_on_hand:0,reorder_level:3,reserved:0})
 const emptyForm=():FormState=>({name:'',slug:'',shortDescription:'',description:'',care:'',externalId:'',categoryId:'',subcategoryId:'',fabricId:'',occasionId:'',colourName:'',collectionIds:[],status:'draft',featured:false,isNew:false,bestseller:false,sponsored:false,countryOfOrigin:'',importerName:'',importerDetails:'',seoTitle:'',seoDescription:'',specifications:{},matchingIds:[],variants:[newVariant()]})
 const specs:Record<string,string[]>= {sarees:['Fabric','Colour','Weaving type','Pattern','Saree length','Saree width','Border type','Blouse piece included','Blouse piece length','Occasion'],blouses:['Fabric','Colour','Size','Bust measurement','Sleeve type','Neck design','Padded','Closure type'],jewellery:['Material','Colour','Finish','Weight','Dimensions','Set contents'],accessories:['Material','Colour','Dimensions','Closure type','Set contents'],'saree-essentials':['Fabric','Colour','Size','Length','Waist range']}
 const slugify=(value:string)=>value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
@@ -110,7 +111,7 @@ export function ProductForm(p:Props){
   const update=<K extends keyof FormState>(key:K,value:FormState[K])=>setForm(current=>({...current,[key]:value}))
   const parents=options.categories.filter(item=>!item.parent_id),children=options.categories.filter(item=>item.parent_id===form.categoryId),selected=options.categories.find(item=>item.id===(form.subcategoryId||form.categoryId)),fields=specs[selected?.slug??'']??[]
   const wedding=options.collections.find(item=>/wedding|bridal/.test(item.slug)),festive=options.collections.find(item=>/festive/.test(item.slug))
-  const addFiles=(files:FileList|null)=>{if(!files)return;const next:Array<PendingImage>=[];for(const file of Array.from(files)){if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)||file.size>10*1024*1024)continue;next.push({id:crypto.randomUUID(),file,url:URL.createObjectURL(file),alt:file.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ')})}setPending(current=>[...current,...next])}
+  const addFiles=(files:FileList|null)=>{if(!files)return;const next:Array<PendingImage>=[];for(const file of Array.from(files)){if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type)||file.size>10*1024*1024)continue;next.push({id:newRequestId(),file,url:URL.createObjectURL(file),alt:file.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ')})}setPending(current=>[...current,...next])}
   const toggleCollection=(id:string|undefined,on:boolean)=>{if(id)update('collectionIds',on?Array.from(new Set([...form.collectionIds,id])):form.collectionIds.filter(item=>item!==id))}
   const reorder=(target:string)=>{if(!dragged||dragged===target)return;const next=[...images],from=next.findIndex(image=>image.id===dragged),to=next.findIndex(image=>image.id===target);if(from<0||to<0)return;const [moved]=next.splice(from,1);next.splice(to,0,moved);setImages(next.map((image,sort_order)=>({...image,sort_order})));setDragged(null)}
   const visibleMatches=related.filter(item=>item.name.toLowerCase().includes(search.toLowerCase())).slice(0,12)

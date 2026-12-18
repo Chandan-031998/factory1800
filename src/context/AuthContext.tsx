@@ -14,17 +14,47 @@ export function AuthProvider({children}:{children:React.ReactNode}){
   const [loading,setLoading]=useState(Boolean(supabase))
   const [sessionExpired,setSessionExpired]=useState(false)
   const hadSession=useRef(false)
-  const hydrate=async()=>{const guest=useShopStore.getState();await Promise.allSettled([cartService.mergeGuest(guest.cart),wishlistService.mergeGuest(guest.wishlist)]);const [cart,wishlist]=await Promise.all([cartService.hydrate(),wishlistService.productIds()]);useShopStore.setState({cart,wishlist})}
   useEffect(()=>{
     if(!supabase)return
-    supabase.auth.getSession().then(({data})=>{hadSession.current=Boolean(data.session);setSession(data.session);setLoading(false);if(data.session)void hydrate()})
+    let active = true
+    let currentUser: string | undefined
+    let startedFor: string | undefined
+    const refreshShop = (id:string)=>{
+      if (startedFor === id) return
+      startedFor = id
+      const saved = useShopStore.getState()
+      if (saved.cartOwner && saved.cartOwner !== id) {
+        useShopStore.setState({cartOwner:id,cart:[],wishlist:[],bundleId:null,couponCode:''})
+      }
+      // Keep session callbacks synchronous. Supabase may hold its Auth lock while invoking them.
+      window.setTimeout(async ()=>{
+        if (!active || currentUser !== id) return
+        try {
+          if (!saved.cartOwner) {
+            await Promise.all([cartService.mergeGuest(saved.cart),wishlistService.mergeGuest(saved.wishlist)])
+          }
+          if (!active || currentUser !== id) return
+          const [cart,wishlist] = await Promise.all([cartService.hydrate(),wishlistService.productIds()])
+          if (active && currentUser===id) useShopStore.setState({cartOwner:id,cart,wishlist})
+        } catch {
+          if (active && currentUser===id) startedFor=undefined
+        }
+      },0)
+    }
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
-      if(event==='SIGNED_OUT'&&hadSession.current)setSessionExpired(true)
+      if(event==='SIGNED_OUT'&&hadSession.current){
+        setSessionExpired(true)
+        useShopStore.setState({cartOwner:null,cart:[],wishlist:[],bundleId:null,couponCode:''})
+        startedFor=undefined
+      }
       if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')setSessionExpired(false)
-      hadSession.current=Boolean(next);setSession(next);setLoading(false)
-      if(event==='SIGNED_IN'&&next?.user)void hydrate()
+      hadSession.current=Boolean(next)
+      currentUser=next?.user?.id
+      setSession(next)
+      setLoading(false)
+      if(currentUser) refreshShop(currentUser)
     })
-    return()=>subscription.unsubscribe()
+    return()=>{active=false;subscription.unsubscribe()}
   },[])
   const value=useMemo(()=>({session,user:session?.user??null,loading,sessionExpired}),[session,loading,sessionExpired])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

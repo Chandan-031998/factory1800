@@ -9,6 +9,7 @@ async function syncCart(variantId: string, quantity: number) { if ((await supaba
 async function syncWishlist(productId: string, saved: boolean) { if ((await supabase?.auth.getSession())?.data.session) await (saved ? wishlistService.add(productId) : wishlistService.remove(productId)) }
 
 interface ShopState {
+  cartOwner: string | null
   cart: CartItem[]
   wishlist: string[]
   recentlyViewed: string[]
@@ -28,15 +29,28 @@ interface ShopState {
 }
 
 export const useShopStore = create<ShopState>()(persist((set) => ({
-  cart: [], wishlist: [], recentlyViewed: [], bundleId: null, couponCode: '', cartOpen: false,
-  addToCart: (item) => set((state) => {
-    const found = state.cart.find((entry) => entry.productId === item.productId && entry.colour === item.colour && entry.size === item.size)
-    void syncCart(item.variantId, (found?.quantity ?? 0) + item.quantity)
-    return { cart: found ? state.cart.map((entry) => entry === found ? { ...entry, quantity: entry.quantity + item.quantity } : entry) : [...state.cart, item], cartOpen: true }
+  cartOwner: null, cart: [], wishlist: [], recentlyViewed: [], bundleId: null, couponCode: '', cartOpen: false,
+  addToCart: (item) => set(state => {
+    const existing = state.cart.find(entry => entry.variantId === item.variantId)
+    const next = {...item,quantity:Math.min(99,(existing?.quantity ?? 0)+item.quantity)}
+    void syncCart(next.variantId,next.quantity)
+    return {cart:existing ? state.cart.map(entry=>entry.variantId===next.variantId ? next : entry) : [...state.cart,next],cartOpen:true}
   }),
-  addManyToCart: (items) => set((state) => { items.forEach((item)=>void syncCart(item.variantId,(state.cart.find((entry)=>entry.variantId===item.variantId)?.quantity??0)+item.quantity));return { cart: [...state.cart, ...items], cartOpen: true } }),
+  addManyToCart: (items) => set(state => {
+    const cart = new Map(state.cart.map(item=>[item.variantId,item]))
+    const updated = new Set<string>()
+    for (const item of items) {
+      const quantity = Math.min(99,(cart.get(item.variantId)?.quantity ?? 0)+item.quantity)
+      cart.set(item.variantId,{...item,quantity})
+      updated.add(item.variantId)
+    }
+    for (const item of cart.values()) {
+      if (updated.has(item.variantId)) void syncCart(item.variantId,item.quantity)
+    }
+    return {cart:[...cart.values()],cartOpen:true}
+  }),
   removeFromCart: (id) => set((state) => { const byVariant=state.cart.some((entry)=>entry.variantId===id),item=state.cart.find((entry)=>byVariant?entry.variantId===id:entry.productId===id);if(item)void syncCart(item.variantId,0);return { cart: state.cart.filter((entry) => byVariant?entry.variantId!==id:entry.productId!==id) } }),
-  updateQuantity: (id, quantity) => set((state) => { const next=Math.max(1,quantity),byVariant=state.cart.some((entry)=>entry.variantId===id),item=state.cart.find((entry)=>byVariant?entry.variantId===id:entry.productId===id);if(item)void syncCart(item.variantId,next);return { cart: state.cart.map((entry) => (byVariant?entry.variantId===id:entry.productId===id) ? { ...entry, quantity: next } : entry) } }),
+  updateQuantity: (id, quantity) => set((state) => { const next=Math.min(99,Math.max(1,quantity)),byVariant=state.cart.some((entry)=>entry.variantId===id),item=state.cart.find((entry)=>byVariant?entry.variantId===id:entry.productId===id);if(item)void syncCart(item.variantId,next);return { cart: state.cart.map((entry) => (byVariant?entry.variantId===id:entry.productId===id) ? { ...entry, quantity: next } : entry) } }),
   toggleWishlist: (productId) => set((state) => { const saved=!state.wishlist.includes(productId);void syncWishlist(productId,saved);return { wishlist: saved ? [...state.wishlist, productId] : state.wishlist.filter((id) => id !== productId) } }),
   addRecentlyViewed: (productId) => set((state) => ({ recentlyViewed: [productId, ...state.recentlyViewed.filter((id) => id !== productId)].slice(0, 8) })),
   setCartOpen: (cartOpen) => set({ cartOpen }),

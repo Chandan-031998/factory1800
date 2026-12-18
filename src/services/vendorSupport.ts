@@ -11,7 +11,8 @@ export type SupportAttachment = { id: string; filename: string; mime_type: strin
 type AttachmentInput = { path: string; filename: string }
 export type SupportMessage = { id: string; body: string; author_role: 'admin' | 'vendor' | 'legacy'; created_at: string
   attachments: SupportAttachment[]; legacy_attachment: boolean }
-type Related = { kind: string; id: string; product_id: string | null }
+export type Related = { kind: string; id: string; product_id: string | null }
+export type RelatedCandidate = { id: string; label: string; reference: string | null }
 type TicketRow = { id: string; reference: string; vendor_id: string; subject: string; category: string; priority: string
   status: SupportStatus; created_at: string; updated_at: string; store_name: string; unread: boolean }
 type SupportSummary = Record<'total' | SupportStatus | 'urgent' | 'unread',number>
@@ -35,6 +36,11 @@ export const support = {
     const { data,error } = await requireSupabase().rpc('vendor_support_list',{...filters,side:'admin'})
     if (error) throw new Error(error.message)
     return data as unknown as { count: number; rows: TicketRow[]; summary: SupportSummary }
+  },
+  async candidates(supplier: string, kind: string, search: string, page_number: number) {
+    const { data,error } = await requireSupabase().rpc('vendor_support_record_candidates',{side:'admin',supplier,kind,search,page_number})
+    if (error) throw new Error(error.message)
+    return data as unknown as { count: number; rows: RelatedCandidate[] }
   },
   async detail(target: string, before_message?: string) {
     const { data,error } = await requireSupabase().rpc('vendor_support_detail',{target,side:'admin',before_message})
@@ -70,13 +76,15 @@ export const support = {
   },
 }
 
-export function adminRelatedLink(related: Related, vendor: string) {
-  const { kind,id,product_id } = related
-  const paths: Record<string,string> = {
-    product:`/admin/vendors/products/${id}`, assignment:product_id ? `/admin/products/${product_id}/edit` : '/admin/vendors/assignments',
-    order:`/admin/vendors/orders/${id}`, quotation:`/admin/vendors/quotations/${id}`, studio:`/admin/custom-studio/requests/${id}`,
-    return:`/admin/vendors/returns?vendor=${vendor}&q=${id}`, invoice:`/admin/vendors/vendor-invoices/${id}`,
-    settlement:`/admin/vendors/settlements/${id}`, category_request:`/admin/vendors/categories/${id}`,
-  }
-  return paths[kind] ?? null
+export function adminRelatedLink(related: Related) {
+  const { kind,id } = related
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return null
+  const paths = new Map([
+    ['product',`/admin/vendors/products/${id}`],['assignment',`/admin/vendors/assignments/${id}`],
+    ['order',`/admin/vendors/orders/${id}`],['quotation',`/admin/vendors/quotations/${id}`],
+    ['studio',`/admin/custom-studio/requests/${id}`],['return',`/admin/vendors/returns/${id}`],
+    ['invoice',`/admin/vendors/vendor-invoices/${id}`],['settlement',`/admin/vendors/settlements/${id}`],
+    ['category_request',`/admin/vendors/categories/${id}`],
+  ])
+  return paths.get(kind) ?? null
 }

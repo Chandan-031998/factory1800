@@ -13,7 +13,25 @@ export const cartService = {
   },
   async items() { const cart=await this.getOrCreate(); const {data,error}=await requireSupabase().from('cart_items').select('*').eq('cart_id',cart.id); if(error) throw error; return data },
   async set(variantId:string,quantity:number) { const client=requireSupabase(),cart=await this.getOrCreate(); if(quantity<=0){const {error}=await client.from('cart_items').delete().eq('cart_id',cart.id).eq('variant_id',variantId);if(error)throw error;return} const {error}=await client.from('cart_items').upsert({cart_id:cart.id,variant_id:variantId,quantity:Math.min(quantity,99)},{onConflict:'cart_id,variant_id'});if(error)throw error },
-  async mergeGuest(items:CartItem[]) { if(!items.length)return; const existing=await this.items(); for(const item of items.filter((entry)=>entry.variantId)){const current=existing.find((entry)=>entry.variant_id===item.variantId)?.quantity??0;await this.set(item.variantId,Math.min(current+item.quantity,99))} },
+  async mergeGuest(items:CartItem[]) {
+    if (!items.length) return
+    const client = requireSupabase()
+    const cart = await this.getOrCreate()
+    const {data:existing,error} = await client.from('cart_items').select('variant_id,quantity').eq('cart_id',cart.id)
+    if (error) throw error
+    const guest = new Map<string,number>()
+    for (const item of items) {
+      if (item.variantId) guest.set(item.variantId,Math.min(99,(guest.get(item.variantId) ?? 0)+item.quantity))
+    }
+    for (const [id,quantity] of guest) {
+      const current = existing.find(entry=>entry.variant_id===id)?.quantity ?? 0
+      if (current < quantity) {
+        const {error:writeError} = await client.from('cart_items')
+          .upsert({cart_id:cart.id,variant_id:id,quantity},{onConflict:'cart_id,variant_id'})
+        if (writeError) throw writeError
+      }
+    }
+  },
   async hydrate(): Promise<CartItem[]> { const items=await this.items();if(!items.length)return[];const ids=items.map((item)=>item.variant_id);const {data:variants,error}=await requireSupabase().from('product_variants').select('id,product_id,attributes').in('id',ids);if(error)throw error;const products=await productService.getByIds((variants??[]).map((variant)=>variant.product_id));return items.reduce<CartItem[]>((result,item)=>{const variant=variants?.find((entry)=>entry.id===item.variant_id),product=products.find((entry)=>entry.id===variant?.product_id),attributes=(variant?.attributes??{}) as Record<string,unknown>;if(product)result.push({productId:product.id,variantId:item.variant_id,quantity:item.quantity,colour:String(attributes.colour??product.colour),size:String(attributes.size??product.sizes[0]??'')});return result},[]) },
   async quote(couponCode?:string,deliveryMethod='standard',bundleId?:string|null){const{data,error}=await requireSupabase().rpc('calculate_cart',{p_coupon_code:couponCode?.trim()||null,p_delivery_method:deliveryMethod,p_bundle_id:bundleId??null});if(error)throw error;return data as unknown as CartQuote},
   async shippingMethods(){const{data,error}=await requireSupabase().from('shipping_methods').select('*').eq('is_active',true).order('sort_order');if(error)throw error;return data??[]},

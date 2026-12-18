@@ -94,7 +94,7 @@ test('17. unauthorised users cannot access admin routes',async({page})=>{
 })
 
 for(const viewport of [{name:'mobile',width:390,height:844},{name:'desktop',width:1440,height:900}]){
-  test(`admin login is styled and usable at ${viewport.name} width`,async({page})=>{
+  test(`admin login is styled and usable at ${viewport.name} width`,async({page},testInfo)=>{
     await page.setViewportSize({width:viewport.width,height:viewport.height})
     await page.goto('/admin/login')
     await expect(page.getByRole('heading',{name:'Welcome back.'})).toBeVisible()
@@ -106,7 +106,7 @@ for(const viewport of [{name:'mobile',width:390,height:844},{name:'desktop',widt
     expect(layout).toBe('grid')
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
-    await page.screenshot({path:`test-results/admin-login-${viewport.name}.png`,fullPage:true})
+    await page.screenshot({path:testInfo.outputPath(`admin-login-${viewport.name}.png`),fullPage:true})
   })
 }
 
@@ -119,7 +119,7 @@ test('public and private pages expose appropriate SEO directives',async({page})=
 })
 
 for(const viewport of [{name:'mobile',width:320,height:740},{name:'tablet',width:768,height:900},{name:'desktop',width:1440,height:900}]){
-  test(`storefront has no horizontal overflow at ${viewport.name} width`,async({page})=>{
+  test(`storefront has no horizontal overflow at ${viewport.name} width`,async({page},testInfo)=>{
     await page.setViewportSize({width:viewport.width,height:viewport.height})
     await page.goto('/')
     await expect(page.getByText('Preparing the edit…')).toBeHidden()
@@ -130,6 +130,6 @@ for(const viewport of [{name:'mobile',width:320,height:740},{name:'tablet',width
     await expect(page.locator('.resilient-image.is-unavailable')).toHaveCount(0)
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
-    await page.screenshot({path:`test-results/home-${viewport.name}.png`,fullPage:true})
+    await page.screenshot({path:testInfo.outputPath(`home-${viewport.name}.png`),fullPage:true})
   })
 }

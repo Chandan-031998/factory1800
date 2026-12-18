@@ -6,5 +6,12 @@ export const wishlistService={
   async productIds(){const list=await this.getOrCreate();const {data,error}=await requireSupabase().from('wishlist_items').select('product_id').eq('wishlist_id',list.id);if(error)throw error;return data.map((item)=>item.product_id)},
   async add(productId:string){const list=await this.getOrCreate();const {error}=await requireSupabase().from('wishlist_items').upsert({wishlist_id:list.id,product_id:productId});if(error)throw error},
   async remove(productId:string){const list=await this.getOrCreate();const {error}=await requireSupabase().from('wishlist_items').delete().eq('wishlist_id',list.id).eq('product_id',productId);if(error)throw error},
-  async mergeGuest(ids:string[]){for(const id of [...new Set(ids)])await this.add(id)},
+  async mergeGuest(ids:string[]){
+    if (!ids.length) return
+    const list=await this.getOrCreate()
+    const items=[...new Set(ids)].map(product_id=>({wishlist_id:list.id,product_id}))
+    const {error}=await requireSupabase().from('wishlist_items')
+      .upsert(items,{onConflict:'wishlist_id,product_id',ignoreDuplicates:true})
+    if(error)throw error
+  },
 }

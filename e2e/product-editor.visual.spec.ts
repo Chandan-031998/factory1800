@@ -42,7 +42,7 @@ async function mockAdmin(page: Page) {
   })
 }
 
-test('single-page product editor is usable on desktop', async ({ page }) => {
+test('single-page product editor is usable on desktop', async ({ page }, testInfo) => {
   await mockAdmin(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/admin/products/new')
@@ -51,10 +51,10 @@ test('single-page product editor is usable on desktop', async ({ page }) => {
   await expect(page.getByText('Product organisation', { exact: true })).toBeVisible()
   await expect(page.getByText('Product images', { exact: true })).toBeVisible()
   await expect(page.getByText('Pricing', { exact: true })).toBeVisible()
-  await page.screenshot({ path: 'test-results/product-editor-desktop.png', fullPage: true })
+  await page.screenshot({ path: testInfo.outputPath('product-editor-desktop.png'), fullPage: true })
 })
 
-test('single-page product editor is usable on mobile', async ({ page }) => {
+test('single-page product editor is usable on mobile', async ({ page }, testInfo) => {
   await mockAdmin(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/admin/products/new')
@@ -67,5 +67,5 @@ test('single-page product editor is usable on mobile', async ({ page }) => {
   expect(headingBox?.y).toBeGreaterThanOrEqual(0)
   expect(headingBox?.y).toBeLessThan(844)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({ path: 'test-results/product-editor-mobile.png', fullPage: false })
+  await page.screenshot({ path: testInfo.outputPath('product-editor-mobile.png'), fullPage: false })
 })

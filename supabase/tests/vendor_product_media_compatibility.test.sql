@@ -1,4 +1,4 @@
--- Run against a disposable Seller Central database with migration 029.
+-- Run against a disposable Seller Central database with migrations through 064.
 begin;
 
 create function pg_temp.assert_media_check(pass boolean, message text) returns void
@@ -44,15 +44,17 @@ select public.admin_set_vendor_storage('isolated-029-docs',null);
 select pg_temp.assert_media_check(
   jsonb_array_length(public.admin_vendor_product_media('a2900000-0000-4000-8000-000000000020')) = 1,
   'Product listing includes the legacy image and excludes identity and bank evidence');
-select pg_temp.assert_media_check(
-  public.admin_vendor_product_media('a2900000-0000-4000-8000-000000000020',
-    (public.admin_vendor_product_media('a2900000-0000-4000-8000-000000000020')->0->>'id')::uuid
-  )->>'bucket' = 'isolated-029-docs',
-  'Signing resolves to the legacy bucket when draft media is unconfigured');
 select pg_temp.assert_media_check((
-  select count(*)=1 from storage.objects
+  select count(*)=0 from storage.objects
   where bucket_id='isolated-029-docs' and name like '%/product.jpg'
-),'The admin Storage policy permits the linked image');
+),'Direct Admin Storage cannot bypass the proxy');
+reset role;
+select pg_temp.assert_media_check((
+  select x.bucket='isolated-029-docs' from public.vendor_product_media m cross join lateral
+  public.admin_dataset_original_location(m.id,'a2900000-0000-4000-8000-000000000001','aal2') x
+  where m.storage_path like '%/product.jpg'
+),'Authorized server locator preserves legacy bucket fallback');
+set local role authenticated;
 select pg_temp.assert_media_check((
   select count(*)=0 from storage.objects
   where bucket_id='isolated-029-docs' and name like '%/unlinked.jpg'
@@ -70,10 +72,18 @@ values ('isolated-029-media','a2900000-0000-4000-8000-000000000010/product.jpg',
 set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"a2900000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal2"}';
 select public.admin_set_vendor_storage('isolated-029-docs','isolated-029-media');
-select pg_temp.assert_media_check(
-  public.admin_vendor_product_media('a2900000-0000-4000-8000-000000000020',
-    (public.admin_vendor_product_media('a2900000-0000-4000-8000-000000000020')->0->>'id')::uuid
-  )->>'bucket' = 'isolated-029-media',
-  'Signing prefers the dedicated media bucket when both objects exist');
-
+reset role;
+select pg_temp.assert_media_check((
+  select x.bucket='isolated-029-media' from public.vendor_product_media m cross join lateral
+  public.admin_dataset_original_location(m.id,'a2900000-0000-4000-8000-000000000001','aal2') x
+  where m.storage_path like '%/product.jpg'
+),'Server locator prefers the dedicated media bucket');
+select pg_temp.assert_media_check(not exists(
+  select from public.vendor_product_media m cross join lateral
+  public.admin_dataset_original_location(m.id,'a2900000-0000-4000-8000-000000000001','aal1') x
+),'Locator denies low assurance');
+select pg_temp.assert_media_check(not exists(
+  select from public.vendor_product_media m cross join lateral
+  public.admin_dataset_original_location(m.id,'a2900000-0000-4000-8000-000000000003','aal2') x
+),'Locator denies unauthorized actors');
 rollback;

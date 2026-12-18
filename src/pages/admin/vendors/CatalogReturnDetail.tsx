@@ -59,8 +59,8 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
     {evidence&&<p><a href={evidence.url} target="_blank" rel="noreferrer">Open {evidence.file}</a></p>}
     {(update.error||sign.error||cases.error)&&<p className="admin-error" role="alert">{(update.error??sign.error??cases.error)?.message}</p>}
     {message&&<p role="status">{message}</p>}
-    {Boolean(cases.data?.length)&&<VendorTable columns={['Vendor','Item','Status','Vendor response']}>
-      {cases.data?.map(item=><tr key={item.id}><td>{item.vendor}</td><td>{item.product}</td><td>{item.status.replaceAll('_',' ')}</td><td>{item.response??'—'}</td></tr>)}
+    {Boolean(cases.data?.length)&&<VendorTable columns={['Vendor','Item','Status','Vendor response','Case']}>
+      {cases.data?.map(item=><tr key={item.id}><td>{item.vendor}</td><td>{item.product}</td><td>{item.status.replaceAll('_',' ')}</td><td>{item.response??'—'}</td><td><Link to={`/admin/vendors/returns/${item.id}`}>Vendor case</Link></td></tr>)}
     </VendorTable>}
     {Boolean(entry.reverse_scheduled_at)&&<p>Reverse pickup · {new Date(String(entry.reverse_scheduled_at)).toLocaleString('en-IN')} · {String(entry.reverse_tracking_reference)}</p>}
     {Boolean(entry.reverse_picked_up_at)&&<p>Return collected · {new Date(String(entry.reverse_picked_up_at)).toLocaleString('en-IN')}</p>}

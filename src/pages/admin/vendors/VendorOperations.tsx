@@ -39,7 +39,7 @@ export default function VendorOperations({ resource }: { resource: OperationalRe
     setParams(next)
   }
   return <>
-    <VendorHeading title={config.title}>{resource==='quotations'&&<Link className="admin-button" to="/admin/vendors/quotations">Commercial quotations</Link>}{resource==='settlements'&&<Link className="admin-button" to="/admin/vendors/settlements">Payments &amp; Settlements</Link>}{resource==='vendor-invoices'&&<Link className="admin-button" to="/admin/vendors/vendor-invoices">Structured invoices</Link>}<VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></VendorHeading>
+    <VendorHeading title={config.title}>{resource==='custom-requests'&&<Link className="admin-button" to="/admin/custom-studio/requests">Open Custom Studio</Link>}{resource==='quotations'&&<Link className="admin-button" to="/admin/vendors/quotations">Commercial quotations</Link>}{resource==='settlements'&&<Link className="admin-button" to="/admin/vendors/settlements">Payments &amp; Settlements</Link>}{resource==='vendor-invoices'&&<Link className="admin-button" to="/admin/vendors/vendor-invoices">Structured invoices</Link>}<VendorRefresh refresh={()=>void query.refetch()} fetching={query.isFetching} /></VendorHeading>
     <div className="admin-toolbar">
       <form className="admin-vendor-actions" onSubmit={event=>{event.preventDefault();update('q',search.trim())}}>
         <input aria-label={`Search ${config.title.toLowerCase()}`} placeholder="Search records" maxLength={120} value={search}
@@ -61,7 +61,7 @@ export default function VendorOperations({ resource }: { resource: OperationalRe
             : '—'}</td>
           {config.columns.map(field=><td key={field[0]}><Field field={field} row={row} /></td>)}
           {resource==='settlements'&&<td><button className="admin-button" onClick={()=>setSettlement(row.id)}>Statement</button></td>}
-          {resource==='shipping'&&<td><Link className="admin-button" to={`/admin/vendors/orders/${row.vendor_order_id??''}`}>Manage shipment</Link></td>}
+          {resource==='shipping'&&<td>{row.vendor_order_id ? <Link className="admin-button" to={`/admin/vendors/orders/${row.vendor_order_id}#shipment-${row.id}`}>Manage shipment</Link> : '—'}</td>}
           {detail&&<td><Link className="admin-button" to={`/admin/vendors/${detail}/${row.id}`}>View details</Link></td>}
         </tr>)}
       </VendorTable> : <VendorEmpty>No {config.title.toLowerCase()} records match this view.</VendorEmpty>}

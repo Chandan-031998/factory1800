@@ -33,14 +33,13 @@ export default function VendorCategoryRequests() {
   })
 
   function change(key: string, value: string) {
-    setParams(previous => {
-      const next = new URLSearchParams(previous)
-      if (key !== 'page') next.delete('page')
-      if (key === 'category') next.delete('subcategory')
-      if (!value || (key === 'status' && value === 'all')) next.delete(key)
-      else next.set(key, value)
-      return next
-    }, { replace: true })
+    // Consecutive control events can arrive before the router rerenders.
+    const next = new URLSearchParams(window.location.search)
+    if (key !== 'page') next.delete('page')
+    if (key === 'category' && (next.get('category') ?? '') !== value) next.delete('subcategory')
+    if (!value || (key === 'status' && value === 'all')) next.delete(key)
+    else next.set(key, value)
+    setParams(next,{replace:true})
   }
 
   const selectedName = selectedVendor.data?.account.business_name || selectedVendor.data?.account.store_name

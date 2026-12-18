@@ -1,3 +1,4 @@
+import { newRequestId } from '../lib/requestId'
 import { requireSupabase } from '../lib/supabase'
 import type { Database, Json } from '../types/database.types'
 
@@ -65,7 +66,7 @@ function fail(error: { message: string; details?: string; hint?: string; code?: 
 
 function imagePath(productId: string, file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
-  return `${productId}/${crypto.randomUUID()}.${extension}`
+  return `${productId}/${newRequestId()}.${extension}`
 }
 
 function catalogueSlug(value: string) {

@@ -1,3 +1,4 @@
+import { newRequestId } from '../../../lib/requestId'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { commercialQuoteKey, commercialQuotes, type CommercialVersion } from '../../../services/commercialQuotes'
@@ -22,7 +23,7 @@ type Item = {
   sku: string
   variant_name: string | null
 }
-const emptyLine = (): Item => ({ key: crypto.randomUUID(), kind: 'dataset', product_id: '', variant_id: null, price: '',
+const emptyLine = (): Item => ({ key: newRequestId(), kind: 'dataset', product_id: '', variant_id: null, price: '',
   reference_quantity: 1, preparation_days: 0, customization: false, notes: '', name: '', sku: '', variant_name: null })
 
 export function CommercialQuoteEditor({ initial, vendor, vendorName, reference, close, busy, failure, submit }: {

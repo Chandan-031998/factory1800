@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 import { requireSupabase } from '../../lib/supabase'
 import type { Json } from '../../types/database.types'
 import type { StudioField } from '../custom-studio/config'
@@ -140,7 +141,7 @@ export const studioManagement = {
     const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
     const extension = extensions[file.type]
     if (!extension || !file.size || file.size > 10 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP up to 10 MB.')
-    const path = `custom-studio/${crypto.randomUUID()}.${extension}`
+    const path = `custom-studio/${newRequestId()}.${extension}`
     data(await requireSupabase().storage.from('category-images').upload(path, file, { contentType: file.type }))
     return path
   },

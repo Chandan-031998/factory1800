@@ -145,7 +145,7 @@ export function CommerceSettingsPanel() {
         </select></label></SettingsEntry>)}</details>
       <details><summary>Notification templates</summary>
         <p>Use {'{reference}'} to insert the request or order reference.</p>
-        {data.templates.map(template=><TemplateForm key={template.event} template={template} busy={busy} save={fields=>
+        {data.templates.filter(template=>!template.event.startsWith('supplier_') && template.event!=='production_released').map(template=><TemplateForm key={template.event} template={template} busy={busy} save={fields=>
           run(()=>save({template:{event:template.event,title:readField(fields,'title'),body:readField(fields,'body'),enabled:fields.has('enabled')}}))}/>)}
       </details>
       {message&&<p role="status">{message}</p>}

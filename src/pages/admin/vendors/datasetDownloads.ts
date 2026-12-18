@@ -26,9 +26,7 @@ export function exportDataset(detail: DatasetDetail, media: DatasetMedia[]) {
 }
 
 export async function downloadOriginal(item: DatasetMedia) {
-  const [location] = await vendorDatasets.locations([item.id])
-  if (!location) throw new Error('The original file is unavailable or access has changed.')
-  const blob = await vendorDatasets.original(location)
+  const blob = await vendorDatasets.original(item.id)
   saveFile(blob, safeFilename(item.filename, item.id))
 }
 
@@ -38,16 +36,12 @@ export async function downloadArchive(detail: DatasetDetail, gallery: DatasetMed
   if (available.length > archiveFileLimit || available.reduce((bytes, item) => bytes + (Number(item.size) || 0), 0) > archiveByteLimit) {
     throw new Error('This dataset exceeds the ZIP limit of 100 files or 100 MiB. Download originals individually.')
   }
-  const locations = new Map((await vendorDatasets.locations(available.map(item => item.id))).map(location => [location.id, location]))
-  if (locations.size !== available.length) throw new Error('Availability changed. Refresh the dataset before creating the ZIP.')
   const { zipSync, strToU8 } = await import('fflate')
   const files: Record<string, Uint8Array> = Object.create(null)
   const mediaFiles: { id: string; entry: string }[] = []
   let bytes = 0
   for (const [index, item] of available.entries()) {
-    const location = locations.get(item.id)
-    if (!location) throw new Error('An original is unavailable. Refresh the dataset before creating the ZIP.')
-    const blob = await vendorDatasets.original(location)
+    const blob = await vendorDatasets.original(item.id)
     bytes += blob.size
     if (bytes > archiveByteLimit) throw new Error('The ZIP exceeds 100 MiB. Download originals individually.')
     const entry = `originals/${index + 1}-${safeFilename(item.filename, item.id)}`

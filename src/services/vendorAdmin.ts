@@ -255,7 +255,13 @@ export type ProductDetail = {
   media_count: number
   stock_history: OperationalRow[]
 }
-export type OrderDetail = { order: OperationalRow; items: OperationalRow[]; history: OperationalRow[]; shipments: OperationalRow[] }
+export type OrderDetail = {
+  order: OperationalRow
+  items: OperationalRow[]
+  history: OperationalRow[]
+  shipments: OperationalRow[]
+  related?: { returns: string[]; invoices: { id: string; reference: string }[]; settlements: string[] } | null
+}
 export const vendorOperations = {
   async list(resource: string, vendor: string | null, search: string, page: number, size = 25) {
     const { data, error } = await requireSupabase().rpc('admin_vendor_operational_list', {

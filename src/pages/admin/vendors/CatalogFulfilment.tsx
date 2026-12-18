@@ -1,3 +1,4 @@
+import { newRequestId } from '../../../lib/requestId'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -33,7 +34,7 @@ export function CatalogFulfilment({ id, status, refresh }: {id:string;status:str
       try {
         for(const file of files){
           const extension=file.type==='image/jpeg'?'jpg':file.type.slice(6)
-          const path=`${user.id}/catalog-inspection-${crypto.randomUUID()}.${extension}`
+          const path=`${user.id}/catalog-inspection-${newRequestId()}.${extension}`
           const {error}=await bucket.upload(path,file)
           if(error)throw new Error(error.message)
           paths.push(path)
@@ -143,7 +144,7 @@ function SupplyInvoice({id,number,path,refresh}:{id:string;number:string|null;pa
       const supabase=requireSupabase()
       const {data:{user}}=await supabase.auth.getUser()
       if(!user) throw new Error('Sign in to record supplier invoices.')
-      const attachment=`${user.id}/vendor-invoice-${crypto.randomUUID()}.pdf`
+      const attachment=`${user.id}/vendor-invoice-${newRequestId()}.pdf`
       const saved=await supabase.storage.from('return-attachments').upload(attachment,file)
       if(saved.error) throw new Error(saved.error.message)
       await catalogVendors.recordVendorInvoice(id,String(form.get('number')),attachment,String(form.get('reason')??''))

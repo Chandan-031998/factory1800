@@ -1,3 +1,4 @@
+import { newRequestId } from '../../lib/requestId'
 import type { ReferenceAttachment } from './draft'
 
 const allowedTypes: Record<string, string> = {
@@ -31,7 +32,7 @@ export function collectReferenceFiles(existing: ReferenceAttachment[], files: Fi
       key === fieldKey && added.name === file.name && added.size === file.size && added.lastModified === file.lastModified)) {
       errors.push(`${file.name} is already attached.`)
     } else if (attachments.length >= maxFiles) errors.push(`${file.name} exceeds the ${maxFiles}-file limit.`)
-    else attachments.push({ id: crypto.randomUUID(), fieldKey, file, isImage: type.startsWith('image/') })
+    else attachments.push({ id: newRequestId(), fieldKey, file, isImage: type.startsWith('image/') })
   }
   return { attachments, errors }
 }

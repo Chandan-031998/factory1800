@@ -51,3 +51,6 @@ verify_jwt = false
 
 [functions.vendor-verification-document]
 verify_jwt = false
+
+[functions.vendor-dataset-original]
+verify_jwt = false

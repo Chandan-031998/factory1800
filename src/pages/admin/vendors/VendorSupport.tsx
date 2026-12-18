@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { support, supportBase, supportKey } from '../../../services/vendorSupport'
+import { support, supportBase, supportKey, type RelatedCandidate } from '../../../services/vendorSupport'
 import { VendorPicker } from './SupplierInvoices'
 import { vendorDate, vendorPage } from './format'
 import { supportFileError, useSupportUpload } from './supportFiles'
@@ -10,12 +10,39 @@ import { VendorEmpty, VendorHeading, VendorLoading, VendorPager, VendorRefresh, 
 const statusLabels = {
   open:'Open', in_progress:'In progress', awaiting_vendor:'Awaiting Vendor', resolved:'Resolved', closed:'Closed', unread:'Unread',
 } as const
-const uuidPattern = '[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}'
+function RelatedPicker({ vendor, kind, selected, select }: {
+  vendor: string; kind: string; selected: RelatedCandidate | null; select: (record: RelatedCandidate | null) => void
+}) {
+  const [search,setSearch] = useState('')
+  const [page,setPage] = useState(1)
+  const candidates = useQuery({
+    queryKey:[...supportKey,'related',vendor,kind,search,page],
+    queryFn:()=>support.candidates(vendor,kind,search,page),retry:false,
+  })
+  const rows = candidates.data?.rows ?? []
+  const options = selected && !rows.some(row=>row.id===selected.id) ? [selected,...rows] : rows
+  return <>
+    <label className="admin-field">Find related record<input type="search" maxLength={120} value={search}
+      onChange={event=>{setSearch(event.target.value);setPage(1)}} placeholder="Reference, name or UUID" /></label>
+    <label className="admin-field">Record<select value={selected?.id ?? ''} required
+      onChange={event=>select(options.find(row=>row.id===event.target.value) ?? null)}>
+      <option value="">Choose a record</option>
+      {options.map(row=><option key={row.id} value={row.id}>
+        {row.reference && row.reference!==row.label ? `${row.label} · ${row.reference}` : row.label}
+      </option>)}
+    </select></label>
+    {candidates.isLoading && <p role="status">Loading records…</p>}
+    {candidates.isError && <p role="alert" className="admin-error">{candidates.error.message}</p>}
+    {candidates.data && !rows.length && <p>No related records match this search.</p>}
+    {candidates.data && <div className="full"><VendorPager page={page} total={candidates.data.count} change={setPage} /></div>}
+  </>
+}
 
 function NewSupportTicket() {
   const [params] = useSearchParams()
   const [vendor,setVendor] = useState(params.get('vendor') ?? '')
   const [kind,setKind] = useState('')
+  const [related,setRelated] = useState<RelatedCandidate | null>(null)
   const [files,setFiles] = useState<File[]>([])
   const client = useQueryClient()
   const navigate = useNavigate()
@@ -24,10 +51,11 @@ function NewSupportTicket() {
   const create = useMutation({
     async mutationFn(form: FormData) {
       if (!config.data || !vendor) throw new Error('Choose a vendor and load the support categories.')
+      if (kind && !related) throw new Error('Choose a related record.')
       const field = (name: string) => String(form.get(name) ?? '').trim()
       return send({target:null,supplier:vendor,operation:'create',revision:0,files,config:config.data,
         fields:{subject:field('subject'),description:field('description'),category:field('category'),priority:field('priority'),
-          related_kind:kind,related_id:field('related_id')}})
+          related_kind:kind,related_id:related?.id ?? ''}})
     },
     onSuccess: async ticket => {
       await client.invalidateQueries({queryKey:supportKey})
@@ -41,24 +69,24 @@ function NewSupportTicket() {
     {config.isError && <p className="admin-error" role="alert">{config.error.message}</p>}
     {config.data && <section className="admin-panel admin-vendor-panel">
       <form className="admin-form" onSubmit={event => {event.preventDefault();if (!fileError) create.mutate(new FormData(event.currentTarget))}}>
-        <VendorPicker value={vendor} onChange={setVendor}/>
+        <VendorPicker value={vendor} onChange={value=>{setVendor(value);setRelated(null)}}/>
         <label className="admin-field full">Subject<input name="subject" required minLength={3} maxLength={160}/></label>
         <label className="admin-field">Category<select name="category" defaultValue="" required><option value="" disabled>Choose category</option>
           {Object.entries(config.data.categories).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="admin-field">Priority<select name="priority" defaultValue="normal">
           {config.data.priorities.map(value => <option key={value}>{value}</option>)}</select></label>
         <label className="admin-field full">Description<textarea name="description" required maxLength={4000} rows={6}/></label>
-        <label className="admin-field">Related business record<select value={kind} onChange={event => setKind(event.target.value)}>
+        <label className="admin-field">Related business record<select value={kind} disabled={!vendor} onChange={event => {setKind(event.target.value);setRelated(null)}}>
           <option value="">None</option>{Object.entries(config.data.related_types).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        {kind && <label className="admin-field">Related record UUID<input name="related_id" required pattern={uuidPattern}/></label>}
+        {kind && vendor && <RelatedPicker key={`${vendor}:${kind}`} vendor={vendor} kind={kind} selected={related} select={setRelated} />}
         <label className="admin-field full">Supporting attachments<input type="file" multiple accept={config.data.attachment_mime_types.join(',')}
           onChange={event => setFiles(Array.from(event.target.files ?? []))}/><small>Up to {config.data.attachment_max_count} files, 5 MiB each.</small></label>
         {fileError && <p className="admin-error full" role="alert">{fileError}</p>}
         {create.isError && <p className="admin-error full" role="alert">{create.error.message}</p>}
         {progress && <p className="full" role="status">{progress}</p>}
         <div className="admin-vendor-actions full">
-          <button type="submit" className="admin-button primary" disabled={!vendor || !!fileError || create.isPending}>Submit Ticket</button>
+          <button type="submit" className="admin-button primary" disabled={!vendor || (Boolean(kind) && !related) || !!fileError || create.isPending}>Submit Ticket</button>
         </div>
       </form>
     </section>}

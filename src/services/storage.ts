@@ -1,3 +1,4 @@
+import { newRequestId } from '../lib/requestId'
 import { requireSupabase } from '../lib/supabase'
 
 const CATEGORY_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
@@ -18,7 +19,7 @@ export const storageService = {
     if (!CATEGORY_IMAGE_TYPES.has(file.type)) throw new Error('Choose a JPEG, PNG, WebP or AVIF image.')
     if (file.size > CATEGORY_IMAGE_LIMIT) throw new Error('Category images must be 10 MB or smaller.')
     const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
-    const path = `${categoryId}/cover-${crypto.randomUUID()}.${extension}`
+    const path = `${categoryId}/cover-${newRequestId()}.${extension}`
     const { error } = await requireSupabase().storage.from('category-images').upload(path, file, { cacheControl: '3600' })
     if (error) throw error
     return path

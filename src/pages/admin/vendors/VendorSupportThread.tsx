@@ -140,7 +140,7 @@ function Conversation({ id }: { id: string }) {
   if (!data || !ticket) return null
   const next = loadedEarlier ? cursor : data.next_before
   const messages = [...new Map([...earlier,...data.messages].map(message => [message.id,message])).values()]
-  const related = ticket.related && adminRelatedLink(ticket.related,ticket.vendor_id)
+  const related = ticket.related && adminRelatedLink(ticket.related)
 
   return <>
     <VendorHeading title={ticket.subject} detail={`${ticket.reference} · ${ticket.store_name}`}>

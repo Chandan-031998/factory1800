@@ -47,11 +47,10 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
   }
   await page.addInitScript(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), { key: `sb-${ref}-auth-token`, session })
   const requests: { rpc: string; args: Record<string, unknown> }[] = []
-  const signatures: string[][] = []
+  const requestedMedia: string[] = []
   let status = options.phase2 ? 'approved' : 'submitted'
   const linkedSources: unknown[] = []
   let expired = false
-  let expiringToken = ''
   let revisionTime = updatedAt
   const history: unknown[] = []
   await page.route('https://*.supabase.co/**', async route => {
@@ -60,22 +59,18 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
     if (url.pathname.endsWith('/auth/v1/user')) return respond(route, user)
     if (rpc === 'get_my_roles') return respond(route, options.admin === false ? [] : ['admin'])
     if (rpc === 'admin_vendor_queue_count') return respond(route, 0)
-    if (url.pathname.includes('/object/sign/') && route.request().method() === 'POST') {
-      const { paths: requested } = route.request().postDataJSON() as { paths: string[] }
-      signatures.push(requested)
-      if (options.expirePreview && !expiringToken && requested.length === 1) expiringToken = String(signatures.length)
-      return respond(route, requested.map(path => ({
-        path, error: null, signedURL: `/object/sign/private-media/${path}?token=${signatures.length}`,
-      })))
-    }
-    const objectPath = url.pathname.match(/\/private-media\/(fixture\/[^?]+)$/)?.[1]
-    if (objectPath && originals.has(objectPath)) {
-      if (options.expirePreview && !expired && url.pathname.includes('/object/sign/') && url.searchParams.get('token') === expiringToken) {
+    if (rpc === 'vendor-dataset-original') {
+      const {media_id} = route.request().postDataJSON()
+      const path = paths.get(media_id)
+      if (!path) return respond(route,{error:'Original unavailable'},404)
+      requestedMedia.push(media_id)
+      const attempts = requestedMedia.filter(id=>id===media_id).length
+      if (media_id===first && ((options.expirePreview && !expired && attempts===2) || (options.denyOriginal && attempts>=3))) {
         expired = true
-        return respond(route, { message: 'Invalid or expired signature' }, 403)
+        return respond(route,{error:'Original unavailable'},404)
       }
-      if (options.denyOriginal && !url.pathname.includes('/object/sign/')) return respond(route, { message: 'Object unavailable' }, 403)
-      return route.fulfill({ status: 200, contentType: 'image/png', body: originals.get(objectPath) })
+      return route.fulfill({status:200,contentType:'application/octet-stream',
+        headers:{'x-media-type':'image/png','access-control-expose-headers':'x-media-type'},body:originals.get(path)})
     }
     if (rpc === 'admin_catalogue_sources') {
       if (options.missingSources) return respond(route, { code: 'PGRST202', message: 'Function not found' }, 404)
@@ -118,11 +113,6 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
         id, label: 'Linen jacket', type: 'image/png', filename: path.split('/').at(-1), available: true,
         primary: id === first, size: String(originals.get(path)?.length), width: '400', height: '600', unavailable_reason: null,
       })))
-    if (rpc === 'admin_vendor_dataset_media_locations') {
-      const ids = args.media_ids as string[]
-      if (ids.some(id => !paths.has(id))) return respond(route, [])
-      return respond(route, ids.map(id => ({ id, path: paths.get(id), bucket: 'private-media' })))
-    }
     if (rpc === 'admin_review_vendor_dataset') {
       const previous = status
       status = { start: 'under_review', approve: 'approved', corrections: 'draft' }[String(args.operation)] ?? 'rejected'
@@ -135,18 +125,18 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
     }
     return respond(route, [])
   })
-  return { signatures, requests }
+  return { requestedMedia, requests }
 }
 
 for (const route of ['products', 'inventory']) {
   test(`${route} shows an authorized thumbnail, distinguishes missing media and filters stock datasets`, async ({ page }) => {
-    const { signatures, requests } = await mockDatasets(page)
+    const { requestedMedia, requests } = await mockDatasets(page)
     await page.goto(`/admin/vendors/${route}`)
     await expect(page.getByRole('img', { name: 'Linen Jacket original' })).toBeVisible()
     await expect(page.getByText('Legacy image has no linked original')).toBeVisible()
     await expect(page.getByText('Fashion / Jackets')).toBeVisible()
     await expect(page.getByText('1/2 variants in stock', { exact: false })).toBeVisible()
-    expect(signatures).toEqual([['fixture/front.png']])
+    expect(requestedMedia).toEqual([first])
     await page.getByLabel('Original images').selectOption('missing')
     await expect(page.getByText('Linen Jacket')).toHaveCount(0)
     expect(requests.at(-1)?.args).toMatchObject({ images: 'missing' })
@@ -155,7 +145,7 @@ for (const route of ['products', 'inventory']) {
   })
 }
 
-test('gallery refreshes an expired preview and downloads unmodified originals and a ZIP', async ({ page }) => {
+test('gallery retries an unavailable preview and downloads unmodified originals and a ZIP', async ({ page }) => {
   await mockDatasets(page, { expirePreview: true })
   await page.goto(`/admin/vendors/products/${product}`)
   await expect(page.getByRole('button', { name: 'Preview front.png' })).toBeVisible()
@@ -188,7 +178,11 @@ test('denied original is reported without creating a substituted download', asyn
   const downloads: Download[] = []
   page.on('download', download => downloads.push(download))
   await page.goto(`/admin/vendors/products/${product}`)
-  await page.getByRole('button', { name: 'Preview front.png' }).click()
+  const tile = page.getByRole('button', { name: 'Preview front.png' })
+  await tile.scrollIntoViewIfNeeded()
+  await expect(tile.getByRole('img')).toBeVisible()
+  await tile.click()
+  await expect(page.getByRole('dialog').getByRole('img')).toBeVisible()
   await page.getByRole('button', { name: 'Download original', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('The original file is unavailable')
   expect(downloads).toHaveLength(0)

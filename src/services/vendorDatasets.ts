@@ -2,7 +2,6 @@ import { requireSupabase } from '../lib/supabase'
 import { vendorQueryKey, type ProductDetail } from './vendorAdmin'
 
 export const datasetKey = [...vendorQueryKey, 'datasets'] as const
-export const previewLifetime = 60
 export const previewFreshTime = 45_000
 
 export const reviewActions = {
@@ -90,7 +89,6 @@ export type DatasetMedia = {
   unavailable_reason: 'invalid_path' | 'bucket_unconfigured' | 'private_object_unavailable' | null
 }
 
-type MediaLocation = { id: string; bucket: string; path: string }
 type Selector = { id: string; name: string }
 type ListFilters = { q: string; supplier: string | null; category: string | null; review_status: string | null; stock: string | null; images: string | null; page_number: number }
 
@@ -114,34 +112,18 @@ export const vendorDatasets = {
   async gallery(target: string) {
     return result<DatasetMedia[]>(await requireSupabase().rpc('admin_vendor_dataset_gallery', { target }))
   },
-  async locations(media_ids: string[]) {
-    if (media_ids.length === 0) return []
-    return result<MediaLocation[]>(await requireSupabase().rpc('admin_vendor_dataset_media_locations', { media_ids }))
-  },
   async previews(mediaIds: string[]) {
-    const locations = await vendorDatasets.locations(mediaIds)
-    const buckets = new Map<string, MediaLocation[]>()
-    for (const location of locations) {
-      const files = buckets.get(location.bucket) ?? []
-      files.push(location)
-      buckets.set(location.bucket, files)
+    const files: Record<string, Blob> = {}
+    for (let offset=0; offset<mediaIds.length; offset+=4) {
+      await Promise.allSettled(mediaIds.slice(offset,offset+4).map(async id=>{files[id]=await vendorDatasets.original(id)}))
     }
-    const urls = await Promise.all(Array.from(buckets, async ([bucket, files]) => {
-      const paths = [...new Set(files.map(file => file.path))]
-      const { data, error } = await requireSupabase().storage.from(bucket).createSignedUrls(paths, previewLifetime)
-      if (error) return []
-      const byPath = new Map(data.filter(item => item.path && item.signedUrl && !item.error).map(item => [item.path, item.signedUrl]))
-      return files.flatMap(file => {
-        const url = byPath.get(file.path)
-        return url ? [[file.id, url] as const] : []
-      })
-    }))
-    return Object.fromEntries(urls.flat())
+    return files
   },
-  async original(location: MediaLocation) {
-    const { data, error } = await requireSupabase().storage.from(location.bucket).download(location.path, {}, { cache: 'no-store' })
-    if (error) throw new Error('The original file is unavailable or access has changed.')
-    return data
+  async original(mediaId: string) {
+    const {data,error,response} = await requireSupabase().functions.invoke<Blob>('vendor-dataset-original',{body:{media_id:mediaId}})
+    const type = response?.headers.get('x-media-type')
+    if (error || !(data instanceof Blob) || !type) throw new Error('The original file is unavailable or access has changed.')
+    return data.slice(0,data.size,type)
   },
   async review(target: string, operation: ReviewAction, note: string, correction_topics: CorrectionTopic[], expected_updated_at: string) {
     result(await requireSupabase().rpc('admin_review_vendor_dataset', {

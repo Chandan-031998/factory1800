@@ -76,8 +76,10 @@ select pg_temp.check_dataset(
 select pg_temp.check_dataset(
   public.admin_vendor_dataset_gallery(pg_temp.dataset_id(30)) #>>'{0,width}'='400'
   and public.admin_vendor_dataset_gallery(pg_temp.dataset_id(30)) #>>'{2,available}'='false'
-  and jsonb_array_length(public.admin_vendor_dataset_media_locations(array[pg_temp.dataset_id(41),pg_temp.dataset_id(42),pg_temp.dataset_id(43),pg_temp.dataset_id(99)]))=2,
-  'Gallery metadata and batch locator exclude a missing object and unknown media ID without exposing candidate paths');
+  and not (public.admin_vendor_dataset_gallery(pg_temp.dataset_id(30))->0 ?| array['bucket','path','storage_path']),
+  'Gallery metadata identifies unavailable media and omits private paths');
+select pg_temp.deny_dataset($$select public.admin_vendor_dataset_media_locations(array[pg_temp.dataset_id(41)])$$,'42501');
+select pg_temp.deny_dataset($$select public.admin_dataset_original_location(pg_temp.dataset_id(41),pg_temp.dataset_id(1),'aal2')$$,'42501');
 select pg_temp.deny_dataset($$select public.admin_vendor_product_media(pg_temp.dataset_id(31),pg_temp.dataset_id(41))$$,'P0001');
 
 set local "request.jwt.claims" = '{"sub":"a4900000-0000-4000-8000-000000000002","role":"authenticated","aal":"aal1"}';
