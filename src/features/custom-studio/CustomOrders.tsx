@@ -9,7 +9,7 @@ import { formatPrice } from '../../lib/format'
 import type { Json } from '../../types/database.types'
 import { cancelStudioRequest, listStudioRequests, loadStudioRequest, studioAttachmentUrl, studioOrdersKey,
   useStudioConfiguration, type StudioAttachment } from './api'
-import { studioPath } from './config'
+import { studioFieldDisplayValue, studioPath } from './config'
 import { isStudioId } from './draft'
 import { customerCanCancel, managementKey, statusLabel, studioManagement } from '../studio-management/api'
 import { QuotePanel } from '../studio-management/QuotePanel'
@@ -176,8 +176,12 @@ export function CustomOrderDetail() {
       ]} />
       {request.design_specifications.amendment && <Details title="Authorised specification update" rows={[["Amendment",request.design_specifications.amendment]]}/>}
       <Details title="Design preferences" rows={request.status === 'draft'
-        ? Object.entries(request.draft.design ?? {}).map(([key, value]) => [category?.fields.find((field) => field.id === key)?.label ?? key, displayValue(value)])
-        : request.customisation_responses.filter(({ section }) => section === 'design').map(({ definition, value }) => [definition.label, displayValue(value)])} />
+        ? Object.entries(request.draft.design ?? {}).map(([key, value]) => {
+          const field = category?.fields.find((item) => item.id === key)
+          return [field?.label ?? key, displayValue(studioFieldDisplayValue(field ?? { id: key }, value))]
+        })
+        : request.customisation_responses.filter(({ section }) => section === 'design')
+          .map(({ definition, value }) => [definition.label, displayValue(studioFieldDisplayValue(definition, value))])} />
       <Details title="Measurements" rows={[
         ['Sizing method', measurement?.sizing_method ?? request.draft.measurementMode],
         ['Standard size', measurement?.standard_size ?? request.draft.standardSize], ['Unit', measurement?.unit],

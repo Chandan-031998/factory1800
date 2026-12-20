@@ -1,14 +1,14 @@
-import { useId, useState } from 'react'
 import { NavLink, useMatch } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Boxes, ChevronDown, ClipboardCheck, FileBarChart, FileCheck, FileText, FolderTree,
+  Boxes, ClipboardCheck, FileBarChart, FileCheck, FileText, FolderTree,
   Headset, IndianRupee, LayoutDashboard, MessagesSquare, Package, Settings,
   ShoppingBag, Store, TicketPercent, Truck, Undo2, Users, Wallet,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { hasAdminMfa } from '../../lib/adminMfa'
 import { vendorQueueCountQuery } from '../../services/vendorAdmin'
+import { SidebarAccordion } from './SidebarAccordion'
 
 const modules = [
   ['Vendor Overview', LayoutDashboard, 'dashboard'],
@@ -40,52 +40,33 @@ export function VendorNavigation({ sidebarCollapsed, expandSidebar }: {
   expandSidebar: () => void
 }) {
   const route = useMatch('/admin/vendors/*')
-  const [expanded, setExpanded] = useState(Boolean(route))
-  const id = useId()
   const { session } = useAuth()
   const mfaVerified = hasAdminMfa(session)
   const count = useQuery({ ...vendorQueueCountQuery, enabled: mfaVerified })
   const pendingCount = mfaVerified ? count.data : undefined
-  const open = expanded && !sidebarCollapsed
   const vendorProfileRoute = route && !vendorSections.has(route.params['*']?.split('/')[0] ?? '')
 
   return (
-    <section className="admin-vendor-navigation">
-      <h2>
-        <button
-          type="button"
-          aria-label="Vendor Management"
-          aria-expanded={open}
-          aria-controls={id}
-          title="Vendor Management"
-          className={route && sidebarCollapsed ? 'active' : undefined}
-          onClick={() => {
-            if (sidebarCollapsed) expandSidebar()
-            setExpanded(!open)
-          }}
-        >
-          <Store className="admin-vendor-section-icon" aria-hidden="true" />
-          <span>Vendor Management</span>
-          <ChevronDown className="admin-vendor-chevron" aria-hidden="true" />
-          {sidebarCollapsed && pendingCount !== undefined && pendingCount > 0 && <b className="admin-vendor-count">{pendingCount}</b>}
-        </button>
-      </h2>
-      <div className="admin-vendor-disclosure" id={id} inert={!open} aria-hidden={!open}>
-        <div>
-          <ul>
-            {modules.map(([label, Icon, path]) => (
-                <li key={label}><NavLink
-                    to={path ? `/admin/vendors/${path}` : '/admin/vendors'}
-                    end={!path}
-                    className={({ isActive }) => isActive || (!path && vendorProfileRoute) ? 'active' : undefined}
-                  >
-                    <Icon aria-hidden="true" /><span>{label}</span>
-                    {path === 'approvals' && pendingCount !== undefined && <b className="admin-vendor-count" aria-label={`${pendingCount} awaiting review`}>{pendingCount}</b>}
-                  </NavLink></li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
+    <SidebarAccordion
+      title="Vendor Management"
+      icon={Store}
+      activePath={route?.pathname}
+      collapsed={sidebarCollapsed}
+      expandSidebar={expandSidebar}
+      badge={pendingCount !== undefined && pendingCount > 0 && <b className="admin-vendor-count">{pendingCount}</b>}
+    >
+      {modules.map(([label, Icon, path]) => (
+        <li key={label}>
+          <NavLink
+            to={path ? `/admin/vendors/${path}` : '/admin/vendors'}
+            end={!path}
+            className={({ isActive }) => isActive || (!path && vendorProfileRoute) ? 'active' : undefined}
+          >
+            <Icon aria-hidden="true" /><span>{label}</span>
+            {path === 'approvals' && pendingCount !== undefined && <b className="admin-vendor-count" aria-label={`${pendingCount} awaiting review`}>{pendingCount}</b>}
+          </NavLink>
+        </li>
+      ))}
+    </SidebarAccordion>
   )
 }

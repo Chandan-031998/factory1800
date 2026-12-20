@@ -42,6 +42,44 @@ async function mockAdmin(page: Page) {
   })
 }
 
+test('unsaved product details and selected images survive switching admin pages', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto('/admin/products/new')
+  const name = page.getByLabel(/^Product name/)
+  const slug = page.getByLabel(/^Product slug/)
+  const category = page.getByLabel('Category', { exact: false }).first()
+  await name.fill('Rose evening saree')
+  await slug.fill('rose-evening-saree-custom')
+  await category.selectOption('cat-sarees')
+  await page.getByRole('textbox', { name: 'Short description', exact: false }).fill('Hand-finished border')
+  await page.locator('.admin-product-dropzone input[type=file]').setInputFiles(['public/images/product-5.jpg', 'public/images/product-6.jpg'])
+
+  const otherTab = await page.context().newPage()
+  await otherTab.bringToFront()
+  await page.bringToFront()
+  await otherTab.close()
+  await expect(name).toHaveValue('Rose evening saree')
+
+  await page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: 'Products', exact: true }).click()
+  await page.getByRole('link', { name: 'Add product' }).click()
+  await expect(name).toHaveValue('Rose evening saree')
+  await expect(slug).toHaveValue('rose-evening-saree-custom')
+  await expect(category).toHaveValue('cat-sarees')
+  await expect(page.getByRole('textbox', { name: 'Short description', exact: false })).toHaveValue('Hand-finished border')
+  const previews = page.locator('.admin-product-image-card.is-pending img')
+  await expect(previews).toHaveCount(2)
+  await expect.poll(() => previews.evaluateAll(images => images.every(image => image instanceof HTMLImageElement && image.naturalWidth > 0))).toBe(true)
+
+  await page.reload()
+  await expect(name).toHaveValue('Rose evening saree')
+  await name.fill('Updated rose evening saree')
+  await expect(slug).toHaveValue('rose-evening-saree-custom')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('link', { name: 'Add product' }).click()
+  await expect(name).toHaveValue('')
+})
+
 test('single-page product editor is usable on desktop', async ({ page }, testInfo) => {
   await mockAdmin(page)
   await page.setViewportSize({ width: 1440, height: 1000 })

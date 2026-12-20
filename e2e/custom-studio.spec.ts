@@ -4,7 +4,7 @@ import axe from 'axe-core'
 const studio = '/custom-studio'
 const product = {
   id: 'studio-blouse-id', externalId: 'BLOUSE-TEST', slug: 'studio-test-blouse', name: 'Studio test blouse',
-  category: 'Blouses', subcategory: 'Occasion blouse', fabric: 'Silk', occasion: 'Wedding',
+  category: 'Blouses', subcategory: 'Occasion blouse', fabric: 'Soft Silk', occasion: 'Wedding',
   colour: 'Burgundy', description: 'A silk blouse.', care: '', price: 250000, originalPrice: null,
   images: [{ path: '/images/product-3.jpg', alt: 'Silk blouse' }], collection: 'Occasion',
   variants: [{ id: 'variant-m', sku: 'BLOUSE-TEST-M', title: null, price: 290000, originalPrice: null, size: 'M', colour: 'Burgundy', colourHex: '#760f2b', available: true }],
@@ -20,7 +20,10 @@ const configuration = {
   enabled: true, maxAttachments: 10, maxQuantity: 10000,
   categories: [
     { id: 'blouses', label: 'Blouses', subcategories: ['Occasion blouse'], catalogue: { slug: 'blouses', label: 'Blouses' },
-      fields: [{ id: 'fit', label: 'Fit', type: 'select', options: options('Regular', 'Relaxed') }],
+      fields: [
+        { id: 'fit', label: 'Fit', type: 'select', options: options('Regular', 'Relaxed') },
+        { id: 'fabric', label: 'Fabric', type: 'select', options: [{ value: 'Silk', label: 'Soft Silk' }, ...options('Cotton')] },
+      ],
       measurements: [{ id: 'bust', label: 'Chest / bust', type: 'measurement' }] },
     { id: 'jewellery', label: 'Jewellery', subcategories: ['Earrings'], fields: [
       { id: 'material', label: 'Material', type: 'text' }, { id: 'colour', label: 'Colour', type: 'colour' },
@@ -89,16 +92,26 @@ test.beforeEach(async ({ page }) => {
       return route.fulfill({ json: ownsRequest && saved ? [saved] : [] })
     }
     if (path.endsWith('/rpc/search_catalog')) {
-      const { p_category, p_slug } = route.request().postDataJSON()
-      const items = (!p_category || p_category === 'blouses') && (!p_slug || p_slug === product.slug) ? [product] : []
+      const { p_category, p_slug, p_fabric } = route.request().postDataJSON()
+      const matches = (!p_category || p_category === 'blouses') && (!p_slug || p_slug === product.slug)
+        && (!p_fabric || p_fabric === product.fabric)
+      const items = matches ? [product] : []
       return route.fulfill({ json: { items, total: items.length, page: 1, pageSize: 24 } })
     }
+    if (path.endsWith('/fabrics')) return route.fulfill({ json: [{ id: 'fabric-1', name: 'Soft Silk', slug: 'silk' }] })
     return route.fulfill({ json: [] })
   })
 })
 
+test('a saved Silk filter URL opens the Soft Silk results', async ({ page }) => {
+  await page.goto('/fabric?fabric=Silk')
+  await expect(page.getByRole('radio', { name: 'Soft Silk', exact: true })).toBeChecked()
+  await expect(page.getByText(product.name, { exact: true })).toBeVisible()
+})
+
 test('an existing product pre-fills the studio and keeps catalogue shopping available', async ({ page }, testInfo) => {
   await page.goto(`/products/${product.slug}`)
+  await expect(page.getByText('Fabric: Soft Silk', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to bag', exact: true }).first()).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Buy now' })).toBeEnabled()
   await page.getByRole('link', { name: 'Customise This Product' }).click()
@@ -112,6 +125,7 @@ test('an existing product pre-fills the studio and keeps catalogue shopping avai
   await page.screenshot({ path: testInfo.outputPath('studio-comparison.png'), fullPage: true })
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByLabel('Fit', { exact: true }).selectOption('Relaxed')
+  await page.getByLabel('Fabric', { exact: true }).selectOption({ label: 'Soft Silk' })
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByText('Measurement guide').click()
   await expect(page.getByText(/Use a soft tape/)).toBeVisible()
@@ -121,6 +135,7 @@ test('an existing product pre-fills the studio and keeps catalogue shopping avai
   await expect(page.getByLabel('Chest / bust (in)')).toHaveValue('36')
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByLabel('Fit', { exact: true })).toHaveValue('Relaxed')
+  await expect(page.getByLabel('Fabric', { exact: true })).toHaveValue('Silk')
 })
 
 test('a guest signs in and submits a validated request with multiple private attachments', async ({ page }, testInfo) => {

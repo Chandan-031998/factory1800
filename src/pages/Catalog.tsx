@@ -11,10 +11,14 @@ import { usePageMeta } from '../hooks/usePageMeta'
 import { useProducts } from '../hooks/useCatalog'
 import { useQuery } from '@tanstack/react-query'
 import { categoryService } from '../services/category'
+import { fabricLabel } from '../lib/fabric'
 
 const routeCategories:Record<string,Category|undefined>={'/sarees':'Sarees','/blouses':'Blouses','/jewellery':'Jewellery','/accessories':'Accessories','/saree-essentials':'Saree Essentials'}
 export default function Catalog(){
-  const {pathname}=useLocation();const [params,setParams]=useSearchParams();const [filtersOpen,setFiltersOpen]=useState(false);const [quickProduct,setQuickProduct]=useState<Product|null>(null)
+  const {pathname}=useLocation();const [searchParams,setParams]=useSearchParams();const [filtersOpen,setFiltersOpen]=useState(false);const [quickProduct,setQuickProduct]=useState<Product|null>(null)
+  const params = new URLSearchParams(searchParams)
+  const fabric = params.get('fabric')
+  if (fabric) params.set('fabric', fabricLabel(fabric))
   const { categorySlug } = useParams()
   const category=routeCategories[pathname],isNew=pathname==='/new-arrivals',isBest=pathname==='/bestsellers'
   const categories = useQuery({ queryKey:['public-categories'],queryFn:categoryService.list, enabled:Boolean(categorySlug),retry:false })

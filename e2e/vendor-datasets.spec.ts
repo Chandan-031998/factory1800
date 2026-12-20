@@ -59,6 +59,10 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
     if (url.pathname.endsWith('/auth/v1/user')) return respond(route, user)
     if (rpc === 'get_my_roles') return respond(route, options.admin === false ? [] : ['admin'])
     if (rpc === 'admin_vendor_queue_count') return respond(route, 0)
+    if (rpc === 'admin_vendor_list') return respond(route, { count: 0, rows: [], business_types: [] })
+    if (rpc === 'admin_vendor_operational_list' || rpc === 'catalog_settlement_list') return respond(route, { count: 0, rows: [] })
+    if (rpc === 'commercial_quote_list') return respond(route, { count: 0, rows: [], counts: {} })
+    if (rpc === 'customisation_admin_requests') return respond(route, { total: 0, rows: [] })
     if (rpc === 'vendor-dataset-original') {
       const {media_id} = route.request().postDataJSON()
       const path = paths.get(media_id)
@@ -127,6 +131,99 @@ async function mockDatasets(page: Page, options: { expirePreview?: boolean; deny
   })
   return { requestedMedia, requests }
 }
+
+test('admin sidebar keeps its position and disclosures through route changes and browser history', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockDatasets(page)
+  await page.goto('/admin/vendors/products')
+  const nav = page.getByRole('navigation', { name: 'Admin navigation' })
+  const vendor = nav.getByRole('button', { name: 'Vendor Management' })
+  const studio = nav.getByRole('button', { name: 'Custom Studio' })
+  const sidebar = await nav.elementHandle()
+  const scrollTop = () => nav.evaluate(node => node.scrollTop)
+
+  for (const [path, label, heading] of [
+    ['assignments', 'Assigned Products', 'Products'],
+    ['inventory', 'Vendor Inventory', 'Vendor Inventory'],
+    ['orders', 'Vendor Orders', 'Vendor Orders'],
+    ['custom-requests', 'Custom Requests', 'Custom Requests'],
+    ['quotations', 'Quotations', 'Commercial quotations'],
+    ['settlements', 'Payments & Settlements', 'Payments & Settlements'],
+    ['products', 'Vendor Products', 'Vendor Products'],
+  ]) {
+    const link = nav.getByRole('link', { name: label, exact: true })
+    await link.scrollIntoViewIfNeeded()
+    const offset = await scrollTop()
+    expect(offset).toBeGreaterThan(0)
+    await link.click()
+    await expect(page).toHaveURL(`/admin/vendors/${path}`)
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(vendor).toHaveAttribute('aria-expanded', 'true')
+    expect(await scrollTop()).toBe(offset)
+    expect(await sidebar.evaluate(node => node.isConnected)).toBe(true)
+  }
+
+  await nav.evaluate(node => { node.scrollTop += 120 })
+  const historyOffset = await scrollTop()
+  await page.goBack()
+  await expect(nav.getByRole('link', { name: 'Payments & Settlements', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect(await scrollTop()).toBe(historyOffset)
+  await page.goForward()
+  await expect(nav.getByRole('link', { name: 'Vendor Products', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect(await scrollTop()).toBe(historyOffset)
+
+  await expect(studio).toHaveAttribute('aria-expanded', 'false')
+  await vendor.click()
+  const vendorContent = page.locator(`[id="${await vendor.getAttribute('aria-controls')}"]`)
+  await expect(vendorContent).toHaveCSS('grid-template-rows', '0px')
+  const salesLink = nav.getByRole('link', { name: 'Custom Product Requests', exact: true })
+  await salesLink.scrollIntoViewIfNeeded()
+  const studioOffset = await scrollTop()
+  await salesLink.click()
+  const studioLink = nav.getByRole('link', { name: 'Customisation Requests', exact: true })
+  await expect(page).toHaveURL('/admin/custom-studio/requests')
+  await expect(studio).toHaveAttribute('aria-expanded', 'true')
+  await expect(studioLink).toHaveAttribute('aria-current', 'page')
+  await expect(vendor).toHaveAttribute('aria-expanded', 'false')
+  expect(await scrollTop()).toBe(studioOffset)
+  await page.goBack()
+  await expect(page).toHaveURL('/admin/vendors/products')
+  await expect(vendor).toHaveAttribute('aria-expanded', 'true')
+  await expect(studio).toHaveAttribute('aria-expanded', 'true')
+  expect(await scrollTop()).toBe(studioOffset)
+})
+
+test('mobile admin drawer retains its scroll independently of the workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 620 })
+  await mockDatasets(page)
+  await page.goto('/admin/vendors/products')
+  await expect(page.getByRole('img', { name: 'Linen Jacket original' })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Admin navigation' })
+  const main = page.getByRole('main')
+  const open = page.getByRole('button', { name: 'Open navigation' })
+  await main.evaluate(node => { node.scrollTop = 100 })
+  const mainOffset = await main.evaluate(node => node.scrollTop)
+  expect(mainOffset).toBeGreaterThan(0)
+  await open.click()
+  const inventory = nav.getByRole('link', { name: 'Vendor Inventory', exact: true })
+  await inventory.scrollIntoViewIfNeeded()
+  const offset = await nav.evaluate(node => node.scrollTop)
+  expect(offset).toBeGreaterThan(0)
+  expect(await main.evaluate(node => node.scrollTop)).toBe(mainOffset)
+  await inventory.click()
+  await expect(page.getByRole('heading', { name: 'Vendor Inventory', exact: true })).toBeVisible()
+  await expect(page.locator('.admin-sidebar')).not.toHaveClass(/is-open/)
+  expect(await main.evaluate(node => node.scrollTop)).toBe(0)
+  await open.click()
+  await expect(inventory).toHaveAttribute('aria-current', 'page')
+  expect(await nav.evaluate(node => node.scrollTop)).toBe(offset)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Vendor Products', exact: true })).toBeVisible()
+  await open.click()
+  await expect(nav.getByRole('link', { name: 'Vendor Products', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect(await nav.evaluate(node => node.scrollTop)).toBe(offset)
+})
 
 for (const route of ['products', 'inventory']) {
   test(`${route} shows an authorized thumbnail, distinguishes missing media and filters stock datasets`, async ({ page }) => {

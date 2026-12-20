@@ -9,11 +9,14 @@ insert into public.categories(name,slug,description,image_path,sort_order) value
 on conflict(slug) do update set name=excluded.name,description=excluded.description,sort_order=excluded.sort_order,image_path=coalesce(public.categories.image_path,excluded.image_path);
 
 insert into public.fabrics(name,slug) values
-('Banarasi','banarasi'),('Kanjivaram','kanjivaram'),('Organza','organza'),('Linen','linen'),('Mysore Silk','mysore-silk'),
+('Banarasi','banarasi'),('Kanjivaram','kanjivaram'),('Organza','organza'),('Linen','linen'),
 ('Cotton','cotton'),('Chiffon','chiffon'),('Georgette','georgette'),('Designer Sarees','designer-sarees'),
 ('Pre-Draped Sarees','pre-draped-sarees'),('Handloom','handloom'),('Bridal','bridal'),('Designer','designer'),
-('Readymade','readymade'),('Embroidered','embroidered'),('Silk','silk'),('Artisanal finish','artisanal-finish')
+('Readymade','readymade'),('Embroidered','embroidered'),('Soft Silk','silk'),('Artisanal finish','artisanal-finish')
 on conflict(slug) do update set name=excluded.name;
+
+insert into public.fabrics(name,slug,is_active) values ('Mysore Silk','mysore-silk',false)
+on conflict(slug) do update set name=excluded.name,is_active=excluded.is_active;
 
 insert into public.occasions(name,slug) values
 ('Wedding','wedding'),('Festive','festive'),('Party','party'),('Office Wear','office-wear'),('Everyday','everyday'),
@@ -107,7 +110,11 @@ select s.external_id,c.id,f.id,o.id,co.id,s.name,trim(both '-' from lower(regexp
   'published'::public.product_status,s.idx <= 12 or mod(s.idx-1,9)=0,mod(s.idx-1,5)=0,s.name,s.name || ' — demonstration FACT18 catalogue item.',
   jsonb_build_object('demonstration',true,'subcategory',s.subcategory,'source_external_id',s.external_id),now()
 from fact18_seed_products s join public.categories c on c.name=s.category
-left join public.fabrics f on f.name=case when s.category='Sarees' then replace(s.subcategory,' Sarees','') when s.category='Blouses' then replace(s.subcategory,' Blouses','') else 'Artisanal finish' end
+left join public.fabrics f on f.name=case
+  when s.category='Sarees' then replace(s.subcategory,' Sarees','')
+  when s.category='Blouses' and s.subcategory='Silk Blouses' then 'Soft Silk'
+  when s.category='Blouses' then replace(s.subcategory,' Blouses','')
+  else 'Artisanal finish' end
 join public.occasions o on o.name=s.occasion join public.colours co on co.name=s.colour
 on conflict(external_id) do update set name=excluded.name,category_id=excluded.category_id,fabric_id=excluded.fabric_id,
 occasion_id=excluded.occasion_id,primary_colour_id=excluded.primary_colour_id,description=excluded.description,care_instructions=excluded.care_instructions,

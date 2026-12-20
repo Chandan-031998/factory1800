@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { isStudioId } from '../custom-studio/draft'
+import { studioFieldDisplayValue } from '../custom-studio/config'
 import { studioOrdersKey, studioAttachmentUrl, type StudioAttachment, type StudioRequestDetail } from '../custom-studio/api'
 import { managementKey, managementPath, studioManagement, type Workflow } from './api'
 import { budget, dateLabel, money, paise, rupees } from './format'
@@ -99,7 +100,7 @@ function PhaseTwoFile({ file }: { file: StudioAttachment }) {
 
 function RequestBrief({ request: r }: { request: StudioRequestDetail }) {
   const responses = (section: string): [string,string][] => r.customisation_responses.filter(item => item.section===section)
-    .map(item => [item.definition.label,readable(item.value)])
+    .map(item => [item.definition.label, readable(studioFieldDisplayValue(item.definition, item.value))])
   const attachments = r.customisation_attachments?.filter(file => !file.cleanup_pending) ?? []
   return <>
     <div className="studio-management-columns">

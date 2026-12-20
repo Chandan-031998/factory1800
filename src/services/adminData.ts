@@ -81,6 +81,10 @@ export const adminDataService={
     return data
   },
   async createResource(table:'product_bundles'|'coupons'|'promotions'|'banners'|'homepage_sections'|'navigation_menus'|'content_pages'|'faqs',values:Record<string,unknown>){const{data,error}=await requireSupabase().from(table).insert(values as never).select().single();fail(error);return data},
+  async deleteBanner(id:string){
+    const {error}=await requireSupabase().from('banners').delete().eq('id',id).select('id').single()
+    fail(error)
+  },
   async settings(){const{data,error}=await requireSupabase().from('website_settings').select('*').order('key');fail(error);return data??[]},
   async saveSetting(key:string,value:Json,is_public=false,description?:string){const{data,error}=await requireSupabase().from('website_settings').upsert({key,value,is_public,description:description??null}).select().single();fail(error);return data},
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../../types'
 import { formatPrice } from '../../lib/format'
-import { fieldValue, selectOptions, measurementModes, measurementUnits, standardSizes, visibleFields, type StudioCategory } from './config'
+import { fieldValue, selectOptions, measurementModes, measurementUnits, standardSizes, studioFieldDisplayValue, visibleFields, type StudioCategory } from './config'
 import { localToday, requestTypeLabel, steps, type ReferenceAttachment, type StepErrors, type StepId, type StudioDraft, type FieldValue } from './draft'
 import { DynamicField, Field, StudioInput, StudioSelect } from './Fields'
 import { AttachmentList } from './References'
@@ -121,7 +121,8 @@ export function Review({ draft, category, product, attachments, savedAttachments
 }) {
   const variant = product?.variants.find(({ id }) => id === draft.variantId)
   const custom = draft.measurementMode === measurementModes[1]
-  const designRows: ReviewRow[] = visibleFields(category?.fields ?? [], draft.design).filter(({ type }) => type !== 'file').map((field) => [field.label, displayValue(fieldValue(field,draft.design), field.type === 'colour')])
+  const designRows: ReviewRow[] = visibleFields(category?.fields ?? [], draft.design).filter(({ type }) => type !== 'file')
+    .map((field) => [field.label, displayValue(studioFieldDisplayValue(field, fieldValue(field, draft.design)), field.type === 'colour')])
   const measurementRows: ReviewRow[] = [['Sizing method', draft.measurementMode]]
   if (draft.measurementMode === measurementModes[0]) measurementRows.push(['Standard size', draft.standardSize])
   if (custom) {

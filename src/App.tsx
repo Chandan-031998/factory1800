@@ -1,5 +1,5 @@
-import { Fragment, lazy, Suspense } from 'react'
-import { matchPath, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
 import { ProtectedRoute } from './components/auth/ProtectedRoute'
 import { AdminRoute } from './components/auth/AdminRoute'
@@ -57,8 +57,7 @@ const GrievanceAdmin = lazy(() => import('./features/business/GrievanceAdmin'))
 function PageLoader(){return <div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}
 
 export default function App() {
-  const location = useLocation()
-  const routes = <Routes location={location}>
+  return <Suspense fallback={<PageLoader/>}><Routes>
   <Route element={<Layout/>}><Route index element={<Home/>}/>{['products','sarees','blouses','jewellery','accessories','saree-essentials','new-arrivals','bestsellers','occasion','fabric'].map(path=><Route key={path} path={path} element={<Catalog/>}/>)}<Route path="categories/:categorySlug" element={<Catalog/>}/><Route path="products/:slug" element={<ProductDetails/>}/><Route path="complete-the-look" element={<CompleteLook/>}/>
   <Route path="custom-studio">
     <Route index element={<StudioLanding/>}/>
@@ -131,12 +130,5 @@ export default function App() {
     <Route path="reports" element={<AdminReports/>}/><Route path="settings" element={<AdminSettings/>}/><Route path="settings/seo" element={<AdminSeo/>}/><Route path="settings/business-legal" element={<BusinessAdmin/>}/><Route path="grievances" element={<GrievanceAdmin/>}/><Route path="profile" element={<AdminProfile/>}/>
     <Route path="looks" element={<Navigate to="/admin/complete-look" replace/>}/><Route path="marketing" element={<Navigate to="/admin/coupons" replace/>}/><Route path="support" element={<Navigate to="/admin/enquiries" replace/>}/><Route path="audit" element={<Navigate to="/admin/audit-logs" replace/>}/>
   </Route></Route>
- </Routes>
-
-  // Admin redirects must unmount promptly so an exiting login or guard cannot redirect again.
-  return <Suspense fallback={<PageLoader/>}>
-    {matchPath('/admin/*', location.pathname)
-      ? <Fragment key={location.pathname}>{routes}</Fragment>
-      : routes}
-  </Suspense>
+ </Routes></Suspense>
 }

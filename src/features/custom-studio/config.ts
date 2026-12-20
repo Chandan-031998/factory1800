@@ -1,3 +1,5 @@
+import { fabricLabel } from '../../lib/fabric'
+
 export const studioPath = '/custom-studio'
 
 export const requestTypes = [
@@ -60,3 +62,9 @@ export function visibleFields(fields: readonly StudioField[], values: FieldValue
 }
 
 export const fieldValue = (field: StudioField, values: FieldValues) => values[field.id] ?? field.defaultValue
+
+export function studioFieldDisplayValue<T>(field: Pick<StudioField, 'id' | 'options'>, value: T): T | string {
+  if (field.id !== 'fabric' || typeof value !== 'string') return value
+  const label = field.options?.find((option) => option.value === value)?.label ?? value
+  return fabricLabel(label)
+}

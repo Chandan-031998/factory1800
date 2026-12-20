@@ -107,6 +107,6 @@ export const categories = [
 ]
 
 export const occasions = ['Wedding', 'Festive', 'Everyday', 'Office Wear', 'Party', 'Bridal']
-export const fabrics = ['Mysore Silk', 'Kanjivaram', 'Banarasi', 'Cotton', 'Linen', 'Organza', 'Georgette', 'Chiffon']
+export const fabrics = ['Kanjivaram', 'Banarasi', 'Cotton', 'Linen', 'Organza', 'Georgette', 'Chiffon']
 
 export const formatPrice = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)

@@ -129,7 +129,7 @@ function parseField(edit: EditingField): FormField {
     return {value,label:label||value}
   })
   const parse=(value:string,label:string) => {
-    try { return JSON.parse(value) as FieldValue } catch {throw new Error(`${edit.field.label || 'New field'} has an invalid ${label}. Use JSON such as "Silk", true, 10, or ["Silk","Linen"].`)}
+    try { return JSON.parse(value) as FieldValue } catch {throw new Error(`${edit.field.label || 'New field'} has an invalid ${label}. Use JSON such as "Cotton", true, 10, or ["Cotton","Linen"].`)}
   }
   return {...edit.field,options:opts,
     defaultValue:edit.defaultText.trim()?parse(edit.defaultText,'default value'):undefined,

@@ -1,11 +1,12 @@
 import { newRequestId } from '../../lib/requestId'
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Bold, Check, ChevronDown, Eye, GripVertical, ImagePlus, Italic, Link2, List, LoaderCircle, Plus, RefreshCw, Save, Star, Trash2, UploadCloud, X } from 'lucide-react'
 import { requireSupabase } from '../../lib/supabase'
 import { storageService } from '../../services/storage'
+import { useAuth } from '../../context/AuthContext'
 import { productAdminService, type CatalogueOption, type ProductEditorDetail, type ProductImageRow, type ProductInput, type ProductStatus, type VariantInput } from '../../services/productAdmin'
 import type { Json } from '../../types/database.types'
 
@@ -13,9 +14,42 @@ type EditorVariant=VariantInput&{key:string;reserved:number;colourName:string}
 type PendingImage={id:string;file:File;url:string;alt:string}
 type FormState={name:string;slug:string;shortDescription:string;description:string;care:string;externalId:string;categoryId:string;subcategoryId:string;fabricId:string;occasionId:string;colourName:string;collectionIds:string[];status:ProductStatus;featured:boolean;isNew:boolean;bestseller:boolean;sponsored:boolean;countryOfOrigin:string;importerName:string;importerDetails:string;seoTitle:string;seoDescription:string;specifications:Record<string,string|boolean>;matchingIds:string[];variants:EditorVariant[]}
 type Errors=Record<string,string>
+type EditorSnapshot = { form: FormState; images: ProductImageRow[] }
+type EditorDraft = EditorSnapshot & { slugTouched: boolean; pending: PendingImage[] }
 
-const newVariant=():EditorVariant=>({key:newRequestId(),sku:'',title:'Default',colour_id:null,colourName:'',size_id:null,selling_price_paise:0,original_price_paise:null,weight_grams:null,attributes:{},is_active:true,quantity_on_hand:0,reorder_level:3,reserved:0})
-const emptyForm=():FormState=>({name:'',slug:'',shortDescription:'',description:'',care:'',externalId:'',categoryId:'',subcategoryId:'',fabricId:'',occasionId:'',colourName:'',collectionIds:[],status:'draft',featured:false,isNew:false,bestseller:false,sponsored:false,countryOfOrigin:'',importerName:'',importerDetails:'',seoTitle:'',seoDescription:'',specifications:{},matchingIds:[],variants:[newVariant()]})
+const editorDrafts = new Map<string, EditorDraft>()
+
+function readEditorDraft(key: string): EditorDraft | undefined {
+  const current = editorDrafts.get(key)
+  if (current) return current
+  try {
+    const raw = sessionStorage.getItem(key)
+    if (!raw) return
+    const draft = JSON.parse(raw) as Omit<EditorDraft, 'pending'>
+    if (Array.isArray(draft?.form?.variants) && Array.isArray(draft.images)) return { ...draft, pending: [] }
+  } catch {
+    // Form edits still survive navigation in memory when session storage is unavailable.
+  }
+}
+
+function storeEditorDraft(key: string, draft?: EditorDraft) {
+  if (draft) editorDrafts.set(key, draft)
+  else {
+    editorDrafts.get(key)?.pending.forEach(image => URL.revokeObjectURL(image.url))
+    editorDrafts.delete(key)
+  }
+  try {
+    if (draft) {
+      const { form, images, slugTouched } = draft
+      sessionStorage.setItem(key, JSON.stringify({ form, images, slugTouched }))
+    } else sessionStorage.removeItem(key)
+  } catch {
+    // The in-memory copy remains available until the tab reloads.
+  }
+}
+
+const newVariant=(key=newRequestId()):EditorVariant=>({key,sku:'',title:'Default',colour_id:null,colourName:'',size_id:null,selling_price_paise:0,original_price_paise:null,weight_grams:null,attributes:{},is_active:true,quantity_on_hand:0,reorder_level:3,reserved:0})
+const emptyForm=():FormState=>({name:'',slug:'',shortDescription:'',description:'',care:'',externalId:'',categoryId:'',subcategoryId:'',fabricId:'',occasionId:'',colourName:'',collectionIds:[],status:'draft',featured:false,isNew:false,bestseller:false,sponsored:false,countryOfOrigin:'',importerName:'',importerDetails:'',seoTitle:'',seoDescription:'',specifications:{},matchingIds:[],variants:[newVariant('default')]})
 const specs:Record<string,string[]>= {sarees:['Fabric','Colour','Weaving type','Pattern','Saree length','Saree width','Border type','Blouse piece included','Blouse piece length','Occasion'],blouses:['Fabric','Colour','Size','Bust measurement','Sleeve type','Neck design','Padded','Closure type'],jewellery:['Material','Colour','Finish','Weight','Dimensions','Set contents'],accessories:['Material','Colour','Dimensions','Closure type','Set contents'],'saree-essentials':['Fabric','Colour','Size','Length','Waist range']}
 const slugify=(value:string)=>value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
 const asRecord=(value:Json):Record<string,Json|undefined>=>value&&typeof value==='object'&&!Array.isArray(value)?value:{}
@@ -27,11 +61,19 @@ import { CatalogueSourceAndSupplier } from './vendors/CatalogueSource'
 import { ProductStudioSettings } from '../../features/studio-management/Configuration'
 
 export default function AdminProductEditor(){
-  const {id}=useParams(),isNew=id==='new',navigate=useNavigate(),client=useQueryClient()
+  const {id}=useParams()
+  const {user}=useAuth()
   const [params]=useSearchParams()
   const sourceParam=params.get('dataset')
   const suggestedSubmission=sourceParam&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sourceParam)?sourceParam:undefined
-  const [form,setForm]=useState<FormState>(emptyForm),[snapshot,setSnapshot]=useState(''),[images,setImages]=useState<ProductImageRow[]>([]),[pending,setPending]=useState<PendingImage[]>([]),[errors,setErrors]=useState<Errors>({}),[message,setMessage]=useState<{kind:'success'|'error';text:string}|null>(null),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[slugTouched,setSlugTouched]=useState(false)
+  if (!user || !id) return null
+  const draftKey = `factory1800:admin-product:v1:${user.id}:${id}${id === 'new' && suggestedSubmission ? `:${suggestedSubmission}` : ''}`
+  return <ProductEditor key={draftKey} id={id} draftKey={draftKey} suggestedSubmission={suggestedSubmission}/>
+}
+
+function ProductEditor({id,draftKey,suggestedSubmission}:{id:string;draftKey:string;suggestedSubmission?:string}){
+  const isNew=id==='new',navigate=useNavigate(),client=useQueryClient()
+  const [form,setForm]=useState<FormState>(emptyForm),[snapshot,setSnapshot]=useState<EditorSnapshot|null>(null),[images,setImages]=useState<ProductImageRow[]>([]),[pending,setPending]=useState<PendingImage[]>([]),[errors,setErrors]=useState<Errors>({}),[message,setMessage]=useState<{kind:'success'|'error';text:string}|null>(null),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[slugTouched,setSlugTouched]=useState(false)
   const options=useQuery({queryKey:['admin','product-options'],queryFn:productAdminService.options})
   const detail=useQuery({queryKey:['admin','product-editor',id],queryFn:()=>productAdminService.detail(id!),enabled:!isNew&&Boolean(id)})
   const stockVariant=detail.data?.variants[0]?.id
@@ -42,11 +84,24 @@ export default function AdminProductEditor(){
     return data===true
   }})
   const related=useQuery({queryKey:['admin','product-matches',id],queryFn:()=>productAdminService.searchableProducts(isNew?undefined:id)})
-  useEffect(()=>{if(isNew&&options.data&&!snapshot){const next=emptyForm();setForm(next);setSnapshot(JSON.stringify(next))}},[isNew,options.data,snapshot])
-  useEffect(()=>{if(detail.data&&options.data){const next=fromDetail(detail.data,options.data.categories,options.data.colours);setForm(next);setImages(detail.data.images);setSnapshot(JSON.stringify(next))}},[detail.data,options.data])
-  const dirty=Boolean(snapshot)&&(JSON.stringify(form)!==snapshot||pending.length>0)
+  useEffect(()=>{
+    if(snapshot||!options.data||(!isNew&&!detail.data))return
+    const next = {
+      form: detail.data ? fromDetail(detail.data,options.data.categories,options.data.colours) : form,
+      images: detail.data?.images ?? [],
+    }
+    const draft = readEditorDraft(draftKey)
+    setForm(draft?.form ?? next.form)
+    setImages(draft?.images ?? next.images)
+    setPending(draft?.pending ?? [])
+    setSlugTouched(draft?.slugTouched ?? false)
+    setSnapshot(next)
+  },[detail.data,draftKey,form,isNew,options.data,snapshot])
+  const dirty=Boolean(snapshot)&&(pending.length>0||JSON.stringify({form,images})!==JSON.stringify(snapshot))
+  useLayoutEffect(()=>{
+    if(snapshot)storeEditorDraft(draftKey,dirty?{form,images,pending,slugTouched}:undefined)
+  },[dirty,draftKey,form,images,pending,slugTouched,snapshot])
   useEffect(()=>{const handler=(event:BeforeUnloadEvent)=>{if(dirty){event.preventDefault();event.returnValue=''}};window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler)},[dirty])
-  useEffect(()=>()=>pending.forEach(image=>URL.revokeObjectURL(image.url)),[pending])
   const save=useMutation({
     mutationFn:async(requested:ProductStatus)=>{
       const invalid=validate(form,requested,images.length+pending.length)
@@ -80,28 +135,58 @@ export default function AdminProductEditor(){
       for(const [sort_order,image] of images.entries())await productAdminService.updateImage(image.id,{alt_text:image.alt_text.trim(),sort_order})
       if(pending.length){setProgress({done:0,total:pending.length});await productAdminService.uploadImages(product.id,pending.map(image=>({file:image.file,altText:image.alt})),(done,total)=>setProgress({done,total}))}
       await productAdminService.setStatus(product.id,requested)
-      return product.id
+      return {savedId:product.id,requested}
     },
-    onSuccess:async savedId=>{
-      pending.forEach(image=>URL.revokeObjectURL(image.url))
-      setPending([])
+    onSuccess:async ({savedId,requested})=>{
       setProgress(null)
       setMessage({kind:'success',text:'Product changes saved successfully.'})
       await Promise.all([client.invalidateQueries({queryKey:['admin','products']}),client.invalidateQueries({queryKey:['catalog']}),client.invalidateQueries({queryKey:['admin','product-options']})])
-      if(isNew)navigate(`/admin/products/${savedId}/edit${suggestedSubmission?`?dataset=${suggestedSubmission}`: ''}`,{replace:true})
-      else{
-        const [fresh,freshOptions]=await Promise.all([detail.refetch(),options.refetch()])
-        if(fresh.data&&freshOptions.data)setSnapshot(JSON.stringify(fromDetail(fresh.data,freshOptions.data.categories,freshOptions.data.colours)))
+      if(isNew){
+        storeEditorDraft(draftKey)
+        navigate(`/admin/products/${savedId}/edit${suggestedSubmission?`?dataset=${suggestedSubmission}`: ''}`,{replace:true})
+      }else{
+        const fresh=await detail.refetch()
+        const currentOptions=client.getQueryData<Awaited<ReturnType<typeof productAdminService.options>>>(['admin','product-options'])
+        const next=fresh.data&&currentOptions&&!fresh.isError
+          ? {form:fromDetail(fresh.data,currentOptions.categories,currentOptions.colours),images:fresh.data.images}
+          : {form:{...form,status:requested},images}
+        storeEditorDraft(draftKey)
+        setForm(next.form)
+        setImages(next.images)
+        setPending([])
+        setSnapshot(next)
       }
     },
     onError:reason=>{setProgress(null);setMessage({kind:'error',text:errorMessage(reason)})}
   })
-  if(options.isLoading||(!isNew&&detail.isLoading))return <Skeleton/>
-  if(options.error||detail.error)return <div className="admin-product-editor-error"><AlertCircle/><h1>Product editor unavailable</h1><p>{(options.error??detail.error)?.message}</p><button className="admin-button" onClick={()=>window.location.reload()}><RefreshCw/>Retry</button></div>
-  if(!options.data)return null
-  const discard=()=>{if(!dirty||window.confirm('Discard unsaved product changes?'))navigate('/admin/products')}
+  if((!options.data&&options.error)||(!detail.data&&detail.error))return <div className="admin-product-editor-error"><AlertCircle/><h1>Product editor unavailable</h1><p>{(options.error??detail.error)?.message}</p><button className="admin-button" onClick={()=>window.location.reload()}><RefreshCw/>Retry</button></div>
+  if(!options.data||!snapshot)return <Skeleton/>
+  const discard=()=>{
+    if(dirty&&!window.confirm('Discard unsaved product changes?'))return
+    storeEditorDraft(draftKey)
+    navigate('/admin/products')
+  }
   const imageReviewRequired=detail.data?.product.external_id==='F18-023'&&detail.data.images.some(image=>image.storage_path.startsWith('demo/'))
-  return <ProductForm suggestedSubmission={suggestedSubmission} isNew={isNew} vendorStock={managedStock.data===true} productId={isNew?undefined:id} form={form} setForm={setForm} images={images} setImages={setImages} pending={pending} setPending={setPending} errors={errors} message={message} progress={progress} saving={save.isPending} dirty={dirty} imageReviewRequired={imageReviewRequired} options={options.data} related={related.data??[]} slugTouched={slugTouched} setSlugTouched={setSlugTouched} onSave={status=>save.mutate(status)} onDiscard={discard} refreshImages={async()=>{if(isNew)return;const fresh=await detail.refetch();if(fresh.data)setImages(fresh.data.images)}}/>
+  const refreshImages=async()=>{
+    if(isNew)return
+    const fresh=await detail.refetch()
+    if(!fresh.isSuccess)return
+    const nextImages=fresh.data.images
+    const currentImages=new Map(images.map(image=>[image.id,image]))
+    const previousAlt=new Map(snapshot.images.map(image=>[image.id,image.alt_text]))
+    const orderChanged=JSON.stringify(images.map(image=>image.id))!==JSON.stringify(snapshot.images.map(image=>image.id))
+    const updated=nextImages.map(image=>{
+      const current=currentImages.get(image.id)
+      return current&&current.alt_text!==previousAlt.get(image.id)?{...image,alt_text:current.alt_text}:image
+    })
+    if(orderChanged){
+      const order=new Map(images.map((image,index)=>[image.id,index]))
+      updated.sort((a,b)=>(order.get(a.id)??images.length)-(order.get(b.id)??images.length))
+    }
+    setImages(updated)
+    setSnapshot({...snapshot,images:nextImages})
+  }
+  return <ProductForm suggestedSubmission={suggestedSubmission} isNew={isNew} vendorStock={managedStock.data===true} productId={isNew?undefined:id} form={form} setForm={setForm} images={images} setImages={setImages} pending={pending} setPending={setPending} errors={errors} message={message} progress={progress} saving={save.isPending} dirty={dirty} imageReviewRequired={imageReviewRequired} options={options.data} related={related.data??[]} slugTouched={slugTouched} setSlugTouched={setSlugTouched} onSave={status=>save.mutate(status)} onDiscard={discard} refreshImages={refreshImages}/>
 }
 
 type Props={isNew:boolean;suggestedSubmission?:string;vendorStock?:boolean;productId?:string;form:FormState;setForm:React.Dispatch<React.SetStateAction<FormState>>;images:ProductImageRow[];setImages:React.Dispatch<React.SetStateAction<ProductImageRow[]>>;pending:PendingImage[];setPending:React.Dispatch<React.SetStateAction<PendingImage[]>>;errors:Errors;message:{kind:'success'|'error';text:string}|null;progress:{done:number;total:number}|null;saving:boolean;dirty:boolean;imageReviewRequired:boolean;options:Awaited<ReturnType<typeof productAdminService.options>>;related:Array<{id:string;name:string;slug:string;status:ProductStatus;category_id:string}>;slugTouched:boolean;setSlugTouched:(value:boolean)=>void;onSave:(status:ProductStatus)=>void;onDiscard:()=>void;refreshImages:()=>Promise<void>}
@@ -116,9 +201,9 @@ export function ProductForm(p:Props){
   const reorder=(target:string)=>{if(!dragged||dragged===target)return;const next=[...images],from=next.findIndex(image=>image.id===dragged),to=next.findIndex(image=>image.id===target);if(from<0||to<0)return;const [moved]=next.splice(from,1);next.splice(to,0,moved);setImages(next.map((image,sort_order)=>({...image,sort_order})));setDragged(null)}
   const visibleMatches=related.filter(item=>item.name.toLowerCase().includes(search.toLowerCase())).slice(0,12)
   return <div className="admin-product-editor">
-    <header className="admin-product-editor__header"><div className="admin-product-editor__title"><button className="admin-icon-button" onClick={p.onDiscard} aria-label="Back to products"><ArrowLeft/></button><div><h1>{p.isNew?'Add product':`Edit ${form.name||'product'}`}</h1><p>{p.dirty?<><span className="admin-unsaved-dot"/>Unsaved changes</>:'All changes saved'}</p></div></div><div className="admin-product-editor__actions">{!p.isNew&&form.slug&&<Link className="admin-button" to={`/products/${form.slug}`} target="_blank"><Eye/>Preview</Link>}<button className="admin-button" disabled={p.saving} onClick={()=>p.onSave('draft')}><Save/>Save draft</button><button className="admin-button primary" disabled={p.saving} onClick={()=>p.onSave(form.status==='archived'?'archived':'published')}>{p.saving?<LoaderCircle className="admin-spin"/>:<Check/>}{p.isNew||form.status!=='published'?'Publish product':'Save changes'}</button></div></header>
+    <header className="admin-product-editor__header"><div className="admin-product-editor__title"><button className="admin-icon-button" onClick={p.onDiscard} disabled={p.saving} aria-label="Back to products"><ArrowLeft/></button><div><h1>{p.isNew?'Add product':`Edit ${form.name||'product'}`}</h1><p>{p.dirty?<><span className="admin-unsaved-dot"/>Unsaved changes</>:'All changes saved'}</p></div></div><div className="admin-product-editor__actions">{!p.isNew&&form.slug&&<Link className="admin-button" to={`/products/${form.slug}`} target="_blank"><Eye/>Preview</Link>}<button className="admin-button" disabled={p.saving} onClick={()=>p.onSave('draft')}><Save/>Save draft</button><button className="admin-button primary" disabled={p.saving} onClick={()=>p.onSave(form.status==='archived'?'archived':'published')}>{p.saving?<LoaderCircle className="admin-spin"/>:<Check/>}{p.isNew||form.status!=='published'?'Publish product':'Save changes'}</button></div></header>
     {p.imageReviewRequired&&<div className="admin-product-message warning" role="alert"><AlertCircle/><span>Image review required: this demonstration product uses photographs shared with unrelated products. Replace them only with verified photographs belonging to Vermilion Bridal Kanjivaram.</span></div>}{p.message&&<div className={`admin-product-message ${p.message.kind}`} role="status">{p.message.kind==='success'?<Check/>:<AlertCircle/>}{p.message.text}</div>}{p.progress&&<div className="admin-upload-progress"><span style={{width:`${p.progress.done/p.progress.total*100}%`}}/><p>Uploading image {p.progress.done} of {p.progress.total}</p></div>}
-    <div className="admin-product-editor__layout"><main>
+    <div className="admin-product-editor__layout" inert={p.saving}><main>
       <Card title="Basic information" description="The essential details customers use to understand this product."><div className="admin-editor-fields two"><Field label="Product name" required error={errors.name}><input data-invalid={Boolean(errors.name)} value={form.name} onChange={event=>{update('name',event.target.value);if(!p.slugTouched)update('slug',slugify(event.target.value))}}/></Field><Field label="Product slug" required error={errors.slug}><div className="admin-input-prefix"><span>/products/</span><input data-invalid={Boolean(errors.slug)} value={form.slug} onChange={event=>{p.setSlugTouched(true);update('slug',slugify(event.target.value))}}/></div></Field><Field label="Short description" full help={`${form.shortDescription.length}/240 characters`}><textarea rows={3} maxLength={240} value={form.shortDescription} onChange={event=>update('shortDescription',event.target.value)}/></Field><Field label="Full description" full required error={errors.description}><RichText value={form.description} invalid={Boolean(errors.description)} onChange={value=>update('description',value)}/></Field></div></Card>
       <Card title="Product images" description="Use original photographs belonging to this product. Drag existing images to reorder them."><label className="admin-product-dropzone" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();addFiles(event.dataTransfer.files)}}><UploadCloud/><span><strong>Drag and drop product images</strong><small>JPEG, PNG, WebP or AVIF · maximum 10 MB each</small></span><b>Browse files</b><input hidden type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" onChange={event=>addFiles(event.target.files)}/></label>{errors.images&&<p className="admin-inline-error"><AlertCircle/>{errors.images}</p>}<div className="admin-product-image-grid">{images.map(image=><article className="admin-product-image-card" key={image.id} draggable onDragStart={()=>setDragged(image.id)} onDragOver={event=>event.preventDefault()} onDrop={()=>reorder(image.id)}><div className="admin-product-image-card__media"><img src={storageService.publicUrl('product-images',image.storage_path)} alt={image.alt_text}/>{image.is_primary&&<span><Star/>Primary</span>}</div><div className="admin-product-image-card__toolbar"><button onClick={()=>setPreview(storageService.publicUrl('product-images',image.storage_path))} aria-label="Preview image"><Eye/></button><label aria-label="Replace image"><RefreshCw/><input hidden type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={async event=>{const file=event.target.files?.[0];if(file){await productAdminService.replaceImage(image,file);await p.refreshImages()}}}/></label><button className="drag-handle" aria-label="Drag to reorder"><GripVertical/></button><button className="danger" onClick={async()=>{if(window.confirm('Delete this product image?')){await productAdminService.removeImage(image);await p.refreshImages()}}} aria-label="Delete image"><Trash2/></button></div><input aria-label="Image alt text" value={image.alt_text} onChange={event=>setImages(current=>current.map(item=>item.id===image.id?{...item,alt_text:event.target.value}:item))}/>{!image.is_primary&&<button className="admin-image-primary-action" onClick={async()=>{await productAdminService.setPrimaryImage(image.product_id,image.id);await p.refreshImages()}}>Set as primary</button>}</article>)}{pending.map(image=><article className="admin-product-image-card is-pending" key={image.id}><div className="admin-product-image-card__media"><img src={image.url} alt={image.alt}/><span>Ready to upload</span></div><div className="admin-product-image-card__toolbar"><button onClick={()=>setPreview(image.url)}><Eye/></button><button className="danger" onClick={()=>{URL.revokeObjectURL(image.url);setPending(current=>current.filter(item=>item.id!==image.id))}}><X/></button></div><input value={image.alt} onChange={event=>setPending(current=>current.map(item=>item.id===image.id?{...item,alt:event.target.value}:item))}/></article>)}<label className="admin-add-image-card"><ImagePlus/><strong>Add more images</strong><span>Choose files</span><input hidden type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" onChange={event=>addFiles(event.target.files)}/></label></div></Card>
       <Card title="Pricing" description="Prices are stored and validated in Indian rupees."><div className="admin-editor-fields three"><Field label="Selling price" required error={errors.price}><Money value={form.variants[0]?.selling_price_paise??0} onChange={value=>variantUpdate(setForm,form.variants[0]?.key,{selling_price_paise:value??0})}/></Field><Field label="Original price"><Money nullable value={form.variants[0]?.original_price_paise??null} onChange={value=>variantUpdate(setForm,form.variants[0]?.key,{original_price_paise:value})}/></Field><Field label="Discount"><input readOnly value={discount(form.variants[0])}/></Field></div><p className="admin-card-footnote">GST uses configured checkout tax rules. Cost price is not stored by the current catalogue schema.</p></Card>
@@ -165,14 +250,21 @@ export function ProductForm(p:Props){
       </div></Card>
       <Card title="Storefront visibility"><div className="admin-visibility-list"><Toggle label="New arrivals" checked={form.isNew} onChange={value=>update('isNew',value)}/><Toggle label="Bestsellers" checked={form.bestseller} onChange={value=>update('bestseller',value)}/><Toggle label="Featured / homepage" checked={form.featured} onChange={value=>update('featured',value)}/>{wedding&&<Toggle label="Wedding collection" checked={form.collectionIds.includes(wedding.id)} onChange={value=>toggleCollection(wedding.id,value)}/>} {festive&&<Toggle label="Festive collection" checked={form.collectionIds.includes(festive.id)} onChange={value=>toggleCollection(festive.id,value)}/>}<div className="admin-visibility-readonly"><span>Complete the Look</span><b>{form.matchingIds.length?`${form.matchingIds.length} linked`:'Not configured'}</b></div></div></Card>
     </aside></div>
-    <footer className="admin-product-editor__footer"><span>{p.dirty?'You have unsaved changes.':'All changes saved.'}</span><div><button className="admin-button" onClick={p.onDiscard}>Cancel</button><button className="admin-button primary" disabled={p.saving} onClick={()=>p.onSave(form.status)}>{p.saving?<LoaderCircle className="admin-spin"/>:<Save/>}{p.isNew?'Save product':'Save changes'}</button></div></footer>
+    <footer className="admin-product-editor__footer"><span>{p.dirty?'You have unsaved changes.':'All changes saved.'}</span><div><button className="admin-button" onClick={p.onDiscard} disabled={p.saving}>Cancel</button><button className="admin-button primary" disabled={p.saving} onClick={()=>p.onSave(form.status)}>{p.saving?<LoaderCircle className="admin-spin"/>:<Save/>}{p.isNew?'Save product':'Save changes'}</button></div></footer>
     {preview&&<div className="admin-image-preview" role="dialog" aria-modal="true" onClick={()=>setPreview(null)}><button aria-label="Close preview"><X/></button><img src={preview} alt="Full product preview" onClick={event=>event.stopPropagation()}/></div>}
   </div>
 }
 
 function Card({title,description,children}:{title:string;description?:string;children:React.ReactNode}){return <section className="admin-editor-card"><header><h2>{title}</h2>{description&&<p>{description}</p>}</header>{children}</section>}
 function Field({label,help,error,required,full,children}:{label:string;help?:string;error?:string;required?:boolean;full?:boolean;children:React.ReactNode}){return <label className={`admin-editor-field ${full?'full':''}`}><span>{label}{required&&<b> *</b>}</span>{children}{error?<small className="error"><AlertCircle/>{error}</small>:help?<small>{help}</small>:null}</label>}
-function Select({label,value,options,onChange}:{label:string;value:string;options:CatalogueOption[];onChange:(value:string)=>void}){return <Field label={label}><select value={value} onChange={event=>onChange(event.target.value)}><option value="">Not specified</option>{options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>}
+function Select({label,value,options,onChange}:{label:string;value:string;options:CatalogueOption[];onChange:(value:string)=>void}){
+  const unavailable = value && !options.some(item => item.id === value)
+  return <Field label={label}><select value={value} onChange={event=>onChange(event.target.value)}>
+    <option value="">Not specified</option>
+    {unavailable && <option value={value} disabled>Unavailable {label.toLowerCase()}</option>}
+    {options.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+  </select></Field>
+}
 function Money({value,onChange,nullable=false}:{value:number|null;onChange:(value:number|null)=>void;nullable?:boolean}){return <div className="admin-currency-input"><span>₹</span><input type="number" min="0" step="0.01" value={value===null?'':value/100} onChange={event=>onChange(nullable&&event.target.value===''?null:Math.max(Math.round(Number(event.target.value)*100),0))}/></div>}
 function RichText({value,onChange,invalid}:{value:string;onChange:(value:string)=>void;invalid:boolean}){const ref=useRef<HTMLDivElement>(null);useEffect(()=>{if(ref.current&&ref.current.innerHTML!==value)ref.current.innerHTML=sanitize(value)},[value]);const command=(name:string,arg?:string)=>{document.execCommand(name,false,arg);ref.current?.focus();if(ref.current)onChange(sanitize(ref.current.innerHTML))};return <div className="admin-rich-text" data-invalid={invalid}><div className="admin-rich-text__toolbar"><button onClick={()=>command('bold')}><Bold/></button><button onClick={()=>command('italic')}><Italic/></button><button onClick={()=>command('insertUnorderedList')}><List/></button><button onClick={()=>{const url=window.prompt('Enter a link URL');if(url)command('createLink',url)}}><Link2/></button></div><div ref={ref} className="admin-rich-text__content" contentEditable role="textbox" aria-multiline="true" onInput={event=>onChange(sanitize(event.currentTarget.innerHTML))}/></div>}
 function Toggle({label,checked,onChange}:{label:string;checked:boolean;onChange:(value:boolean)=>void}){return <label className="admin-toggle"><span>{label}</span><input type="checkbox" checked={checked} onChange={event=>onChange(event.target.checked)}/><i/></label>}
