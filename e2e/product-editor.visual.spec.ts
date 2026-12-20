@@ -42,12 +42,72 @@ async function mockAdmin(page: Page) {
   })
 }
 
+test('the editor generates and saves a distinct SKU for each new variant', async ({ page }) => {
+  await mockAdmin(page)
+  let product: Record<string, unknown> | undefined
+  const variants: Array<{ id: string; sku: string }> = []
+  await page.route('**/rest/v1/**', async route => {
+    const request = route.request()
+    const { pathname, searchParams } = new URL(request.url())
+    if (pathname.endsWith('/products')) {
+      if (request.method() !== 'GET') {
+        product = { ...product, ...request.postDataJSON(), id: 'saved-saree' }
+        return route.fulfill({ json: product })
+      }
+      if (searchParams.get('id')?.startsWith('eq.')) return route.fulfill({ json: product })
+      return route.fulfill({ json: [] })
+    }
+    if (pathname.endsWith('/product_variants')) {
+      if (request.method() === 'POST') {
+        const variant = { ...request.postDataJSON(), id: `variant-${variants.length + 1}` }
+        variants.push(variant)
+        return route.fulfill({ json: variant })
+      }
+      return route.fulfill({ json: variants })
+    }
+    if (pathname.endsWith('/rpc/catalog_vendor_manages_stock')) return route.fulfill({ json: false })
+    return route.fallback()
+  })
+
+  await page.goto('/admin/products/new')
+  const name = page.getByLabel(/^Product name/)
+  const category = page.getByRole('combobox', { name: /^Category/ })
+  const sku = page.getByLabel(/^SKU/)
+  await name.fill('Rose Evening Saree')
+  await expect(sku).toHaveValue('')
+  await category.selectOption('cat-sarees')
+  await expect(sku).toHaveValue(/^SAREES-ROSE-EVENING-SAREE-[0-9A-F]{12}$/)
+  const firstSku = await sku.inputValue()
+  await category.selectOption('cat-blouses')
+  await expect(sku).toHaveValue(firstSku.replace(/^SAREES-/, 'BLOUSES-'))
+  await category.selectOption('cat-sarees')
+  await page.getByRole('button', { name: 'Add variant' }).click()
+  const secondSku = page.getByLabel('Variant 2 SKU')
+  await expect(secondSku).toHaveValue(/^SAREES-ROSE-EVENING-SAREE-[0-9A-F]{12}$/)
+  const generatedSecond = await secondSku.inputValue()
+  expect(generatedSecond).not.toBe(firstSku)
+
+  await page.reload()
+  await expect(sku).toHaveValue(firstSku)
+  await expect(secondSku).toHaveValue(generatedSecond)
+  await secondSku.fill('manual-sku')
+  await name.fill('Rose Evening Silk Saree')
+  await expect(secondSku).toHaveValue('MANUAL-SKU')
+  const updatedSku = firstSku.replace('EVENING-SAREE', 'EVENING-SILK-SAREE')
+  await expect(sku).toHaveValue(updatedSku)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page).toHaveURL(/\/admin\/products\/saved-saree\/edit$/)
+  expect(variants.map(variant => variant.sku)).toEqual([updatedSku, 'MANUAL-SKU'])
+  await name.fill('Renamed saree')
+  await expect(sku).toHaveValue(updatedSku)
+})
+
 test('unsaved product details and selected images survive switching admin pages', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/admin/products/new')
   const name = page.getByLabel(/^Product name/)
   const slug = page.getByLabel(/^Product slug/)
-  const category = page.getByLabel('Category', { exact: false }).first()
+  const category = page.getByRole('combobox', { name: /^Category/ })
   await name.fill('Rose evening saree')
   await slug.fill('rose-evening-saree-custom')
   await category.selectOption('cat-sarees')
