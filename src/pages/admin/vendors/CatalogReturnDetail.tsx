@@ -21,6 +21,15 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
   const {session}=useAuth()
   const {isAdmin,can}=useAdmin()
   const finance=isAdmin&&hasAdminMfa(session)
+  const orderId=String(entry.order_id??'')
+  const orderMethod=useQuery({
+    queryKey:['admin','return-payment-method',orderId],enabled:finance&&Boolean(orderId),retry:false,
+    queryFn:async()=>{
+      const {data,error}=await requireSupabase().from('orders').select('payment_method').eq('id',orderId).single()
+      if(error)throw new Error(error.message)
+      return data.payment_method
+    },
+  })
   const [mode,setMode]=useState('review')
   const [showPickup,setShowPickup]=useState(false)
   const [message,setMessage]=useState('')
@@ -69,10 +78,11 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
   const status=String(entry.status)
   const attachments=Array.isArray(entry.attachment_paths)?entry.attachment_paths.filter((item):item is string=>typeof item==='string'):[]
   const refundable=finance&&entry.request_type==='return'&&['received','completed'].includes(status)&&entry.refund_status!=='refunded'&&platform.isSuccess&&(!platform.data||status==='completed')
+  const externalRefund=refundable&&orderMethod.isSuccess&&orderMethod.data!=='cashfree'
   const actions=next[status]?.filter(([value])=>!platform.data||
     ((value!=='received'&&value!=='completed')||warehouse)&&!(status==='received'&&value==='rejected'))
   return <VendorDialog title="Return details" close={close} busy={update.isPending} wide>
-    <p><Link to={`/admin/orders/${String(entry.order_id)}`}>Customer order</Link> · {status}</p>
+    <p><Link to={`/admin/orders/${orderId}`}>Customer order</Link> · {status}</p>
     <p>{String(entry.reason??'')}</p><p>{String(entry.details??'')}</p>
     {attachments.map((path,index)=><button className="admin-button" type="button" key={path}
       onClick={()=>sign.mutate(path)} disabled={sign.isPending}>Prepare attachment {index+1}</button>)}
@@ -113,10 +123,12 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
       <label className="admin-field">Pickup time<input name="when" type="datetime-local" required/></label>
       <button className="admin-button primary" disabled={pickup.isPending}>Save return pickup</button>
     </form>}
-    {refundable&&<button type="button" className="admin-button" onClick={()=>{setMode(current=>current==='refund'?'review':'refund');update.reset()}}>
+    {refundable&&orderMethod.error&&<p role="alert">{orderMethod.error.message}</p>}
+    {refundable&&orderMethod.data==='cashfree'&&<p><Link to="/admin/payments">Request a refund in Customer payments</Link> · Return ID <code>{entry.id}</code></p>}
+    {externalRefund&&<button type="button" className="admin-button" onClick={()=>{setMode(current=>current==='refund'?'review':'refund');update.reset()}}>
       {mode==='refund'?'Review return':'Record confirmed refund'}
     </button>}
-    {((mode==='refund'&&refundable)||(mode==='review'&&platform.isSuccess&&Boolean(actions?.length)))&&<form className="admin-form" onSubmit={event=>{event.preventDefault();update.mutate(new FormData(event.currentTarget))}}>
+    {((mode==='refund'&&externalRefund)||(mode==='review'&&platform.isSuccess&&Boolean(actions?.length)))&&<form className="admin-form" onSubmit={event=>{event.preventDefault();update.mutate(new FormData(event.currentTarget))}}>
       {mode==='refund'?<>
         <label className="admin-field">Refund amount (₹)<input name="amount" required step=".01" min=".01" type="number"/></label>
         <label className="admin-field">Bank or provider refund reference<input name="reference" required minLength={4} maxLength={180}/></label>

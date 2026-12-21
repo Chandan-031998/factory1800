@@ -34,6 +34,12 @@ async function rowsFor(type:Report,from:string,to:string):Promise<Array<Record<s
         currency:'INR',time_zone:'Asia/Kolkata',booked_paise:data.bookedOrderValue,gross_collections_paise:data.revenue,
         pending_payment_paise:data.pendingPaymentValue,cod_collections_paise:data.codCollections,refunds_paise:data.refunds,
         net_collections_paise:data.netSales,cancelled_paise:data.cancelledOrderValue,partially_cancelled_paise:data.partiallyCancelledOrderValue??0,
+        cashfree_collections_paise:data.cashfreeCollections,pending_cashfree_refunds_paise:data.cashfreePendingRefunds,
+        cashfree_payment_exceptions:data.cashfreePaymentExceptions,cashfree_settlements_paise:data.cashfreeSettlements,
+        cashfree_settlement_status:data.cashfreeSettlements==null?'Unavailable':'Merchant summaries recorded',
+        cashfree_gateway_fee_paise:data.cashfreeSettlementGatewayFees,cashfree_gateway_tax_paise:data.cashfreeSettlementGatewayTaxes,
+        cashfree_settlement_fee_paise:data.cashfreeSettlementFees,cashfree_settlement_tax_paise:data.cashfreeSettlementTaxes,
+        cashfree_settlement_adjustments_paise:data.cashfreeSettlementAdjustments,
       }]
     }
     default: return adminDataService.resource(type)

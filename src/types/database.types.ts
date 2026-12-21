@@ -58,7 +58,7 @@ export type Database = {
       matching_products: Table<{ product_id: string; matching_product_id: string; sort_order: number; created_at: string }>
       product_bundles: Table<LooseRow>
       bundle_items: Table<LooseRow>
-      orders: Table<{ id: string; user_id: string; order_number: string; idempotency_key: string; status: Database['public']['Enums']['order_status']; payment_status: Database['public']['Enums']['payment_status']; fulfilment_status: Database['public']['Enums']['fulfilment_status']; payment_method: 'cod' | 'razorpay'; delivery_method: string; expires_at: string | null; inventory_released_at: string | null; inventory_committed_at: string | null; currency: string; subtotal_paise: number; discount_paise: number; shipping_paise: number; tax_paise: number; total_paise: number; email: string | null; phone: string | null; shipping_address: Json; billing_address: Json | null; coupon_code: string | null; checkout_intent: Json | null; notes: string | null; placed_at: string } & Timestamped>
+      orders: Table<{ id: string; user_id: string; order_number: string; idempotency_key: string; status: Database['public']['Enums']['order_status']; payment_status: Database['public']['Enums']['payment_status']; fulfilment_status: Database['public']['Enums']['fulfilment_status']; payment_method: 'cod' | 'razorpay' | 'cashfree'; delivery_method: string; expires_at: string | null; inventory_released_at: string | null; inventory_committed_at: string | null; currency: string; subtotal_paise: number; discount_paise: number; shipping_paise: number; tax_paise: number; total_paise: number; email: string | null; phone: string | null; shipping_address: Json; billing_address: Json | null; coupon_code: string | null; checkout_intent: Json | null; notes: string | null; placed_at: string } & Timestamped>
       order_items: Table<LooseRow>
       order_status_history: Table<LooseRow>
       payments: Table<LooseRow>
@@ -94,6 +94,7 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      admin_cashfree_payments: {Args:{filter?:string;page?:number};Returns:Json}
       admin_storefront_inventory: {Args:{p_page:number;p_search?:string;p_filter?:string};Returns:Json}
       admin_storefront_orders: {Args:{p_page:number;p_search?:string;p_stage?:string};Returns:Json}
       admin_storefront_customers: {Args:{p_page:number;p_search?:string};Returns:Json}

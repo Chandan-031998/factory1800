@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { formatPrice } from '../lib/format'
+import { cashfree } from '../services/cashfree'
 import { orderService } from '../services/orders'
 import { productService } from '../services/product'
 import '../styles/account.css'
@@ -15,6 +16,8 @@ export default function CustomerOrderDetail() {
   const client=useQueryClient()
   const key=['customer-order',user?.id,id]
   const order=useQuery({queryKey:key,queryFn:()=>orderService.detail(id),enabled:Boolean(user&&id),retry:false})
+  const online=useQuery({queryKey:['cashfree-order',user?.id,id],queryFn:()=>cashfree.status(id),
+    enabled:order.data?.payment_method==='cashfree',retry:false})
   const cancel=useMutation({mutationFn:()=>orderService.cancel(id),onSuccess:async()=>{
     await Promise.all([client.invalidateQueries({queryKey:key}),client.invalidateQueries({queryKey:['orders']}),
       client.invalidateQueries({queryKey:['core-order-progress']})])
@@ -52,7 +55,13 @@ export default function CustomerOrderDetail() {
       </section>
       <section className="demo-panel"><h2>Order total</h2>
         <dl>{amounts&&amounts.map(([label,amount])=><div key={label}><dt>{label}</dt><dd>{formatPrice(amount/100)}</dd></div>)}</dl>
-        <p>{data.payment_method==='cod'?'Cash on Delivery':data.payment_method} · {data.payment_status.replaceAll('_',' ')}</p>
+        <p>{data.payment_method==='cod'?'Cash on Delivery':data.payment_method==='cashfree'?'Cashfree online payment':data.payment_method} · {data.payment_status.replaceAll('_',' ')}</p>
+        {online.data&&<>
+          {online.data.paid_paise!=null&&<p>Verified amount · {formatPrice(online.data.paid_paise/100)}</p>}
+          {online.data.payment_reference&&<p>Reference {online.data.payment_reference}</p>}
+          {online.data.refunds?.map((refund,index)=><p key={index}>Refund {refund.state==='succeeded'?'completed':refund.state} · {formatPrice(refund.amount_paise/100)}</p>)}
+          {online.data.state==='pending'&&<Link to={`/payment/return?id=${id}`}>Check or retry online payment</Link>}
+        </>}
       </section>
       <section className="demo-panel"><h2>Delivery address</h2>
         <p>{data.shipping_address.recipient_name}</p>
@@ -61,7 +70,7 @@ export default function CustomerOrderDetail() {
       </section>
       <section className="demo-panel"><h2>Delivery progress</h2><StorefrontTracking tracking={data.tracking} status={data.status}/></section>
       <div className="account-item-actions">
-        {data.can_cancel&&<button className="button button--outline" disabled={cancel.isPending} onClick={()=>{
+        {data.can_cancel&&data.payment_method!=='cashfree'&&<button className="button button--outline" disabled={cancel.isPending} onClick={()=>{
           if(window.confirm('Cancel this order and release its reserved stock?'))cancel.mutate()
         }}>Cancel order</button>}
         {data.can_request_return&&(data.return_items===null||data.return_items.some(item=>item.available>0))&&

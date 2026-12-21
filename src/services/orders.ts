@@ -38,7 +38,7 @@ export const orderService = {
     return data.order_id as string
   },
   async recoverAttempt(userId: string, key: string) {
-    const { data, error } = await requireSupabase().from('orders').select('id,order_number')
+    const { data, error } = await requireSupabase().from('orders').select('id,order_number,payment_method')
       .eq('user_id',userId).eq('idempotency_key',key).maybeSingle()
     if (error) throw error
     return data

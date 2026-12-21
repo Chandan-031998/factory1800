@@ -54,3 +54,9 @@ verify_jwt = false
 
 [functions.vendor-dataset-original]
 verify_jwt = false
+
+[functions.cashfree-checkout]
+verify_jwt = false
+
+[functions.cashfree-webhook]
+verify_jwt = false

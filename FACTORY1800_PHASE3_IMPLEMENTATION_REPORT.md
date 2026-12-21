@@ -1,3 +1,28 @@
+# Phase 3 Cashfree payment gateway implementation
+
+**Local verification complete. Actual Cashfree sandbox and authorized Supabase staging acceptance are blocked.** The runtime targets Cashfree Sandbox. Checkout and refund initiation require separate server and database opt-ins.
+
+## Catalogue checkout and fulfilment
+
+- Checkout offers Cashfree for approved platform-owned products on configured shipping methods. The server checks the destination PIN, verifies the buyer, recalculates the Phase 2A quote in paise, snapshots ownership and billing and shipping terms, and reserves stock and coupon usage in the same transaction that writes the pending order. Cash on Delivery uses its existing entry points.
+- The private payment intent stores a stable merchant order reference. If the provider call times out, the next attempt looks up the same reference and reuses the same idempotency key. Hosted Checkout runs through Cashfree’s JavaScript v3 SDK in sandbox mode. The return screen reads the backend and supports retry or provider-backed cancellation. [Cashfree Hosted Checkout](https://www.cashfree.com/docs/payments/online/web/redirect)
+- Cashfree webhooks authenticate the exact raw bytes and register each delivery before fetching provider data. The verifier serializes capture and expiry against the same local order. A matching capture confirms the order and becomes the payment proof required for Phase 2B shipping. Late, unexpected and additional captures enter the finance exception queue with genuine INR receipts preserved.
+- Admin Customer Payments shows expected and received values, attempt and refund history, provider references and exceptions. The Dashboard and financial CSV expose Cashfree collections and pending refunds separately. A separate opt-in imports Cashfree’s merchant-level settlement summaries with bank references, fees, taxes and net adjustments. Order-level matching and refund or other adjustment breakdowns require merchant reconciliation. [Cashfree Get All Settlements](https://www.cashfree.com/docs/api-reference/payments/latest/settlement-reconciliation/get-all-settlements)
+- AAL2 Admins can reserve refunds for full unshipped cancellations or inspected item returns. Accepted payment and return caps are enforced under the order lock. Only a verified refund status read posts the ledger record. The existing customer order page exposes the amount, payment reference, refund status and receipt or invoice links at their applicable milestones.
+
+## Changed files
+
+| Area | Files |
+| --- | --- |
+| Database | Migrations 082–086 and [SQL fixtures](supabase/tests/core_phase3_cashfree.sql) |
+| Provider and Edge | [Adapter](supabase/functions/_shared/cashfree.ts), [server orchestration](supabase/functions/_shared/cashfree-server.ts), [checkout](supabase/functions/cashfree-checkout/index.ts), [webhook](supabase/functions/cashfree-webhook/index.ts), [adapter tests](supabase/functions/_shared/cashfree_test.ts), [webhook fixture](supabase/functions/cashfree-webhook/index_test.ts), [Edge configuration](supabase/config.toml), [.env.example](.env.example) |
+| Customer | [Checkout](src/pages/Checkout.tsx), [return](src/pages/CashfreeReturn.tsx), [order detail](src/pages/CustomerOrderDetail.tsx), [routes](src/App.tsx), [payments service](src/services/cashfree.ts), [order service](src/services/orders.ts) and [browser fixtures](e2e/cashfree-checkout.spec.ts) |
+| Admin | [Payments](src/pages/admin/CashfreePayments.tsx), [workspace](src/pages/admin/AdminWorkspace.tsx), [return detail](src/pages/admin/vendors/CatalogReturnDetail.tsx), [Dashboard](src/pages/admin/AdminOverview.tsx), [Reports](src/pages/admin/AdminReports.tsx), [Admin data](src/services/adminData.ts) and [database types](src/types/database.types.ts) |
+
+See the [database manifest](FACTORY1800_PHASE3_DATABASE_CHANGE_MANIFEST.md), [payment contract](FACTORY1800_CASHFREE_PAYMENT_CONTRACT.md), [configuration guide](FACTORY1800_CASHFREE_CONFIGURATION_GUIDE.md), [acceptance evidence](FACTORY1800_PHASE3_ACCEPTANCE_REPORT.md) and [release gates](FACTORY1800_PHASE3_RELEASE_READINESS.md).
+
+---
+
 # Phase 3 commercial quotations implementation report
 
 Baseline `840a374`. Scope covers VEN-022, VEN-023 and VEN-024 in the Admin and shared backend repository.

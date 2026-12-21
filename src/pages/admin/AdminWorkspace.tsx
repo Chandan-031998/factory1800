@@ -5,6 +5,7 @@ import {Download,Plus,Search} from 'lucide-react'
 import {adminDataService,resourceSearch,type AdminRow} from '../../services/adminData'
 
 import { BannerImage, BannerRecordDialog, type BannerAction } from './BannerRecordDialog'
+import { CashfreePayments } from './CashfreePayments'
 import { AdminPagination } from '../../components/admin/AdminPagination'
 import { allPages, downloadAdminCsv } from '../../lib/adminTable'
 import { ContentRecordEditor } from './ContentRecordEditor'
@@ -69,6 +70,7 @@ export default function AdminWorkspace() {
         {canEditResource(resource)&&<button className="admin-button primary" onClick={()=>setEditing('new')}><Plus/>Create</button>}
       </div>
     </header>
+    {key==='payments'&&<CashfreePayments/>}
     <div className="admin-toolbar">
       {workspace.resources.map(([label,value])=><button className={`admin-button ${resource===value?'primary':''}`} key={value}
         onClick={()=>{setResource(value);setPage(1);setSearch('');setEditing(null);setBundle(null)}}>{label}</button>)}
