@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UserRound, Package, MapPin, Heart, Clock, ShieldCheck, LogOut, RotateCcw, Bell, type LucideIcon } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { profileService } from '../services/profile'
+import { coreFulfilment, fulfilmentLabel } from '../services/coreFulfilment'
 import { orderService } from '../services/orders'
 import { authService } from '../services/auth'
 import { useAuth } from '../context/AuthContext'
@@ -124,7 +125,13 @@ function ProfilePanel() {
 function OrdersPanel() {
   const client = useQueryClient()
   const orders = useQuery({ queryKey:['orders'], queryFn:orderService.listMine })
-  const cancel = useMutation({ mutationFn:orderService.cancel,onSuccess:() => void client.invalidateQueries({queryKey:['orders']}) })
+  const progress = useQuery({queryKey:['core-order-progress',orders.data?.map(order=>order.id)],
+    queryFn:()=>coreFulfilment.myProgress(orders.data?.map(order=>order.id)??[]),
+    enabled:Boolean(orders.data?.length),retry:false})
+  const cancel = useMutation({ mutationFn:orderService.cancel,onSuccess:() => {
+    void client.invalidateQueries({queryKey:['orders']})
+    void client.invalidateQueries({queryKey:['core-order-progress']})
+  } })
   const invoice = useMutation({ mutationFn:orderService.invoice,onSuccess:url => window.open(url,'_blank','noopener') })
   const transactionDocument = useMutation({
     mutationFn:({kind,id,reference}:{kind:'storefront-receipt'|'storefront-refund';id:string;reference:string}) =>
@@ -136,17 +143,19 @@ function OrdersPanel() {
     <Link className="button button--outline" to="/products">Browse the collection</Link>
   </AccountEmpty>
   return <><div className="account-list">{orders.data.map(order => {
+    const milestone=progress.data?.[order.id]
     const refundable = ['refunded','partially_refunded'].includes(order.payment_status)
     const paid = order.payment_status === 'paid' || refundable
     return <article key={order.id}>
       <div className="account-item-heading">
-        <div><strong>{order.order_number}</strong><p>{new Date(order.created_at).toLocaleDateString('en-IN')} · <span className="account-item-status">{order.status.replaceAll('_', ' ')}</span></p></div>
+        <div><strong>{order.order_number}</strong><p>{new Date(order.created_at).toLocaleDateString('en-IN')} · <span className="account-item-status">{milestone?fulfilmentLabel(milestone.stage):order.status.replaceAll('_', ' ')}</span></p></div>
         <b>₹{(order.total_paise / 100).toLocaleString('en-IN')}</b>
       </div>
-      <div className="account-item-actions"><Link className="text-link" to="/track-order">Track</Link>
-        {['confirmed','processing'].includes(order.status) && <button className="text-link" disabled={cancel.isPending} onClick={() => cancel.mutate(order.id)}>Cancel</button>}
-        {['confirmed','processing','packed','shipped','out_for_delivery','delivered','return_requested','returned'].includes(order.status) &&
-          <button className="text-link" disabled={invoice.isPending} onClick={() => invoice.mutate(order.id)}>Invoice</button>}
+      <div className="account-item-actions"><Link className="text-link" to={`/track-order?number=${encodeURIComponent(order.order_number)}`}>Track</Link>
+        {(milestone?.can_cancel??['confirmed','processing'].includes(order.status)) && <button className="text-link" disabled={cancel.isPending} onClick={() => cancel.mutate(order.id)}>Cancel</button>}
+        {['shipped','out_for_delivery','delivered','return_requested','returned'].includes(order.status) ||
+          (!milestone&&['confirmed','processing','packed'].includes(order.status)) ?
+          <button className="text-link" disabled={invoice.isPending} onClick={() => invoice.mutate(order.id)}>Invoice</button> : null}
         {paid && <button className="text-link" disabled={transactionDocument.isPending} onClick={() => transactionDocument.mutate({
           kind:'storefront-receipt',id:order.id,reference:order.order_number,
         })}>Payment receipt</button>}
@@ -225,6 +234,9 @@ function RecentPanel() {
 
 function ReturnsPanel() {
   const client=useQueryClient(),orders=useQuery({queryKey:['orders'],queryFn:orderService.listMine}),returns=useQuery({queryKey:['returns'],queryFn:orderService.listReturns})
+  const [selectedOrder,setSelectedOrder]=useState('')
+  const options=useQuery({queryKey:['return-options',selectedOrder],queryFn:()=>coreFulfilment.returnOptions(selectedOrder),
+    enabled:Boolean(selectedOrder),retry:false})
   const create=useMutation({mutationFn:orderService.requestReturn,onSuccess:()=>{
     void client.invalidateQueries({queryKey:['returns']})
     void client.invalidateQueries({queryKey:['orders']})
@@ -237,14 +249,18 @@ function ReturnsPanel() {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
+    if (options.isPending || options.isError) return
     const evidence = data.get('evidence')
+    const items=options.data ? Object.fromEntries(options.data
+      .map(item=>[item.id,Number(data.get(item.id))]).filter(([,quantity])=>Number(quantity)>0)) : undefined
     create.mutate({
       order_id: String(data.get('order')),
       type: String(data.get('type')) as 'return' | 'exchange',
       reason: String(data.get('reason')),
       details: String(data.get('details') || ''),
+      items,
       files: evidence instanceof File && evidence.size ? [evidence] : [],
-    }, { onSuccess: () => form.reset() })
+    }, { onSuccess: () => {form.reset();setSelectedOrder('')} })
   }
 
   return <>
@@ -270,16 +286,24 @@ function ReturnsPanel() {
       <form className="account-form" onSubmit={submit}>
         <h3>Request a return or exchange</h3>
         <div className="account-fields">
-          <label className="account-field">Delivered order<select name="order" defaultValue="" required>
+          <label className="account-field">Delivered order<select name="order" value={selectedOrder} onChange={event=>setSelectedOrder(event.target.value)} required>
             <option value="">Select an order</option>
             {delivered.map((order) => <option value={order.id} key={order.id}>{order.order_number}</option>)}
           </select></label>
-          <label className="account-field">Request type<select name="type"><option value="return">Return</option><option value="exchange">Exchange</option></select></label>
+          {selectedOrder&&options.isPending&&<p role="status">Checking eligible items…</p>}
+          {options.error&&<p role="alert">{options.error.message}</p>}
+          {options.data===null&&<label className="account-field">Request type<select name="type">
+            <option value="return">Return</option><option value="exchange">Exchange</option>
+          </select></label>}
+          {options.data?.filter(item=>item.available>0).map(item=><label className="account-field" key={item.id}>
+            {item.product}{item.variant&&` · ${item.variant}`} (up to {item.available})
+            <input name={item.id} type="number" min="0" max={item.available} defaultValue="0"/>
+          </label>)}
           <label className="account-field account-field--wide">Reason<input name="reason" minLength={3} required /></label>
           <label className="account-field account-field--wide">Details (optional)<textarea name="details" rows={4} /></label>
           <label className="account-field account-field--wide">Supporting image (optional)<input name="evidence" type="file" accept="image/jpeg,image/png,image/webp" /></label>
         </div>
-        <FormActions label={create.isPending ? 'Submitting…' : 'Submit request'} pending={create.isPending} message={create.isSuccess ? 'Request submitted for review.' : undefined} error={create.error?.message} />
+        <FormActions label={create.isPending ? 'Submitting…' : 'Submit request'} pending={create.isPending||Boolean(selectedOrder&&(options.isPending||options.isError))} message={create.isSuccess ? 'Request submitted for review.' : undefined} error={create.error?.message} />
       </form>
     )}
   </>

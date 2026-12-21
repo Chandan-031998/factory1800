@@ -16,7 +16,8 @@ import { useAuth } from '../context/AuthContext'
 export default function Checkout(){
   const { identity } = useBusiness()
   usePageMeta('Checkout','Confirm your shipping details and place your factory1800 order.')
-  const{user}=useAuth(),{cart,clearCart,couponCode,bundleId}=useShopStore(),products=useProductsByIds(cart.map((item)=>item.productId)),addresses=useQuery({queryKey:['addresses',user?.id],queryFn:profileService.addresses}),methods=useQuery({queryKey:['shipping-methods'],queryFn:cartService.shippingMethods}),[method,setMethod]=useState('standard'),[selected,setSelected]=useState('new'),[billingSame,setBillingSame]=useState(true),[confirmed,setConfirmed]=useState<{id:string;reference:string}>(),[errors,setErrors]=useState<Record<string,string>>({})
+  const{user}=useAuth(),{cart,clearCart,couponCode,bundleId}=useShopStore(),products=useProductsByIds(cart.map((item)=>item.productId)),addresses=useQuery({queryKey:['addresses',user?.id],queryFn:profileService.addresses}),methods=useQuery({queryKey:['shipping-methods'],queryFn:cartService.shippingMethods}),[selectedMethod,setMethod]=useState('standard'),[selected,setSelected]=useState('new'),[billingSame,setBillingSame]=useState(true),[confirmed,setConfirmed]=useState<{id:string;reference:string}>(),[errors,setErrors]=useState<Record<string,string>>({})
+  const method=methods.data?.some(entry=>entry.code===selectedMethod)?selectedMethod:methods.data?.[0]?.code??'standard'
   const quote=useQuery({queryKey:['checkout-quote',user?.id,cart,couponCode,bundleId,method],queryFn:()=>cartService.quote(couponCode,method,bundleId),enabled:Boolean(cart.length),retry:false})
   const storageKey = user ? `factory1800:cod-checkout:v1:${user.id}` : null
   const [recoveryKey,setRecoveryKey] = useState(()=>readAttempt(storageKey)?.id)

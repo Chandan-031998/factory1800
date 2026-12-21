@@ -1,3 +1,4 @@
+import type { PublicPackage } from './coreFulfilment'
 import { newRequestId } from '../lib/requestId'
 import type { Json } from '../types/database.types'
 import { requireSupabase } from '../lib/supabase'
@@ -64,10 +65,17 @@ export const orderService = {
     return (data ?? []) as Array<{ name: string; storeName: string; gstin?: string }>
   },
   async cancel(orderId:string){const{error}=await requireSupabase().rpc('cancel_my_order',{p_order_id:orderId});if(error)throw error},
-  async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>;vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>}},
-  async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[] }) {
+  async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>;platform_stage?:string|null;platform_packages?:PublicPackage[];vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>}},
+  async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[];items?:Record<string,number> }) {
     const client=requireSupabase(),{data:user}=await client.auth.getUser();if(!user.user)throw new Error('Authentication required.')
     const paths:string[]=[];for(const file of values.files??[]){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${user.user.id}/${newRequestId()}-${safe}`;const uploaded=await client.storage.from('return-attachments').upload(path,file);if(uploaded.error)throw uploaded.error;paths.push(path)}
+    if (values.items) {
+      const {data,error}=await client.rpc('core_request_item_return',{
+        target:values.order_id,reason:values.reason,details:values.details??null,attachments:paths,items:values.items,
+      })
+      if(error) throw error
+      return data
+    }
     const { data, error } = await client.rpc('request_return',{p_order_id:values.order_id,p_type:values.type,p_reason:values.reason,p_details:values.details??null,p_attachments:paths})
     if (error) throw error
     return data

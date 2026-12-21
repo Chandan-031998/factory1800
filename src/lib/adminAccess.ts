@@ -5,7 +5,7 @@ const routePermissions: Record<string, string[]> = {
   products:['catalog.manage'], categories:['catalog.manage'], subcategories:['catalog.manage'],
   catalog:['catalog.manage'], collections:['catalog.manage'], inventory:['catalog.manage','inventory.manage'],
   'complete-look':['catalog.manage'], looks:['catalog.manage'],
-  orders:['orders.manage'], returns:['orders.manage'], customers:['support.manage'],
+  orders:['orders.manage'], returns:['orders.manage','support.manage'], customers:['support.manage'],
   banners:['content.manage'], content:['content.manage'], coupons:['marketing.manage'], marketing:['marketing.manage'],
   reviews:['marketing.manage','support.manage'], newsletters:['marketing.manage'],
   enquiries:['support.manage'], support:['support.manage'], 'audit-logs':['audit.read'], audit:['audit.read'],

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CoreShippingSettings } from './CoreShippingSettings'
 import { Save } from 'lucide-react'
 import { adminDataService } from '../../services/adminData'
 import type { Json } from '../../types/database.types'
@@ -8,9 +9,6 @@ const fields = [
   ['business_logo','Business logo path','text'],
   ['favicon','Favicon path','text'],
   ['currency','Currency','text'],
-  ['shipping_charge_paise','Shipping charge (paise)','number'],
-  ['free_shipping_threshold_paise','Free shipping threshold (paise)','number'],
-  ['cod_eligible','COD enabled','checkbox'],
   ['order_confirmation_email_enabled','Send order confirmation emails','checkbox'],
   ['return_window_days','Return window (days)','number'],
   ['maintenance_mode','Store maintenance mode','checkbox'],
@@ -60,5 +58,6 @@ export default function AdminSettings() {
         {save.isSuccess && <p className="admin-notice" role="status">Settings saved and audit logged.</p>}
       </form>}
     </section>
+    <CoreShippingSettings/>
   </>
 }

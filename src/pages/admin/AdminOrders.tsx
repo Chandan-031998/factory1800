@@ -11,12 +11,163 @@ import { hasAdminMfa } from '../../lib/adminMfa'
 import { CatalogOrderExpenses } from './vendors/CatalogOrderFinance'
 import { VendorDialog } from './vendors/shared'
 import { fulfilmentLabels } from './vendors/format'
+import { CoreFulfilmentPanel } from './CoreFulfilmentPanel'
+import { coreFulfilment, fulfilmentLabel } from '../../services/coreFulfilment'
 import { formatPrice } from '../../lib/format'
 import type {Database} from '../../types/database.types'
 
-const next:Record<string,Database['public']['Enums']['order_status'][]>= {pending:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['packed','cancelled'],packed:['shipped','cancelled'],shipped:['out_for_delivery','delivered'],out_for_delivery:['delivered'],delivered:['return_requested'],return_requested:['returned','delivered'],returned:['refunded']}
-export default function AdminOrders(){const {id}=useParams(),[search,setSearch]=useState(''),[status,setStatus]=useState('all'),[selectedId,setSelectedId]=useState(id??''),client=useQueryClient();const query=useQuery({queryKey:['admin','orders'],queryFn:adminDataService.orders}),detail=useQuery({queryKey:['admin','order',selectedId],queryFn:()=>adminDataService.order(selectedId),enabled:Boolean(selectedId)}),transition=useMutation({mutationFn:({status,note}:{status:Database['public']['Enums']['order_status'];note:string})=>adminDataService.updateOrderStatus(selectedId,status,note),onSuccess:()=>{void client.invalidateQueries({queryKey:['admin','orders']});void detail.refetch()}}),shipment=useMutation({mutationFn:(values:{courier:string;trackingNumber:string;trackingUrl:string;estimated:string;status:Database['public']['Enums']['fulfilment_status']})=>adminDataService.upsertShipment({orderId:selectedId,...values}),onSuccess:()=>{void client.invalidateQueries({queryKey:['admin','orders']});void detail.refetch()}});const rows=useMemo(()=>(query.data??[]).filter((row)=>`${row.order_number} ${row.email??''} ${row.phone??''}`.toLowerCase().includes(search.toLowerCase())).filter((row)=>status==='all'||row.status===status),[query.data,search,status]);return <><header className="admin-page-header"><div><h1>Orders</h1><p>Record physical dispatch from the shipment form. Finance records COD collection separately.</p></div><button className="admin-button" onClick={()=>downloadOrders(rows)}><Download/>Export</button></header><div className="admin-toolbar"><div className="admin-search" style={{width:330}}><Search/><input value={search} onChange={(event)=>setSearch(event.target.value)} placeholder="Order, email or phone"/></div><select value={status} onChange={(event)=>setStatus(event.target.value)}><option value="all">All statuses</option>{Object.keys(next).concat('cancelled','refunded').map((value)=><option value={value} key={value}>{value.replaceAll('_',' ')}</option>)}</select></div><div className="admin-split"><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th>Total</th><th>Placed</th></tr></thead><tbody>{rows.map((row)=><tr key={row.id} onClick={()=>setSelectedId(row.id)} style={{cursor:'pointer'}}><td><strong>{String(row.order_number)}</strong></td><td>{String(row.email??row.phone??row.user_id)}</td><td><span className={`admin-status ${row.status}`}>{String(row.status).replaceAll('_',' ')}</span></td><td><span className={`admin-status ${row.payment_status}`}>{String(row.payment_status)}</span></td><td>₹{(Number(row.total_paise)/100).toLocaleString('en-IN')}</td><td>{new Date(String(row.created_at)).toLocaleDateString('en-IN')}</td></tr>)}</tbody></table></div>{selectedId&&detail.data&&<OrderDetail data={detail.data} onClose={()=>setSelectedId('')} onTransition={(value,note)=>transition.mutate({status:value,note})} onShipment={(values)=>shipment.mutate(values)} busy={transition.isPending||shipment.isPending} error={transition.error?.message||shipment.error?.message}/>}</div></>}
-function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{data:Awaited<ReturnType<typeof adminDataService.order>>;onClose:()=>void;onTransition:(status:Database['public']['Enums']['order_status'],note:string)=>void;onShipment:(values:{courier:string;trackingNumber:string;trackingUrl:string;estimated:string;status:Database['public']['Enums']['fulfilment_status']})=>void;busy:boolean;error?:string}){const order=data.order,[target,setTarget]=useState<Database['public']['Enums']['order_status']|''>(''),[note,setNote]=useState('');const address=order.shipping_address as Record<string,unknown>,current=data.shipments[0];return <aside className="admin-panel admin-detail"><header><div><h2>{order.order_number}</h2><p>{new Date(order.created_at).toLocaleString('en-IN')}</p></div><button className="admin-icon-button" onClick={onClose}>×</button></header>{error&&<div className="admin-error">{error}</div>}<dl className="admin-kv"><dt>Customer</dt><dd>{order.email??order.phone??order.user_id}</dd><dt>Shipping</dt><dd>{Object.values(address).filter(Boolean).join(', ')}</dd><dt>Payment</dt><dd><span className={`admin-status ${order.payment_status}`}>{order.payment_status}</span></dd><dt>Subtotal</dt><dd>₹{(order.subtotal_paise/100).toLocaleString('en-IN')}</dd><dt>Discount</dt><dd>₹{(order.discount_paise/100).toLocaleString('en-IN')}</dd><dt>Shipping</dt><dd>₹{(order.shipping_paise/100).toLocaleString('en-IN')}</dd><dt>Tax</dt><dd>{formatPrice(order.tax_paise/100)}</dd><dt>Total</dt><dd><strong>₹{(order.total_paise/100).toLocaleString('en-IN')}</strong></dd></dl><OrderOperations data={data}/>{(next[order.status]??[]).length>0&&<div className="admin-form" style={{marginTop:20}}><label className="admin-field full">Next status<select value={target} onChange={(event)=>setTarget(event.target.value as typeof target)}><option value="">Select transition</option>{next[order.status]?.map((value)=><option value={value} key={value}>{value.replaceAll('_',' ')}</option>)}</select></label><label className="admin-field full">Internal note<textarea rows={3} value={note} onChange={(event)=>setNote(event.target.value)}/></label><button className="admin-button primary" disabled={!target||busy} onClick={()=>target&&onTransition(target,note)}>Update status</button></div>}<h2 style={{marginTop:22}}>Shipment</h2><form className="admin-form" onSubmit={(event)=>{event.preventDefault();const form=new FormData(event.currentTarget);onShipment({courier:String(form.get('courier')),trackingNumber:String(form.get('tracking')),trackingUrl:String(form.get('url')),estimated:String(form.get('estimated')),status:String(form.get('shipment_status')) as Database['public']['Enums']['fulfilment_status']})}}><label className="admin-field">Courier<input name="courier" defaultValue={current?.provider??''} required/></label><label className="admin-field">Tracking number<input name="tracking" defaultValue={current?.tracking_number??''} required/></label><label className="admin-field full">Tracking URL<input name="url" type="url" defaultValue={current?.tracking_url??''}/></label><label className="admin-field">Estimated delivery<input name="estimated" type="date" defaultValue={current?.estimated_delivery_date??''} required/></label><label className="admin-field">Shipment status<select name="shipment_status" defaultValue={current?.status??'unfulfilled'}>{['unfulfilled','processing','shipped','delivered'].map((value)=><option key={value}>{value}</option>)}</select></label><button className="admin-button primary" disabled={busy}>Save shipment</button></form><h2 style={{marginTop:22}}>Status history</h2>{data.history.map((item)=><p key={item.id} style={{fontSize:10}}>{new Date(String(item.created_at)).toLocaleString('en-IN')} · {String(item.from_status??'created')} → {String(item.to_status)}</p>)}</aside>}
+type OrderStatus = Database['public']['Enums']['order_status']
+type ShipmentInput = {
+  courier:string
+  trackingNumber:string
+  trackingUrl:string
+  estimated:string
+  status:Database['public']['Enums']['fulfilment_status']
+}
+type OrderDetailData = Awaited<ReturnType<typeof adminDataService.order>>
+
+const next:Record<string,OrderStatus[]> = {
+  pending:['confirmed','cancelled'],confirmed:['processing','cancelled'],processing:['packed','cancelled'],
+  packed:['shipped','cancelled'],shipped:['out_for_delivery','delivered'],out_for_delivery:['delivered'],
+  delivered:['return_requested'],return_requested:['returned','delivered'],returned:['refunded'],
+}
+const filters = ['pending','confirmed','preparing','awaiting_inspection','inspection_failed','ready_to_pack',
+  'packed','ready_for_dispatch','shipped','out_for_delivery','delivered','cancelled','return_requested','returned','refunded']
+
+export default function AdminOrders() {
+  const {id}=useParams()
+  const [search,setSearch]=useState('')
+  const [status,setStatus]=useState('all')
+  const [selectedId,setSelectedId]=useState(id??'')
+  const client=useQueryClient()
+  const query=useQuery({queryKey:['admin','orders'],queryFn:adminDataService.orders})
+  const detail=useQuery({queryKey:['admin','order',selectedId],queryFn:()=>adminDataService.order(selectedId),enabled:Boolean(selectedId)})
+  const stages=useQuery({
+    queryKey:['admin','core-fulfilment-stages',query.data?.map(row=>row.id)],
+    queryFn:()=>coreFulfilment.stages(query.data?.map(row=>row.id)??[]),
+    enabled:Boolean(query.data?.length),retry:false,
+  })
+  const refresh=()=>{
+    void client.invalidateQueries({queryKey:['admin','orders']})
+    void detail.refetch()
+  }
+  const transition=useMutation({mutationFn:({status,note}:{status:OrderStatus;note:string})=>
+    adminDataService.updateOrderStatus(selectedId,status,note),onSuccess:refresh})
+  const shipment=useMutation({mutationFn:(values:ShipmentInput)=>
+    adminDataService.upsertShipment({orderId:selectedId,...values}),onSuccess:refresh})
+  const rows=useMemo(()=>(query.data??[]).filter(row=>{
+    if (!`${row.order_number} ${row.email??''} ${row.phone??''}`.toLowerCase().includes(search.toLowerCase())) return false
+    const stage=stages.data?.[row.id]??(row.status==='processing'?'preparing':String(row.status))
+    return status==='all'||stage===status||(status==='shipped'&&['in_transit','out_for_delivery'].includes(stage))
+  }),[query.data,search,stages.data,status])
+  return <>
+    <header className="admin-page-header">
+      <div><h1>Orders</h1><p>Manage preparation, packing, shipment tracking and order exceptions.</p></div>
+      <button className="admin-button" onClick={()=>downloadOrders(rows)}><Download/>Export</button>
+    </header>
+    <div className="admin-toolbar">
+      <div className="admin-search" style={{width:330}}><Search/>
+        <input aria-label="Search orders" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Order, email or phone"/>
+      </div>
+      <select aria-label="Filter order status" value={status} onChange={event=>setStatus(event.target.value)}>
+        <option value="all">All statuses</option>
+        {filters.map(value=><option value={value} key={value}>{value==='return_requested'?'Return requested':fulfilmentLabel(value)}</option>)}
+      </select>
+    </div>
+    {(query.error??stages.error)&&<p role="alert" className="admin-error">{(query.error??stages.error)?.message}</p>}
+    <div className="admin-split">
+      <div className="admin-table-wrap"><table className="admin-table">
+        <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th>Total</th><th>Placed</th></tr></thead>
+        <tbody>{rows.map(row=><tr key={row.id}>
+          <td><button className="admin-button" onClick={()=>setSelectedId(row.id)}>{String(row.order_number)}</button></td>
+          <td>{String(row.email??row.phone??row.user_id)}</td>
+          <td><span className={`admin-status ${row.status}`}>{fulfilmentLabel(String(stages.data?.[row.id]??row.status))}</span></td>
+          <td><span className={`admin-status ${row.payment_status}`}>{String(row.payment_status)}</span></td>
+          <td>{formatPrice(Number(row.total_paise)/100)}</td>
+          <td>{new Date(String(row.created_at)).toLocaleDateString('en-IN')}</td>
+        </tr>)}</tbody>
+      </table></div>
+      {selectedId&&detail.isPending&&<p role="status">Loading order…</p>}
+      {selectedId&&detail.error&&<p role="alert" className="admin-error">{detail.error.message}</p>}
+      {selectedId&&detail.data&&<OrderDetail key={selectedId} data={detail.data} onClose={()=>setSelectedId('')}
+        onTransition={(status,note)=>transition.mutate({status,note})} onShipment={values=>shipment.mutate(values)}
+        busy={transition.isPending||shipment.isPending} error={transition.error?.message||shipment.error?.message}/>}
+    </div>
+  </>
+}
+
+function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
+  data:OrderDetailData;onClose:()=>void;onTransition:(status:OrderStatus,note:string)=>void
+  onShipment:(values:ShipmentInput)=>void;busy:boolean;error?:string
+}) {
+  const order=data.order
+  const [target,setTarget]=useState<OrderStatus|''>('')
+  const [note,setNote]=useState('')
+  const address=order.shipping_address as Record<string,unknown>
+  const current=data.shipments[0]
+  const workspace=useQuery({queryKey:['admin','core-fulfilment',order.id],queryFn:()=>coreFulfilment.state(order.id),retry:false})
+  const pilot=workspace.data&&!('historical' in workspace.data)?workspace.data:null
+  const owners=new Set(data.items.flatMap(item=>{
+    const snapshot=item.product_snapshot
+    return snapshot&&typeof snapshot==='object'&&!Array.isArray(snapshot)&&typeof snapshot.fulfilment_owner==='string'
+      ? [snapshot.fulfilment_owner] : []
+  }))
+  const ownership=pilot?'Platform-owned':owners.size>1?'Mixed platform and vendor':
+    owners.has('vendor')?'Vendor-managed':owners.has('platform')?'Platform-owned (historical)':'Historical allocation'
+  return <aside className="admin-panel admin-detail">
+    <header>
+      <div><h2>{order.order_number}</h2><p>{new Date(order.created_at).toLocaleString('en-IN')}</p></div>
+      <button className="admin-icon-button" aria-label="Close order details" onClick={onClose}>×</button>
+    </header>
+    {error&&<p className="admin-error" role="alert">{error}</p>}
+    <dl className="admin-kv">
+      <dt>Customer</dt><dd>{order.email??order.phone??order.user_id}</dd>
+      <dt>Delivery address</dt><dd>{Object.values(address).filter(Boolean).join(', ')}</dd>
+      <dt>Fulfilment ownership</dt><dd>{ownership}</dd>
+      <dt>Payment status</dt><dd><span className={`admin-status ${order.payment_status}`}>{order.payment_status}</span></dd>
+      <dt>Subtotal</dt><dd>{formatPrice(order.subtotal_paise/100)}</dd>
+      <dt>Discount</dt><dd>{formatPrice(order.discount_paise/100)}</dd>
+      <dt>Shipping</dt><dd>{formatPrice(order.shipping_paise/100)}</dd>
+      <dt>Tax</dt><dd>{formatPrice(order.tax_paise/100)}</dd>
+      <dt>Total</dt><dd><strong>{formatPrice(order.total_paise/100)}</strong></dd>
+    </dl>
+    {workspace.isPending&&<p role="status">Loading fulfilment…</p>}
+    {workspace.error&&<p role="alert" className="admin-error">{workspace.error.message}</p>}
+    {workspace.isSuccess&&<CoreFulfilmentPanel data={data} state={workspace.data}/>}
+    {workspace.isSuccess&&!pilot&&<>
+      <OrderOperations data={data}/>
+      {Boolean(next[order.status]?.length)&&<div className="admin-form">
+        <label className="admin-field full">Next status<select value={target} onChange={event=>setTarget(event.target.value as OrderStatus|'')}>
+          <option value="">Select transition</option>
+          {next[order.status]?.map(value=><option value={value} key={value}>{value.replaceAll('_',' ')}</option>)}
+        </select></label>
+        <label className="admin-field full">Internal note<textarea rows={3} value={note} onChange={event=>setNote(event.target.value)}/></label>
+        <button className="admin-button primary" disabled={!target||busy} onClick={()=>target&&onTransition(target,note)}>Update status</button>
+      </div>}
+      <h2>Shipment</h2>
+      <form className="admin-form" onSubmit={event=>{
+        event.preventDefault()
+        const form=new FormData(event.currentTarget)
+        onShipment({courier:String(form.get('courier')),trackingNumber:String(form.get('tracking')),
+          trackingUrl:String(form.get('url')),estimated:String(form.get('estimated')),
+          status:String(form.get('shipment_status')) as ShipmentInput['status']})
+      }}>
+        <label className="admin-field">Courier<input name="courier" defaultValue={current?.provider??''} required/></label>
+        <label className="admin-field">Tracking number<input name="tracking" defaultValue={current?.tracking_number??''} required/></label>
+        <label className="admin-field full">Tracking URL<input name="url" type="url" defaultValue={current?.tracking_url??''}/></label>
+        <label className="admin-field">Estimated delivery<input name="estimated" type="date" defaultValue={current?.estimated_delivery_date??''} required/></label>
+        <label className="admin-field">Shipment status<select name="shipment_status" defaultValue={current?.status??'unfulfilled'}>
+          {['unfulfilled','processing','shipped','delivered'].map(value=><option key={value}>{value}</option>)}
+        </select></label>
+        <button className="admin-button primary" disabled={busy}>Save shipment</button>
+      </form>
+    </>}
+    <h2>Status history</h2>
+    {data.history.map(item=><p key={item.id}>{new Date(String(item.created_at)).toLocaleString('en-IN')} ·
+      {String(item.from_status??'created')} → {String(item.to_status)}</p>)}
+  </aside>
+}
+
 function downloadOrders(rows:Array<Record<string,unknown>&{id:string}>){const csv=['Order,Status,Payment,Total,Created',...rows.map((row)=>[row.order_number,row.status,row.payment_status,row.total_paise,row.created_at].join(','))].join('\n'),link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='orders.csv';link.click()}
 
 function OrderOperations({data}:{data:Awaited<ReturnType<typeof adminDataService.order>>}) {

@@ -5,6 +5,7 @@ import { Search, CheckCircle2, Circle } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta'
+import { fulfilmentLabel } from '../services/coreFulfilment'
 import { orderService } from '../services/orders'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { manufacturing } from '../features/studio-manufacturing/api'
@@ -55,6 +56,7 @@ export default function TrackOrder() {
     </section>}
     {order && <section className="demo-panel">
       <h2>{String(order.order.order_number)}</h2><OrderSeller orderId={order.order.id} identity={identity}/><p>Payment: {String(order.order.payment_status).replaceAll('_',' ')}</p>
+      {order.platform_stage&&<p role="status">{fulfilmentLabel(order.platform_stage)}</p>}
       <div className="tracking-timeline">{steps.map((step,index) => {
         const createdAt = order.history.find(entry => entry.to_status === step)?.created_at
         return <div key={step}>{index <= position ? <CheckCircle2/> : <Circle/>}
@@ -66,6 +68,13 @@ export default function TrackOrder() {
         <p>{shipping.courier??'Courier pending'} · {shipping.tracking_number??'Tracking pending'}</p>
         {shipping.expected_delivery_at&&<p>Estimated delivery {new Date(shipping.expected_delivery_at).toLocaleDateString('en-IN')}</p>}
         {shipping.tracking_url?.startsWith('https://')&&<a className="button button--outline" href={shipping.tracking_url} target="_blank" rel="noreferrer">Open courier tracking</a>}
+      </div>)}
+      {order.platform_packages?.map((parcel,index)=><div key={parcel.id} className="tracking-shipment">
+        <h3>Package {index+1} · {fulfilmentLabel(parcel.status)}</h3>
+        <p>Staff-recorded tracking · {parcel.courier} · {parcel.tracking_number}</p>
+        <ul>{parcel.items.map((item,itemIndex)=><li key={itemIndex}>{item.product}{item.variant&&` · ${item.variant}`} × {item.quantity}</li>)}</ul>
+        {parcel.estimated&&<p>Estimated delivery {new Date(parcel.estimated).toLocaleDateString('en-IN')}</p>}
+        {parcel.tracking_url?.startsWith('https://')&&<a className="button button--outline" href={parcel.tracking_url} target="_blank" rel="noreferrer">Open courier tracking</a>}
       </div>)}
       {shipment && <div>
         <h3>Shipment</h3><p>{String(shipment.provider ?? 'Courier pending')} · {String(shipment.tracking_number ?? 'Tracking pending')}</p>

@@ -192,6 +192,15 @@ export type Database = {
       create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null;p_checkout_terms?:Json;p_shipping_address_id?:string|null }; Returns: string }
       calculate_cart: { Args: {p_coupon_code?:string|null;p_delivery_method?:string;p_bundle_id?:string|null}; Returns: Json }
       cancel_my_order: {Args:{p_order_id:string};Returns:undefined}
+      my_core_order_progress: {Args:{targets:string[]};Returns:Json}
+      core_fulfilment_state: {Args:{target:string};Returns:Json}
+      core_fulfilment_stages: {Args:{targets:string[]};Returns:Json}
+      core_fulfilment_operation: {Args:{target:string;operation:string;action_name:string;payload:Json};Returns:Json}
+      core_shipping_settings: {Args:{p_change?:Json};Returns:Json}
+      core_return_options: {Args:{target:string};Returns:Json}
+      core_request_item_return: {Args:{target:string;reason:string;details:string|null;attachments:string[];items:Json};Returns:Database['public']['Tables']['return_requests']['Row']}
+      core_return_case: {Args:{target:string};Returns:Json}
+      core_return_disposition: {Args:{target:string;item:string;operation:string;decision:string;note:string};Returns:undefined}
       track_my_order: {Args:{p_order_number:string};Returns:Json}
       request_return: {Args:{p_order_id:string;p_type:string;p_reason:string;p_details?:string|null;p_attachments?:string[]};Returns:Database['public']['Tables']['return_requests']['Row']}
       review_return: {Args:{p_return_id:string;p_status:string;p_note?:string|null};Returns:Database['public']['Tables']['return_requests']['Row']}
