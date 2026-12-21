@@ -39,9 +39,9 @@ export default function InfoPage() {
   })
   const pageQuery = useQuery({
     queryKey: ['content-page', slug], queryFn: () => contentService.page(slug),
-    enabled: !faq && slug !== 'about', staleTime: 300_000, retry: false,
+    enabled: !faq, retry: false,
   })
-  const faqQuery = useQuery({ queryKey: ['faqs'], queryFn: contentService.faqs, enabled: faq, staleTime: 300_000 })
+  const faqQuery = useQuery({ queryKey: ['faqs'], queryFn: contentService.faqs, enabled: faq })
   const record = pageQuery.data
   const recordBody = record?.body as { legal_reviewed?: boolean; effective_date?: string } | undefined
   const approved = Boolean(record && recordBody?.legal_reviewed === true)
@@ -80,7 +80,7 @@ export default function InfoPage() {
       {legal && !approved && path !== 'grievance-redressal' && <p>Draft policy under legal review.</p>}
       {dates.map(([label, value]) => typeof value === 'string' && !Number.isNaN(Date.parse(value)) &&
         <p key={String(label)}>{String(label)} <time dateTime={value}>{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(new Date(value))}</time></p>)}
-      {slug === 'about' && <>
+      {slug === 'about' && !stored && <>
         <section><h2>Our Story</h2>
           <p>{identity.brand_name} is a fashion and lifestyle venture of {identity.legal_name}, bringing together the richness of Indian heritage and contemporary fashion.</p>
           <p>From timeless sarees and beautifully crafted blouses to jewellery and distinctive accessories, our collections celebrate individuality, craftsmanship and elegance.</p>

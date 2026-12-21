@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react'
+import {useState} from 'react'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Link,useParams} from 'react-router-dom'
 import {Download,Search} from 'lucide-react'
@@ -11,6 +11,8 @@ import { hasAdminMfa } from '../../lib/adminMfa'
 import { CatalogOrderExpenses } from './vendors/CatalogOrderFinance'
 import { VendorDialog } from './vendors/shared'
 import { fulfilmentLabels } from './vendors/format'
+import { AdminPagination } from '../../components/admin/AdminPagination'
+import { allPages, downloadAdminCsv } from '../../lib/adminTable'
 import { CoreFulfilmentPanel } from './CoreFulfilmentPanel'
 import { coreFulfilment, fulfilmentLabel } from '../../services/coreFulfilment'
 import { formatPrice } from '../../lib/format'
@@ -38,15 +40,11 @@ export default function AdminOrders() {
   const {id}=useParams()
   const [search,setSearch]=useState('')
   const [status,setStatus]=useState('all')
+  const [page,setPage]=useState(1)
   const [selectedId,setSelectedId]=useState(id??'')
   const client=useQueryClient()
-  const query=useQuery({queryKey:['admin','orders'],queryFn:adminDataService.orders})
+  const query=useQuery({queryKey:['admin','orders',page,search,status],queryFn:()=>adminDataService.ordersPage(page,search,status)})
   const detail=useQuery({queryKey:['admin','order',selectedId],queryFn:()=>adminDataService.order(selectedId),enabled:Boolean(selectedId)})
-  const stages=useQuery({
-    queryKey:['admin','core-fulfilment-stages',query.data?.map(row=>row.id)],
-    queryFn:()=>coreFulfilment.stages(query.data?.map(row=>row.id)??[]),
-    enabled:Boolean(query.data?.length),retry:false,
-  })
   const refresh=()=>{
     void client.invalidateQueries({queryKey:['admin','orders']})
     void detail.refetch()
@@ -55,38 +53,41 @@ export default function AdminOrders() {
     adminDataService.updateOrderStatus(selectedId,status,note),onSuccess:refresh})
   const shipment=useMutation({mutationFn:(values:ShipmentInput)=>
     adminDataService.upsertShipment({orderId:selectedId,...values}),onSuccess:refresh})
-  const rows=useMemo(()=>(query.data??[]).filter(row=>{
-    if (!`${row.order_number} ${row.email??''} ${row.phone??''}`.toLowerCase().includes(search.toLowerCase())) return false
-    const stage=stages.data?.[row.id]??(row.status==='processing'?'preparing':String(row.status))
-    return status==='all'||stage===status||(status==='shipped'&&['in_transit','out_for_delivery'].includes(stage))
-  }),[query.data,search,stages.data,status])
+  const rows=query.data?.rows??[]
+  const exportList=useMutation({mutationFn:()=>allPages(next=>adminDataService.ordersPage(next,search,status)),onSuccess:rows=>{
+    downloadAdminCsv('orders.csv',['Order','Status','Payment status','Total (paise)','Created'],
+      rows.map(row=>[row.order_number,row.stage??row.status,row.payment_status,row.total_paise,row.created_at]))
+  }})
   return <>
     <header className="admin-page-header">
       <div><h1>Orders</h1><p>Manage preparation, packing, shipment tracking and order exceptions.</p></div>
-      <button className="admin-button" onClick={()=>downloadOrders(rows)}><Download/>Export</button>
+      <button className="admin-button" disabled={exportList.isPending} onClick={()=>exportList.mutate()}><Download/>Export</button>
     </header>
     <div className="admin-toolbar">
       <div className="admin-search" style={{width:330}}><Search/>
-        <input aria-label="Search orders" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Order, email or phone"/>
+        <input aria-label="Search orders" value={search} onChange={event=>{setSearch(event.target.value);setPage(1)}} placeholder="Order, email or phone"/>
       </div>
-      <select aria-label="Filter order status" value={status} onChange={event=>setStatus(event.target.value)}>
+      <select aria-label="Filter order status" value={status} onChange={event=>{setStatus(event.target.value);setPage(1)}}>
         <option value="all">All statuses</option>
         {filters.map(value=><option value={value} key={value}>{value==='return_requested'?'Return requested':fulfilmentLabel(value)}</option>)}
       </select>
     </div>
-    {(query.error??stages.error)&&<p role="alert" className="admin-error">{(query.error??stages.error)?.message}</p>}
+    {(query.error??exportList.error)&&<p role="alert" className="admin-error">{(query.error??exportList.error)?.message}</p>}
     <div className="admin-split">
-      <div className="admin-table-wrap"><table className="admin-table">
+      <div><div className="admin-table-wrap"><table className="admin-table">
         <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Payment</th><th>Total</th><th>Placed</th></tr></thead>
         <tbody>{rows.map(row=><tr key={row.id}>
           <td><button className="admin-button" onClick={()=>setSelectedId(row.id)}>{String(row.order_number)}</button></td>
           <td>{String(row.email??row.phone??row.user_id)}</td>
-          <td><span className={`admin-status ${row.status}`}>{fulfilmentLabel(String(stages.data?.[row.id]??row.status))}</span></td>
+          <td><span className={`admin-status ${row.status}`}>{fulfilmentLabel(String(row.stage??row.status))}</span></td>
           <td><span className={`admin-status ${row.payment_status}`}>{String(row.payment_status)}</span></td>
           <td>{formatPrice(Number(row.total_paise)/100)}</td>
           <td>{new Date(String(row.created_at)).toLocaleDateString('en-IN')}</td>
         </tr>)}</tbody>
       </table></div>
+      {query.isPending?<p role="status">Loading orders…</p>:!rows.length&&!query.error?<p>No matching orders.</p>:null}
+      <AdminPagination page={page} count={query.data?.count??0} change={setPage}/>
+      </div>
       {selectedId&&detail.isPending&&<p role="status">Loading order…</p>}
       {selectedId&&detail.error&&<p role="alert" className="admin-error">{detail.error.message}</p>}
       {selectedId&&detail.data&&<OrderDetail key={selectedId} data={detail.data} onClose={()=>setSelectedId('')}
@@ -167,8 +168,6 @@ function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
       {String(item.from_status??'created')} → {String(item.to_status)}</p>)}
   </aside>
 }
-
-function downloadOrders(rows:Array<Record<string,unknown>&{id:string}>){const csv=['Order,Status,Payment,Total,Created',...rows.map((row)=>[row.order_number,row.status,row.payment_status,row.total_paise,row.created_at].join(','))].join('\n'),link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='orders.csv';link.click()}
 
 function OrderOperations({data}:{data:Awaited<ReturnType<typeof adminDataService.order>>}) {
   const order=data.order

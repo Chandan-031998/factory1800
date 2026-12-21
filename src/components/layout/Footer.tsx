@@ -1,5 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { storefrontLink } from '../../lib/storefrontLink'
 import { useState } from 'react'
 import { BrandLogo } from '../BrandLogo'
 import { CompanyName, CorporateDetails, ParentLink } from '../../features/business/Identity'
@@ -16,13 +18,18 @@ const columns = [
 
 export function Footer() {
   const { identity } = useBusiness()
+  const navigation=useQuery({queryKey:['navigation'],queryFn:contentService.navigation})
+  const footerLinks=(navigation.data??[]).flatMap(item=>{
+    const url=storefrontLink(item.url)
+    return item.menu_key==='footer'&&!item.parent_id&&url?[{...item,url}]:[]
+  })
   const socials = socialProfiles(identity)
   const whatsApp = whatsAppHref(identity.support_mobile)
   if (whatsApp) socials.push(['WhatsApp', whatsApp])
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [busy,setBusy]=useState(false)
-  const submit = async (event: React.FormEvent) => { event.preventDefault();if(!/^\S+@\S+\.\S+$/.test(email)){setMessage('Enter a valid email address.');return}setBusy(true);try{const result=await contentService.subscribe(email,'footer');setMessage(result.alreadyRegistered?'This email is already registered.':'Please check your inbox to confirm your subscription.');setEmail('')}catch{setMessage('We could not save your subscription. Please try again.')}finally{setBusy(false)} }
+  const submit = async (event: React.FormEvent) => { event.preventDefault();if(!/^\S+@\S+\.\S+$/.test(email)){setMessage('Enter a valid email address.');return}setBusy(true);try{const result=await contentService.subscribe(email,'footer');setMessage(result.alreadyRegistered?'This email is already registered.':'Subscription request received.');setEmail('')}catch{setMessage('We could not save your subscription. Please try again.')}finally{setBusy(false)} }
   return <footer className="footer">
     <div className="footer-top shell">
       <div className="footer-brand">
@@ -41,6 +48,9 @@ export function Footer() {
           <h3>{title}</h3>
           <ul>{links.map(([label, path]) => <li key={path}><Link to={path}>{label}</Link></li>)}</ul>
         </div>)}
+        {footerLinks.length>0&&<div className="footer-column"><h3>More from Factory1800</h3><ul>
+          {footerLinks.map(item=><li key={item.id}>{item.url.startsWith('/')?<Link to={item.url}>{item.label}</Link>:<a href={item.url}>{item.label}</a>}</li>)}
+        </ul></div>}
       </nav>
       <div className="footer-newsletter">
         <h3>Notes from Factory1800</h3>

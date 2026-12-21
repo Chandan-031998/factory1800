@@ -26,18 +26,18 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       startedFor = id
       const saved = useShopStore.getState()
       if (saved.cartOwner && saved.cartOwner !== id) {
-        useShopStore.setState({cartOwner:id,cart:[],wishlist:[],bundleId:null,couponCode:''})
+        useShopStore.setState({cartOwner:id,cart:[],wishlist:[],recentlyViewed:[],bundleId:null,couponCode:''})
       }
       // Keep session callbacks synchronous. Supabase may hold its Auth lock while invoking them.
       window.setTimeout(async ()=>{
         if (!active || currentUser !== id) return
         try {
           if (!saved.cartOwner) {
-            await Promise.all([cartService.mergeGuest(saved.cart),wishlistService.mergeGuest(saved.wishlist)])
+            await Promise.all([cartService.mergeGuest(saved.cart,id),wishlistService.mergeGuest(saved.wishlist,id)])
           }
           if (!active || currentUser !== id) return
-          const [cart,wishlist] = await Promise.all([cartService.hydrate(),wishlistService.productIds()])
-          if (active && currentUser===id) useShopStore.setState({cartOwner:id,cart,wishlist})
+          const [cart,wishlist] = await Promise.all([cartService.hydrate(id),wishlistService.productIds(id)])
+          if (active && currentUser===id) useShopStore.setState({cartOwner:id,cart,wishlist,recentlyViewed:saved.cartOwner===id?saved.recentlyViewed:[]})
         } catch {
           if (active && currentUser===id) startedFor=undefined
         }
@@ -50,7 +50,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       }
       if(event==='SIGNED_OUT'&&hadSession.current){
         setSessionExpired(true)
-        useShopStore.setState({cartOwner:null,cart:[],wishlist:[],bundleId:null,couponCode:''})
+        useShopStore.setState({cartOwner:null,cart:[],wishlist:[],recentlyViewed:[],bundleId:null,couponCode:''})
         startedFor=undefined
       }
       if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED')setSessionExpired(false)

@@ -25,14 +25,15 @@ export const profileService = {
     if (error) throw error
     return data
   },
-  async saveAddress(address: { id?: string; user_id: string; label?: string; recipient_name: string; phone?: string | null; line1: string; line2?: string | null; city: string; state: string; postal_code: string; country_code?: string; is_default?: boolean }) {
-    const { data, error } = await requireSupabase().from('addresses').upsert(address).select().single()
-    if (error) throw error
+  async saveAddress(address: {id?:string;label:string;recipient_name:string;phone:string|null;line1:string;line2:string|null;city:string;state:string;postal_code:string;country_code:'IN';is_default:boolean}) {
+    const {id,...details}=address
+    const {data,error}=await requireSupabase().rpc('manage_my_address',{operation:'save',target:id,details})
+    if(error) throw new Error(error.message)
     return data
   },
-  async deleteAddress(id: string) {
-    const { error } = await requireSupabase().from('addresses').delete().eq('id', id)
-    if (error) throw error
+  async addressAction(id:string,operation:'delete'|'make_default') {
+    const {error}=await requireSupabase().rpc('manage_my_address',{operation,target:id})
+    if(error) throw new Error(error.message)
   },
   async recentIds() {
     const { data, error } = await requireSupabase().from('recently_viewed').select('product_id').order('viewed_at', { ascending: false }).limit(12)

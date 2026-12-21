@@ -25,6 +25,7 @@ export interface Product {
   image: string
   alternateImage: string
   images?: string[]
+  gallery?: Array<{url:string;alt:string;variantId:string|null}>
   description: string
   care: string
   available: boolean

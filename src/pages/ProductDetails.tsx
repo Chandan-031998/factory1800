@@ -39,20 +39,28 @@ export default function ProductDetails() {
   if (query.isError && !product) return <div className="page-shell empty-state"><h1>We couldn’t load this piece.</h1><p>Check your connection and try again.</p><button className="button button--outline" onClick={() => void query.refetch()}>Retry</button></div>
   if (!product) return <div className="page-shell empty-state"><h1>Piece not found</h1><p>This item may no longer be published.</p></div>
   const related = (relatedQuery.data?.items ?? []).filter((item) => item.id !== product.id).slice(0, 4)
-  const selectedColour=colour||product.variants.find((variant)=>variant.available)?.colourHex||product.colour,selectedSize=size||product.variants.find((variant)=>variant.available)?.size||product.sizes[0]||''
-  const variant=product.variants.find((entry)=>entry.available&&(!selectedSize||entry.size===selectedSize)&&(!selectedColour||entry.colourHex===selectedColour))??product.variants.find((entry)=>entry.available)
+  const fallback=product.variants.find(entry=>entry.available)??product.variants[0]
+  const selectedColour=colour||fallback?.colourHex||''
+  const choices=product.variants.filter(entry=>!selectedColour||entry.colourHex===selectedColour)
+  const selectedSize=size||(choices.find(entry=>entry.available)??choices[0])?.size||''
+  const selectedVariant=choices.find(entry=>!selectedSize||entry.size===selectedSize)
+  const variant=selectedVariant?.available?selectedVariant:undefined
   const studioSearch = new URLSearchParams({ product: product.slug })
   if (variant) studioSearch.set('variant', variant.id)
   const add=()=>{if(variant)addToCart({productId:product.id,variantId:variant.id,quantity,colour:variant.colour??selectedColour,size:variant.size??selectedSize})}
   const safeDescription = sanitizeRichText(product.description)
   const summary = richTextSummary(product.description)
-  const galleryImages = product.images?.length ? product.images : [product.image, product.alternateImage]
-  const displayedImage = activeImage || product.image
+  const matchingImages=product.gallery?.filter(image=>image.variantId===selectedVariant?.id)??[]
+  const sharedImages=product.gallery?.filter(image=>image.variantId===null)??[]
+  const gallery=[...matchingImages,...sharedImages]
+  const galleryImages=gallery.length?gallery.map(image=>image.url):product.images?.length?product.images:[product.image,product.alternateImage]
+  const displayedImage=galleryImages.includes(activeImage)?activeImage:galleryImages[0]
+  const displayedAlt=gallery.find(image=>image.url===displayedImage)?.alt||product.name
   return <>
     <div className="pdp shell">
       <div className="pdp-gallery">
         <button className="pdp-main-image" onClick={() => setZoom(true)}>
-          <img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" />
+          <img src={displayedImage} alt={displayedAlt} width={640} height={800} fetchPriority="high" />
           <span><ZoomIn /> Enlarge</span>
         </button>
         {galleryImages.length > 1 && <div className="pdp-thumbs">{galleryImages.map((image, index) => <button key={`${image}-${index}`} className={displayedImage === image ? 'is-selected' : ''} aria-label={`Show ${product.name} view ${index + 1}`} aria-pressed={displayedImage === image} onClick={() => setActiveImage(image)}><img src={image} alt="" width={96} height={120} loading="lazy" /></button>)}</div>}
@@ -62,12 +70,12 @@ export default function ProductDetails() {
         <h1>{product.name}</h1>
         <p className="pdp-sku">{variant?.sku??product.externalId} · {variant ? 'Ready to add' : 'Currently unavailable'}</p>
         {product.sponsored && <p><strong>Sponsored</strong></p>}
-        <div className="pdp-price"><strong>{formatPrice(variant?.price??product.price)}</strong>{(variant ? variant.originalPrice : product.originalPrice) !== undefined && <span>Prior price <del>{formatPrice((variant ? variant.originalPrice : product.originalPrice)!)}</del></span>}</div>
+        <div className="pdp-price"><strong>{formatPrice(selectedVariant?.price??product.price)}</strong>{(selectedVariant ? selectedVariant.originalPrice : product.originalPrice) !== undefined && <span>Prior price <del>{formatPrice((selectedVariant ? selectedVariant.originalPrice : product.originalPrice)!)}</del></span>}</div>
         {product.countryOfOrigin && <p>Country of origin {product.countryOfOrigin}</p>}
         {product.importerName && <p className="business-copy">Importer {product.importerName}{product.importerDetails && <><br/>{product.importerDetails}</>}</p>}
         {summary && <p className="pdp-summary">{summary}</p>}
-        {product.colours.length > 0 && <fieldset><legend>Colour</legend><div className="colour-options">{product.colours.map((value) => <button key={value} style={{ background: value }} className={selectedColour === value ? 'is-selected' : ''} onClick={() => {setColour(value);setSize('')}} aria-label={`Select ${value}`} />)}</div></fieldset>}
-        {product.sizes.length > 0 && <fieldset><legend>Size</legend><div className="size-options">{[...new Set(product.variants.filter((entry)=>!selectedColour||entry.colourHex===selectedColour).map((entry)=>entry.size).filter((value):value is string=>Boolean(value)))].map((value) => <button key={value} disabled={!product.variants.some((entry)=>entry.size===value&&entry.available)} className={selectedSize === value ? 'is-selected' : ''} onClick={() => setSize(value)}>{value}</button>)}</div></fieldset>}
+        {product.colours.length > 0 && <fieldset><legend>Colour</legend><div className="colour-options">{product.colours.map((value) => <button key={value} style={{ background: value }} className={selectedColour === value ? 'is-selected' : ''} onClick={() => {setColour(value);setSize('');setActiveImage('')}} aria-label={`Select ${value}`} />)}</div></fieldset>}
+        {product.sizes.length > 0 && <fieldset><legend>Size</legend><div className="size-options">{[...new Set(product.variants.filter((entry)=>!selectedColour||entry.colourHex===selectedColour).map((entry)=>entry.size).filter((value):value is string=>Boolean(value)))].map((value) => <button key={value} disabled={!choices.some((entry)=>entry.size===value&&entry.available)} className={selectedSize === value ? 'is-selected' : ''} onClick={() => {setSize(value);setActiveImage('')}}>{value}</button>)}</div></fieldset>}
         <div className="pdp-actions"><div className="quantity"><button onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity"><Minus /></button><span>{quantity}</span><button onClick={() => setQuantity(quantity + 1)} aria-label="Increase quantity"><Plus /></button></div><button className="button button--primary" disabled={!variant} onClick={add}><ShoppingBag /> {variant ? 'Add to bag' : 'Unavailable'}</button><button className={`icon-button pdp-wish ${wishlist.includes(product.id) ? 'is-saved' : ''}`} onClick={() => toggleWishlist(product.id)} aria-label="Toggle wishlist"><Heart fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} /></button></div>
         <button className="button button--outline pdp-buy" disabled={!variant} onClick={add}>Buy now</button>
         {studioConfiguration.data?.enabled && studioConfiguration.data.productCategory && <Button className="pdp-customise" variant="outline" to={`${studioPath}/customise?${studioSearch}`}>Customise This Product</Button>}
@@ -82,7 +90,7 @@ export default function ProductDetails() {
     </div>
     {product.category === 'Sarees' && <section className="section shell"><h2 className="display-title">Complete this look</h2><CompleteLookBuilder baseId={product.id} /></section>}
     <ProductRow title="You may also love" products={related} />
-    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><img src={displayedImage} alt={product.name} width={640} height={800} fetchPriority="high" /></div>}
-    <div className="sticky-mobile-cart"><span><strong>{product.name}</strong>{formatPrice(variant?.price??product.price)}</span><button onClick={add} disabled={!variant}>Add to bag</button></div>
+    {zoom && <div className="image-zoom" role="dialog" aria-modal="true"><button onClick={() => setZoom(false)} aria-label="Close enlarged image">×</button><img src={displayedImage} alt={displayedAlt} width={640} height={800} fetchPriority="high" /></div>}
+    <div className="sticky-mobile-cart"><span><strong>{product.name}</strong>{formatPrice(selectedVariant?.price??product.price)}</span><button onClick={add} disabled={!variant}>Add to bag</button></div>
   </>
 }

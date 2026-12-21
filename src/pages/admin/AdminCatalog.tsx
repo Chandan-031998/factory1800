@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router-dom'
 import { ImagePlus, Pencil, Plus } from 'lucide-react'
 import type { Database } from '../../types/database.types'
-import { adminDataService } from '../../services/adminData'
+import { CatalogueGroupItems } from './CatalogueGroupItems'
+import { adminDataService, type AdminRow } from '../../services/adminData'
 import { storageService } from '../../services/storage'
 import { ResilientImage } from '../../components/common/ResilientImage'
 import { categoryFallback } from '../../lib/categoryImages'
@@ -18,11 +19,13 @@ export default function AdminCatalog() {
   const subcategoriesOnly = location.pathname.endsWith('/subcategories')
   const [view, setView] = useState<'categories' | 'collections'>(location.pathname.endsWith('/collections') ? 'collections' : 'categories')
   const [formOpen, setFormOpen] = useState(false)
+  const [editingCollection,setEditingCollection]=useState<AdminRow|null>(null)
+  const [membership,setMembership]=useState<string|null>(null)
   const [editingCategory, setEditingCategory] = useState<CategoryRow | null>(null)
   const queryClient = useQueryClient()
   const categories = useQuery({ queryKey: ['admin', 'categories'], queryFn: adminDataService.categories })
   const collections = useQuery({ queryKey: ['admin', 'collections'], queryFn: adminDataService.collections })
-  const closeForm = () => { setFormOpen(false); setEditingCategory(null) }
+  const closeForm = () => { setFormOpen(false); setEditingCategory(null); setEditingCollection(null) }
   const saveCategory = useMutation({
     mutationFn: async ({ imageFile, ...values }: CategorySave) => {
       const previousPath = editingCategory?.image_path ?? null
@@ -47,18 +50,21 @@ export default function AdminCatalog() {
       closeForm()
       void queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] })
       void queryClient.invalidateQueries({ queryKey: ['categories'] })
+      void queryClient.invalidateQueries({ queryKey: ['products'] })
     },
   })
-  const saveCollection = useMutation({ mutationFn: adminDataService.saveCollection, onSuccess: () => { closeForm(); void queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] }) } })
-  const openCreate = () => { setEditingCategory(null); setFormOpen(true) }
+  const saveCollection = useMutation({ mutationFn: adminDataService.saveCollection, onSuccess: () => { closeForm(); void queryClient.invalidateQueries({ queryKey: ['admin', 'collections'] });void queryClient.invalidateQueries({queryKey:['products']}) } })
+  const openCreate = () => { setEditingCategory(null); setEditingCollection(null); setFormOpen(true) }
   const openEdit = (category: CategoryRow) => { setEditingCategory(category); setFormOpen(true) }
 
   return <>
     <header className="admin-page-header"><div><h1>{subcategoriesOnly?'Subcategories':view==='collections'?'Collections':'Categories'}</h1><p>Organise catalogue navigation, imagery and published storefront groupings without source changes.</p></div><button className="admin-button primary" onClick={openCreate}><Plus />Create {subcategoriesOnly?'subcategory':view === 'categories' ? 'category' : 'collection'}</button></header>
     <div className="admin-toolbar"><button className={`admin-button ${view === 'categories' ? 'primary' : ''}`} onClick={() => { setView('categories'); closeForm() }}>Categories</button><button className={`admin-button ${view === 'collections' ? 'primary' : ''}`} onClick={() => { setView('collections'); closeForm() }}>Collections</button></div>
-    {formOpen && (view === 'categories' ? <CategoryEditor category={editingCategory} categories={categories.data ?? []} pending={saveCategory.isPending} error={saveCategory.error} onCancel={closeForm} onSave={(values) => saveCategory.mutate(values)} /> : <CollectionEditor pending={saveCollection.isPending} error={saveCollection.error} onCancel={closeForm} onSave={(values) => saveCollection.mutate(values)} />)}
+    {formOpen && (view === 'categories' ? <CategoryEditor category={editingCategory} categories={categories.data ?? []} pending={saveCategory.isPending} error={saveCategory.error} onCancel={closeForm} onSave={(values) => saveCategory.mutate(values)} /> : <CollectionEditor key={editingCollection?.id??'new'} collection={editingCollection} pending={saveCollection.isPending} error={saveCollection.error} onCancel={closeForm} onSave={(values) => saveCollection.mutate(values)} />)}
+    {view==='collections'&&membership&&<CatalogueGroupItems kind="collection" id={membership} close={()=>{setMembership(null);void queryClient.invalidateQueries({queryKey:['products']})}}/>}
     {formOpen && view==='categories' && editingCategory?.vendor_required_documents && <VendorCategoryAttributes key={editingCategory.id} category={editingCategory.id} />}
-    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{view === 'categories' ? 'Image' : 'Name'}</th>{view === 'categories' && <th>Name</th>}<th>Slug</th><th>{view === 'categories' ? 'Parent' : 'Status'}</th><th>{view === 'categories' ? 'Order' : 'Schedule'}</th><th>Actions</th></tr></thead><tbody>{view === 'categories' ? categories.data?.map((item) => <tr key={item.id}><td><span className="admin-category-thumb"><ResilientImage src={item.image_path ? storageService.publicUrl('category-images', item.image_path) : null} fallbackSrc={categoryFallback(item.slug)} alt="" /></span></td><td><strong>{item.name}</strong><small>{item.is_active ? 'Published' : 'Unpublished'}</small></td><td>{item.slug}</td><td>{categories.data.find((parent) => parent.id === item.parent_id)?.name ?? '—'}</td><td>{item.sort_order}</td><td><button className="admin-icon-button" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}><Pencil /></button></td></tr>) : collections.data?.map((item) => <tr key={item.id}><td><strong>{String(item.name)}</strong></td><td>{String(item.slug)}</td><td><span className={`admin-status ${item.status}`}>{String(item.status)}</span></td><td>{item.starts_at ? new Date(String(item.starts_at)).toLocaleDateString('en-IN') : 'Always'}</td><td>—</td></tr>)}</tbody></table></div>
+    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{view === 'categories' ? 'Image' : 'Name'}</th>{view === 'categories' && <th>Name</th>}<th>Slug</th><th>{view === 'categories' ? 'Parent' : 'Status'}</th><th>{view === 'categories' ? 'Order' : 'Schedule'}</th><th>Actions</th></tr></thead><tbody>{view === 'categories' ? categories.data?.filter(item=>!subcategoriesOnly||item.parent_id).map((item) => <tr key={item.id}><td><span className="admin-category-thumb"><ResilientImage src={item.image_path ? storageService.publicUrl('category-images', item.image_path) : null} fallbackSrc={categoryFallback(item.slug)} alt="" /></span></td><td><strong>{item.name}</strong><small>{item.is_active ? 'Published' : 'Unpublished'}</small></td><td>{item.slug}</td><td>{categories.data?.find((parent) => parent.id === item.parent_id)?.name ?? '—'}</td><td>{item.sort_order}</td><td><button className="admin-icon-button" onClick={() => openEdit(item)} aria-label={`Edit ${item.name}`}><Pencil /></button></td></tr>) : collections.data?.map((item) => <tr key={item.id}><td><strong>{String(item.name)}</strong></td><td>{String(item.slug)}</td><td><span className={`admin-status ${item.status}`}>{String(item.status)}</span></td><td>{item.starts_at ? new Date(String(item.starts_at)).toLocaleDateString('en-IN') : 'Always'}</td><td><button className="admin-button" onClick={()=>{setEditingCollection(item);setFormOpen(true)}}>Edit</button>
+      <button className="admin-button" onClick={()=>setMembership(item.id)}>Manage products</button></td></tr>)}</tbody></table></div>
   </>
 }
 
@@ -80,6 +86,32 @@ function CategoryEditor({ category, categories, pending, error, onCancel, onSave
   </form></section>
 }
 
-function CollectionEditor({ pending, error, onCancel, onSave }: { pending: boolean; error: Error | null; onCancel: () => void; onSave: (values: { name: string; slug: string; description: string | null; status: 'draft' | 'published' | 'archived' }) => void }) {
-  return <section className="admin-panel" style={{ marginBottom: 18 }}><form className="admin-form" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); const name = String(data.get('name')); onSave({ name, slug: toSlug(String(data.get('slug') || name)), description: String(data.get('description') || '') || null, status: String(data.get('status')) as 'draft' | 'published' | 'archived' }) }}><label className="admin-field">Name<input name="name" required /></label><label className="admin-field">Slug<input name="slug" placeholder="Generated from name if empty" /></label><label className="admin-field full">Description<textarea name="description" rows={3} /></label><label className="admin-field">Status<select name="status"><option value="draft">Draft</option><option value="published">Published</option></select></label>{error && <p className="admin-error full">{error.message}</p>}<div className="admin-actions full"><button className="admin-button primary" disabled={pending}>{pending ? 'Saving…' : 'Save collection'}</button><button type="button" className="admin-button" onClick={onCancel}>Cancel</button></div></form></section>
+function CollectionEditor({collection,pending,error,onCancel,onSave}:{
+  collection:AdminRow|null;pending:boolean;error:Error|null;onCancel:()=>void;onSave:(values:Parameters<typeof adminDataService.saveCollection>[0])=>void
+}) {
+  function localDate(value:unknown) {
+    if(typeof value!=='string')return ''
+    const date=new Date(value)
+    return Number.isNaN(date.getTime())?'':new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
+  }
+  return <section className="admin-panel"><form className="admin-form" onSubmit={event=>{
+    event.preventDefault()
+    const form=new FormData(event.currentTarget)
+    const read=(key:string)=>String(form.get(key)??'').trim()
+    const date=(key:string)=>read(key)?new Date(read(key)).toISOString():null
+    onSave({id:collection?.id,name:read('name'),slug:toSlug(read('slug')||read('name')),description:read('description')||null,
+      status:read('status') as 'draft'|'published'|'archived',starts_at:date('starts_at'),ends_at:date('ends_at')})
+  }}>
+    <label className="admin-field">Name<input name="name" defaultValue={String(collection?.name??'')} required/></label>
+    <label className="admin-field">Slug<input name="slug" defaultValue={String(collection?.slug??'')}/></label>
+    <label className="admin-field full">Description<textarea name="description" defaultValue={String(collection?.description??'')}/></label>
+    <label className="admin-field">Status<select name="status" defaultValue={String(collection?.status??'draft')}>
+      <option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
+    </select></label>
+    <label className="admin-field">Starts<input name="starts_at" type="datetime-local" defaultValue={localDate(collection?.starts_at)}/></label>
+    <label className="admin-field">Ends<input name="ends_at" type="datetime-local" defaultValue={localDate(collection?.ends_at)}/></label>
+    {error&&<p role="alert" className="admin-error full">{error.message}</p>}
+    <button className="admin-button primary" disabled={pending}>{pending?'Saving…':'Save collection'}</button>
+    <button type="button" className="admin-button" onClick={onCancel}>Cancel</button>
+  </form></section>
 }

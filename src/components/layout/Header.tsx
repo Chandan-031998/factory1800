@@ -5,6 +5,7 @@ import { useShopStore } from '../../store/useShopStore'
 import { BrandLogo } from '../BrandLogo'
 import { useQuery } from '@tanstack/react-query'
 import { config } from '../../features/seo/metadata.mjs'
+import { storefrontLink } from '../../lib/storefrontLink'
 import { contentService } from '../../services/content'
 
 const SearchOverlay = lazy(() => import('../products/SearchOverlay').then(module => ({ default: module.SearchOverlay })))
@@ -16,8 +17,9 @@ export function Header() {
   const wishlist = useShopStore((s) => s.wishlist)
   const setCartOpen = useShopStore((s) => s.setCartOpen)
   const count = cart.reduce((total, item) => total + item.quantity, 0)
-  const navigation=useQuery({queryKey:['navigation'],queryFn:contentService.navigation,staleTime:300_000})
-  const published = (navigation.data??[]).filter(item=>!item.parent_id && /^\/(?!\/)/.test(item.url)).map(item=>[item.label,item.url])
+  const navigation=useQuery({queryKey:['navigation'],queryFn:contentService.navigation})
+  const published = (navigation.data??[]).filter(item=>item.menu_key==='primary'&&!item.parent_id&&
+    item.url.startsWith('/')&&storefrontLink(item.url)).map(item=>[item.label,item.url])
   const links = published.length ? published : Object.entries(config.navigation).slice(0,6).map(([path,label])=>[label,path])
   const showStudioLink = !links.some(([, path]) => path.replace(/\/$/, '') === '/custom-studio')
 

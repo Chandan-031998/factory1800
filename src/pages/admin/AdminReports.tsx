@@ -1,13 +1,66 @@
-import {useState} from 'react'
-import {Download} from 'lucide-react'
-import {adminDataService} from '../../services/adminData'
-
+import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { Download } from 'lucide-react'
+import { adminDataService } from '../../services/adminData'
 import { CatalogContributionReport } from './vendors/CatalogOrderFinance'
 import { useAuth } from '../../context/AuthContext'
 import { useAdmin } from '../../context/AdminContext'
 import { reportDate,reportPeriod } from '../../lib/reportPeriod'
 import { hasAdminMfa } from '../../lib/adminMfa'
+import { allPages, downloadAdminCsv } from '../../lib/adminTable'
 
-const reports=[['Financial summary','finance'],['Orders','orders'],['Products','products'],['Inventory','inventory'],['Low-stock products','low-stock'],['Customers','customers'],['Coupon usage','coupon_usage'],['Returns','return_requests'],['Refunds','refunds'],['Category performance','category'],['Product performance','performance']] as const
-export default function AdminReports(){const {session}=useAuth();const {isAdmin}=useAdmin();const [from,setFrom]=useState(''),[to,setTo]=useState(''),[busy,setBusy]=useState('');const run=async(type:string)=>{setBusy(type);try{let rows:Array<Record<string,unknown>>=[];if(type==='orders')rows=await adminDataService.orders();else if(type==='products')rows=(await adminDataService.products(1,'','all')).rows;else if(type==='inventory'||type==='low-stock'){const all=await adminDataService.inventory();rows=type==='low-stock'?all.filter((item)=>item.available<=item.reorder_level):all}else if(type==='customers')rows=await adminDataService.customers();else if(type==='category'||type==='performance'||type==='finance'){const period=reportPeriod(from||reportDate(new Date(Date.now()-29*86_400_000)),to||reportDate(new Date()));const data=await adminDataService.dashboard(period.from,period.to);rows=type==='category'?data.categorySales:type==='performance'?data.bestsellers:[{currency:'INR',time_zone:'Asia/Kolkata',booked_paise:data.bookedOrderValue,gross_collections_paise:data.revenue,pending_payment_paise:data.pendingPaymentValue,cod_collections_paise:data.codCollections,refunds_paise:data.refunds,net_collections_paise:data.netSales,cancelled_paise:data.cancelledOrderValue,partially_cancelled_paise:data.partiallyCancelledOrderValue??0}]}else rows=await adminDataService.resource(type as 'coupon_usage'|'return_requests'|'refunds');download(`${type}-${new Date().toISOString().slice(0,10)}.csv`,rows)}finally{setBusy('')}};return <><header className="admin-page-header"><div><h1>Reports</h1><p>Download authorised operational datasets. Large source queries remain bounded and paginated.</p></div><div className="admin-actions"><label className="admin-field">From<input type="date" value={from} onChange={(event)=>setFrom(event.target.value)}/></label><label className="admin-field">To<input type="date" value={to} onChange={(event)=>setTo(event.target.value)}/></label></div></header>{isAdmin&&hasAdminMfa(session)&&<CatalogContributionReport/>}<div className="admin-grid">{reports.filter(([,type])=>isAdmin||['finance','category','performance'].includes(type)).map(([label,type])=><section className="admin-panel" key={type}><header><div><h2>{label}</h2><p>CSV · current authorised records</p></div><button className="admin-button" disabled={busy===type} onClick={()=>void run(type)}><Download/>{busy===type?'Preparing…':'Download'}</button></header></section>)}</div></>}
-function download(name:string,rows:Array<Record<string,unknown>>){const keys=[...new Set(rows.flatMap((row)=>Object.keys(row)))],csv=[keys.join(','),...rows.map((row)=>keys.map((key)=>`"${String(row[key]??'').replaceAll('"','""')}"`).join(','))].join('\n'),link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download=name;link.click()}
+const reports=[['Financial summary','finance'],['Orders','orders'],['Products','products'],['Inventory','inventory'],
+  ['Low-stock products','low-stock'],['Customers','customers'],['Coupon usage','coupon_usage'],
+  ['Returns','return_requests'],['Refunds','refunds'],['Category performance','category'],['Product performance','performance']] as const
+type Report=typeof reports[number][1]
+
+async function rowsFor(type:Report,from:string,to:string):Promise<Array<Record<string,unknown>>> {
+  switch(type) {
+    case 'orders': return adminDataService.orders()
+    case 'products': return allPages(page=>adminDataService.products(page))
+    case 'inventory':
+    case 'low-stock':
+      return adminDataService.inventory(type==='low-stock'?'low':'all')
+    case 'customers': return (await adminDataService.customers()).map(({id,full_name,created_at,orders,total_purchases})=>
+      ({id,full_name,created_at,orders,total_purchases}))
+    case 'category':
+    case 'performance':
+    case 'finance': {
+      const period=reportPeriod(from||reportDate(new Date(Date.now()-29*86_400_000)),to||reportDate(new Date()))
+      const data=await adminDataService.dashboard(period.from,period.to)
+      if(type==='category')return data.categorySales
+      if(type==='performance')return data.bestsellers
+      return [{
+        currency:'INR',time_zone:'Asia/Kolkata',booked_paise:data.bookedOrderValue,gross_collections_paise:data.revenue,
+        pending_payment_paise:data.pendingPaymentValue,cod_collections_paise:data.codCollections,refunds_paise:data.refunds,
+        net_collections_paise:data.netSales,cancelled_paise:data.cancelledOrderValue,partially_cancelled_paise:data.partiallyCancelledOrderValue??0,
+      }]
+    }
+    default: return adminDataService.resource(type)
+  }
+}
+
+export default function AdminReports() {
+  const {session}=useAuth()
+  const {isAdmin}=useAdmin()
+  const [from,setFrom]=useState('')
+  const [to,setTo]=useState('')
+  const run=useMutation({mutationFn:(type:Report)=>rowsFor(type,from,to),onSuccess:(rows,type)=>{
+    const fields=[...new Set(rows.flatMap(Object.keys))]
+    downloadAdminCsv(`${type}-${new Date().toISOString().slice(0,10)}.csv`,fields,rows.map(row=>fields.map(field=>row[field])))
+  }})
+  return <>
+    <header className="admin-page-header"><div><h1>Reports</h1></div><div className="admin-actions">
+      <label className="admin-field">From<input type="date" value={from} onChange={event=>setFrom(event.target.value)}/></label>
+      <label className="admin-field">To<input type="date" value={to} onChange={event=>setTo(event.target.value)}/></label>
+    </div></header>
+    {run.error&&<p role="alert" className="admin-error">{run.error.message}</p>}
+    {isAdmin&&hasAdminMfa(session)&&<CatalogContributionReport/>}
+    <div className="admin-grid">{reports.filter(([,type])=>isAdmin||['finance','category','performance'].includes(type)).map(([label,type])=>
+      <section className="admin-panel" key={type}><header><h2>{label}</h2></header>
+        <button className="admin-button" disabled={run.isPending} onClick={()=>run.mutate(type)}>
+          <Download/>{run.isPending&&run.variables===type?'Preparing…':'Download'}
+        </button>
+      </section>)}</div>
+  </>
+}

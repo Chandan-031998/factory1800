@@ -2,27 +2,29 @@ import { requireSupabase } from '../lib/supabase'
 
 export const contentService = {
   async banners() {
-    const { data, error } = await requireSupabase().from('banners').select('*').eq('is_published', true).order('sort_order')
+    const now=new Date().toISOString()
+    const { data, error } = await requireSupabase().from('banners').select('*').eq('is_published', true)
+      .or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gt.${now}`).order('sort_order').order('id')
     if (error) throw error
     return data
   },
   async navigation() {
-    const { data, error } = await requireSupabase().from('navigation_menus').select('*').eq('is_published', true).order('sort_order')
+    const { data, error } = await requireSupabase().from('navigation_menus').select('*').eq('is_published', true).order('sort_order').order('id')
     if (error) throw error
     return data
   },
   async sections() {
-    const { data, error } = await requireSupabase().from('homepage_sections').select('*').eq('is_published', true).order('sort_order')
+    const { data, error } = await requireSupabase().from('homepage_sections').select('*').eq('is_published', true).order('sort_order').order('id')
     if (error) throw error
     return data
   },
   async page(slug: string) {
-    const { data, error } = await requireSupabase().from('content_pages').select('*').eq('slug', slug).eq('is_published', true).maybeSingle()
+    const { data, error } = await requireSupabase().from('content_pages').select('*').eq('slug', slug).eq('is_published', true).lte('published_at',new Date().toISOString()).maybeSingle()
     if (error) throw error
     return data
   },
   async faqs() {
-    const { data, error } = await requireSupabase().from('faqs').select('*').eq('is_published', true).order('sort_order')
+    const { data, error } = await requireSupabase().from('faqs').select('*').eq('is_published', true).order('sort_order').order('id')
     if (error) throw error
     return data
   },

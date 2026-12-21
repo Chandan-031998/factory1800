@@ -3,7 +3,7 @@ import { requireSupabase } from '../lib/supabase'
 import type { Product } from '../types'
 
 type CatalogVariant = { id: string; sku: string; title: string | null; price: number; originalPrice: number | null; size: string | null; colour: string | null; colourHex: string | null; available: boolean }
-type CatalogRecord = { id: string; externalId: string; slug: string; name: string; category: Product['category']; subcategory: string; fabric: string; occasion: string; colour: string; description: string; care: string; price: number; originalPrice: number | null; isNew: boolean; isBestseller: boolean; collection: string; images: { path: string; alt: string }[]; variants: CatalogVariant[]; matchingIds: string[] }
+type CatalogRecord = { id: string; externalId: string; slug: string; name: string; category: Product['category']; subcategory: string; fabric: string; occasion: string; colour: string; description: string; care: string; price: number; originalPrice: number | null; isNew: boolean; isBestseller: boolean; collection: string; images: { path: string; alt: string; variantId?: string|null }[]; variants: CatalogVariant[]; matchingIds: string[] }
 type ListingDisclosure = { sponsored?: boolean; countryOfOrigin?: string; importerName?: string; importerDetails?: string; priorPrices?: Record<string, number> }
 type CatalogResponse = { total: number; page: number; pageSize: number; items: CatalogRecord[] }
 
@@ -38,6 +38,7 @@ function mapProduct(record: CatalogRecord, disclosure?: ListingDisclosure, seo?:
     price: record.price / 100, sponsored: disclosure?.sponsored, countryOfOrigin: disclosure?.countryOfOrigin,
     importerName: disclosure?.importerName, importerDetails: disclosure?.importerDetails,
     image: imageUrl(images[0]?.path), alternateImage: imageUrl(images[1]?.path ?? images[0]?.path), images: images.map((image) => imageUrl(image.path)),
+    gallery:images.map(image=>({url:imageUrl(image.path),alt:image.alt,variantId:image.variantId??null})),
     seoTitle:seo?.seo_title ?? undefined,seoDescription:seo?.seo_description ?? undefined, description: record.description, care: record.care, available: variants.some((variant) => variant.available),
     isNew: record.isNew, isBestseller: record.isBestseller, matchingIds: record.matchingIds ?? [],
     variants:variants.map((variant)=>({...variant,price:variant.price/100,originalPrice:priorPrice(variant.id)})),

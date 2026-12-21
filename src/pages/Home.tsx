@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, PackageCheck, Pause, Play, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
+import { ManagedHomeSections } from '../components/products/ManagedHomeSections'
+import { storefrontLink } from '../lib/storefrontLink'
 import { ProductRow } from '../components/products/ProductRow'
 import { SectionHeading } from '../components/common/SectionHeading'
 import { Button } from '../components/common/Button'
@@ -34,8 +36,8 @@ export default function Home() {
   const categoryQuery = useQuery({ queryKey: ['categories'], queryFn: categoryService.list, staleTime: 300_000 })
   const occasionQuery = useQuery({ queryKey: ['occasions'], queryFn: categoryService.occasions, staleTime: 300_000 })
   const fabricQuery = useQuery({ queryKey: ['fabrics'], queryFn: categoryService.fabrics, staleTime: 300_000 })
-  const bannerQuery = useQuery({ queryKey: ['banners'], queryFn: contentService.banners, staleTime: 300_000 })
-  const slides = useMemo(() => (bannerQuery.data ?? []).map((banner) => ({ image: storageService.publicUrl('website-banners', banner.image_path), alt: banner.name, label: banner.placement, title: heroTitle(banner.heading ?? banner.name), copy: banner.body ?? '', primary: banner.link_label ?? 'Explore', primaryTo: banner.link_url ?? '/products', secondary: 'View the collection', secondaryTo: '/products' })), [bannerQuery.data])
+  const bannerQuery = useQuery({ queryKey: ['banners'], queryFn: contentService.banners })
+  const slides = useMemo(() => (bannerQuery.data ?? []).filter(banner=>banner.placement==='hero').map((banner) => ({ image: storageService.publicUrl('website-banners', banner.image_path), alt: banner.name, label: banner.placement, title: heroTitle(banner.heading ?? banner.name), copy: banner.body ?? '', primary: banner.link_label ?? 'Explore', primaryTo: storefrontLink(banner.link_url) ?? '/products', secondary: 'View the collection', secondaryTo: '/products' })), [bannerQuery.data])
   const liveProducts = useMemo(() => [...(newArrivals.data?.items ?? []), ...(bestsellers.data?.items ?? [])].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index), [newArrivals.data, bestsellers.data])
   const storefrontCategories = useMemo(() => (categoryQuery.data ?? []).filter((category) => storefrontCategorySlugs.includes(category.slug)).sort((a, b) => a.sort_order - b.sort_order), [categoryQuery.data])
   const occasionCards = useMemo(() => (occasionQuery.data ?? []).slice(0, liveProducts.length).map((occasion, index) => ({ occasion, product: liveProducts[index] })), [occasionQuery.data, liveProducts])
@@ -70,6 +72,8 @@ export default function Home() {
         </div>
       </div>
     </section> : <section className="section shell empty-state"><h1>{config.pages['/'][0]}</h1><p>Featured collections are being prepared.</p><Button to="/products">Explore all products</Button></section>}
+
+    <ManagedHomeSections/>
 
     <section className="section shell category-section"><SectionHeading title="Begin with the piece" copy="A wardrobe built around the drape—and everything that completes it." />{categoryQuery.isError ? <CatalogNotice retry={()=>void categoryQuery.refetch()}/> : categoryQuery.isPending ? <div className="category-grid" role="status" aria-label="Loading category collections">{Array.from({ length: 5 }, (_, index) => <span className="category-skeleton" key={index}><i /><i /></span>)}</div> : storefrontCategories.length > 0 ? <div className="category-grid">{storefrontCategories.map((category, index) => <Link to={`/${category.slug}`} className={`category-tile category-tile--${index + 1}`} key={category.id}><ResilientImage src={categoryImage(category.slug, category.image_path)} fallbackSrc={categoryFallback(category.slug)} alt={`${category.name} collection`} loading="lazy" /><span>{category.name}<ArrowRight /></span></Link>)}</div> : <div className="empty-state"><p>Category collections are being prepared.</p></div>}</section>
 
@@ -114,6 +118,6 @@ function CatalogNotice({ retry, subject = 'these pieces' }: { retry: () => void;
 
 function Newsletter() {
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false)
-  const submit=async(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=event.currentTarget,input=form.elements.namedItem('email') as HTMLInputElement;if(!/^\S+@\S+\.\S+$/.test(input.value)){setStatus('Please enter a valid email address.');return}setBusy(true);try{const result=await contentService.subscribe(input.value,'homepage');setStatus(result.alreadyRegistered?'This email is already registered.':'Please check your inbox to confirm your subscription.');form.reset()}catch{setStatus('We could not save your subscription. Please try again.')}finally{setBusy(false)}}
+  const submit=async(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const form=event.currentTarget,input=form.elements.namedItem('email') as HTMLInputElement;if(!/^\S+@\S+\.\S+$/.test(input.value)){setStatus('Please enter a valid email address.');return}setBusy(true);try{const result=await contentService.subscribe(input.value,'homepage');setStatus(result.alreadyRegistered?'This email is already registered.':'Subscription request received.');form.reset()}catch{setStatus('We could not save your subscription. Please try again.')}finally{setBusy(false)}}
   return <section className="newsletter"><div><h2>Be part of the<br /><em>Factory1800 story</em></h2><p>Receive new edits, styling notes and considered inspiration.</p></div><form onSubmit={submit}><label htmlFor="home-email">Email address</label><div><input id="home-email" name="email" type="email" autoComplete="email" required placeholder="you@example.com" /><button disabled={busy}>{busy?'Saving…':'Subscribe'} {!busy&&<ArrowRight />}</button></div><small role="status">{status}</small></form></section>
 }

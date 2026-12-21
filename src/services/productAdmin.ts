@@ -65,7 +65,7 @@ function fail(error: { message: string; details?: string; hint?: string; code?: 
 }
 
 function imagePath(productId: string, file: File) {
-  const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
+  const extension = file.type==='image/jpeg'?'jpg':file.type.split('/')[1]
   return `${productId}/${newRequestId()}.${extension}`
 }
 
@@ -151,217 +151,48 @@ export const productAdminService = {
     return data ?? []
   },
 
-  async saveCore(input: ProductInput) {
-    const client = requireSupabase()
-    const { id, status, ...values } = input
-    const timestamps = {
-      published_at: status === 'published' ? new Date().toISOString() : null,
-      archived_at: status === 'archived' ? new Date().toISOString() : null,
-    }
-    if (id) {
-      const result = await client.from('products').update({ ...values, status, ...timestamps }).eq('id', id).select().single()
-      fail(result.error)
-      return result.data
-    }
-
-    // A previous multi-step create may have saved the draft product before a
-    // variant or image failed. Resume only an exact, empty draft shell so a
-    // retry does not fail forever on the unique product slug.
-    const shell = await client
-      .from('products')
-      .select('*')
-      .eq('slug', values.slug)
-      .eq('name', values.name)
-      .eq('status', 'draft')
-      .maybeSingle()
-    fail(shell.error)
-    if (shell.data) {
-      const [variants, images] = await Promise.all([
-        client.from('product_variants').select('id', { count: 'exact', head: true }).eq('product_id', shell.data.id),
-        client.from('product_images').select('id', { count: 'exact', head: true }).eq('product_id', shell.data.id),
-      ])
-      fail(variants.error)
-      fail(images.error)
-      if ((variants.count ?? 0) === 0 && (images.count ?? 0) === 0) {
-        const recovered = await client
-          .from('products')
-          .update({ ...values, status: 'draft', published_at: null, archived_at: null })
-          .eq('id', shell.data.id)
-          .select()
-          .single()
-        fail(recovered.error)
-        return recovered.data
+  async saveEditor(
+    target: string, product: ProductInput, version: string|null,
+    variants: Array<VariantInput & {expected_quantity:number|null}>,
+    collections: string[], matches: string[], existingImages: ProductImageRow[],
+    pending: Array<{file:File;altText:string}>,
+    onProgress?: (complete:number,total:number)=>void,
+  ) {
+    const client=requireSupabase()
+    const bucket=client.storage.from('product-images')
+    const staged:Array<{storage_path:string;alt_text:string;sort_order:number}>=[]
+    let safeToRemove=true
+    // Validate the entire batch before making its first storage write.
+    pending.forEach(({file})=>validateImage(file))
+    try {
+      for (const [index,{file,altText}] of pending.entries()) {
+        const path=imagePath(target,file)
+        staged.push({storage_path:path,alt_text:altText.trim()||file.name,sort_order:existingImages.length+index})
+        const upload=await bucket.upload(path,file,{cacheControl:'3600'})
+        fail(upload.error)
+        onProgress?.(index+1,pending.length)
       }
-    }
-
-    const result = await client.from('products').insert({ ...values, status: 'draft', published_at: null, archived_at: null }).select().single()
-    fail(result.error)
-    return result.data
-  },
-
-  async setStatus(productId: string, status: ProductStatus) {
-    const { data, error } = await requireSupabase()
-      .from('products')
-      .update({
-        status,
-        published_at: status === 'published' ? new Date().toISOString() : null,
-        archived_at: status === 'archived' ? new Date().toISOString() : null,
-      })
-      .eq('id', productId)
-      .select()
-      .single()
-    fail(error)
-    return data
-  },
-
-  async saveVariant(productId: string, input: VariantInput) {
-    const client = requireSupabase()
-    const { id, reorder_level } = input
-    let quantity_on_hand = input.quantity_on_hand
-    // Build the database payload explicitly. Product editor variants also carry
-    // UI-only fields (currently `key` and `reserved`) that PostgREST rejects.
-    const values = {
-      sku: input.sku,
-      title: input.title,
-      colour_id: input.colour_id,
-      size_id: input.size_id,
-      selling_price_paise: input.selling_price_paise,
-      original_price_paise: input.original_price_paise,
-      weight_grams: input.weight_grams,
-      attributes: input.attributes,
-      is_active: input.is_active,
-    }
-    let variantId = id
-    if (id) {
-      const updated = await client.from('product_variants').update(values).eq('id', id).eq('product_id', productId).select().single()
-      fail(updated.error)
-    } else {
-      const inserted = await client.from('product_variants').insert({ ...values, product_id: productId }).select().single()
-      fail(inserted.error)
-      variantId = inserted.data?.id
-      if (!variantId) throw new Error('The variant could not be created.')
-      const managed = await client.rpc('catalog_vendor_manages_stock',{variant:variantId})
-      if (managed.error?.code !== 'PGRST202') fail(managed.error)
-      if (managed.data) quantity_on_hand = 0
-      const inventory = await client.from('inventory').insert({ variant_id: variantId, quantity_on_hand, quantity_reserved: 0, reorder_level })
-      fail(inventory.error)
-      if (quantity_on_hand > 0) {
-        const transaction = await client.from('inventory_transactions').insert({
-          variant_id: variantId,
-          transaction_type: 'initial',
-          quantity_delta: quantity_on_hand,
-          note: 'Initial stock set during product creation',
-        })
-        fail(transaction.error)
-      }
-      return variantId
-    }
-
-    if (!variantId) throw new Error('The variant could not be saved.')
-    const current = await client.from('inventory').select('*').eq('variant_id', variantId).maybeSingle()
-    fail(current.error)
-    if (!current.data) {
-      const created = await client.from('inventory').insert({ variant_id: variantId, quantity_on_hand, quantity_reserved: 0, reorder_level })
-      fail(created.error)
-    } else {
-      const delta = quantity_on_hand - current.data.quantity_on_hand
-      const managed = delta === 0 ? null : await client.rpc('catalog_vendor_manages_stock',{variant:variantId})
-      if (managed && managed.error?.code !== 'PGRST202') fail(managed.error)
-      if (delta !== 0 && !managed?.data) {
-        const adjusted = await client.rpc('adjust_inventory', {
-          p_variant_id: variantId,
-          p_delta: delta,
-          p_reason: 'Product editor stock update',
-          p_type: 'adjustment',
-        })
-        fail(adjusted.error)
-      }
-      const threshold = await client.from('inventory').update({ reorder_level }).eq('variant_id', variantId)
-      fail(threshold.error)
-    }
-    return variantId
-  },
-
-  async discardDraftShell(productId: string) {
-    const result = await requireSupabase().from('products').delete().eq('id', productId).eq('status', 'draft')
-    fail(result.error)
-  },
-
-  async deactivateVariants(productId: string, activeIds: string[]) {
-    const client = requireSupabase()
-    const current = await client.from('product_variants').select('id').eq('product_id', productId).eq('is_active', true)
-    fail(current.error)
-    const removed = (current.data ?? []).map((item) => item.id).filter((id) => !activeIds.includes(id))
-    if (!removed.length) return
-    const result = await client.from('product_variants').update({ is_active: false }).in('id', removed)
-    fail(result.error)
-  },
-
-  async syncCollections(productId: string, collectionIds: string[]) {
-    const client = requireSupabase()
-    const removed = await client.from('collection_products').delete().eq('product_id', productId)
-    fail(removed.error)
-    if (!collectionIds.length) return
-    const inserted = await client.from('collection_products').insert(collectionIds.map((collection_id, sort_order) => ({ collection_id, product_id: productId, sort_order })))
-    fail(inserted.error)
-  },
-
-  async syncMatches(productId: string, matchingIds: string[]) {
-    const client = requireSupabase()
-    const removed = await client.from('matching_products').delete().eq('product_id', productId)
-    fail(removed.error)
-    if (!matchingIds.length) return
-    const inserted = await client.from('matching_products').insert(matchingIds.map((matching_product_id, sort_order) => ({ product_id: productId, matching_product_id, sort_order })))
-    fail(inserted.error)
-  },
-
-  async uploadImages(productId: string, selections: Array<File | { file: File; altText?: string }>, onProgress?: (complete: number, total: number) => void) {
-    const client = requireSupabase()
-    const existing = await client.from('product_images').select('sort_order,is_primary').eq('product_id', productId).order('sort_order', { ascending: false }).limit(1)
-    fail(existing.error)
-    let order = (existing.data?.[0]?.sort_order ?? -1) + 1
-    let complete = 0
-    for (const selection of selections) {
-      const file = selection instanceof File ? selection : selection.file
-      validateImage(file)
-      const path = imagePath(productId, file)
-      const upload = await client.storage.from('product-images').upload(path, file, { cacheControl: '3600' })
-      fail(upload.error)
-      const inserted = await client.from('product_images').insert({
-        product_id: productId,
-        storage_path: path,
-        alt_text: (selection instanceof File ? '' : selection.altText?.trim()) || file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
-        sort_order: order,
-        is_primary: order === 0,
-      })
-      if (inserted.error) {
-        await client.storage.from('product-images').remove([path])
-        fail(inserted.error)
-      }
-      order += 1
-      complete += 1
-      onProgress?.(complete, selections.length)
-    }
-  },
-
-  async updateImage(id: string, values: { alt_text?: string; sort_order?: number; variant_id?: string | null }) {
-    const { error } = await requireSupabase().from('product_images').update(values).eq('id', id)
-    fail(error)
-  },
-
-  async setPrimaryImage(productId: string, imageId: string) {
-    const client = requireSupabase()
-    const cleared = await client.from('product_images').update({ is_primary: false }).eq('product_id', productId)
-    fail(cleared.error)
-    const selected = await client.from('product_images').update({ is_primary: true }).eq('id', imageId).eq('product_id', productId)
-    fail(selected.error)
-  },
-
-  async reorderImages(images: Array<{ id: string; sort_order: number }>) {
-    for (const image of images) {
-      const { error } = await requireSupabase().from('product_images').update({ sort_order: image.sort_order }).eq('id', image.id)
+      safeToRemove=false
+      const {data,error}=await client.rpc('save_catalogue_product',{target,body:{
+        product,version,variants,collections,matches,
+        images:[...existingImages.map((image,sort_order)=>({id:image.id,alt_text:image.alt_text.trim(),variant_id:image.variant_id,sort_order})),...staged],
+      }})
+      if(error&&/^[0-9A-Z]{5}$/.test(error.code??''))safeToRemove=true
       fail(error)
+      if(!data) throw new Error('Product save could not be confirmed.')
+      return data
+    } catch (failure) {
+      if (safeToRemove&&staged.length) {
+        // A lost RPC response leaves uploads in place because the database transaction may still commit.
+        await bucket.remove(staged.map(image=>image.storage_path)).catch(()=>undefined)
+      }
+      throw failure
     }
+  },
+
+  async setPrimaryImage(productId:string,imageId:string) {
+    const {error}=await requireSupabase().rpc('set_catalogue_primary_image',{target:productId,image:imageId})
+    fail(error)
   },
 
   async replaceImage(image: ProductImageRow, file: File) {
@@ -370,31 +201,15 @@ export const productAdminService = {
     const path = imagePath(image.product_id, file)
     const upload = await client.storage.from('product-images').upload(path, file, { cacheControl: '3600' })
     fail(upload.error)
-    const updated = await client.from('product_images').update({ storage_path: path }).eq('id', image.id)
-    if (updated.error) {
-      await client.storage.from('product-images').remove([path])
+    const updated=await client.rpc('manage_catalogue_image',{target:image.product_id,image:image.id,replacement:path})
+    if(updated.error){
+      if(/^[0-9A-Z]{5}$/.test(updated.error.code??''))await client.storage.from('product-images').remove([path])
       fail(updated.error)
     }
-    await this.removeStoragePathIfUnused(image.storage_path)
   },
 
-  async removeImage(image: ProductImageRow) {
-    const client = requireSupabase()
-    const removed = await client.from('product_images').delete().eq('id', image.id).eq('product_id', image.product_id)
-    fail(removed.error)
-    await this.removeStoragePathIfUnused(image.storage_path)
-    const remaining = await client.from('product_images').select('id,is_primary').eq('product_id', image.product_id).order('sort_order').limit(1)
-    fail(remaining.error)
-    if (image.is_primary && remaining.data?.[0]) await this.setPrimaryImage(image.product_id, remaining.data[0].id)
-  },
-
-  async removeStoragePathIfUnused(path: string) {
-    if (!path || /^(https?:|blob:|data:)/i.test(path)) return
-    const client = requireSupabase()
-    const used = await client.from('product_images').select('id', { count: 'exact', head: true }).eq('storage_path', path)
-    fail(used.error)
-    if ((used.count ?? 0) > 0) return
-    const removed = await client.storage.from('product-images').remove([path])
-    fail(removed.error)
+  async removeImage(image:ProductImageRow) {
+    const {error}=await requireSupabase().rpc('manage_catalogue_image',{target:image.product_id,image:image.id})
+    fail(error)
   },
 }

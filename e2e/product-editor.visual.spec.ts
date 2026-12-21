@@ -49,6 +49,12 @@ test('the editor generates and saves a distinct SKU for each new variant', async
   await page.route('**/rest/v1/**', async route => {
     const request = route.request()
     const { pathname, searchParams } = new URL(request.url())
+    if(pathname.endsWith('/rpc/save_catalogue_product')) {
+      const {body}=request.postDataJSON()
+      product={...body.product,id:'saved-saree',updated_at:'2026-12-21T12:00:00Z'}
+      variants.push(...body.variants.map((variant:object,index:number)=>({...variant,id:`variant-${index+1}`})))
+      return route.fulfill({json:'saved-saree'})
+    }
     if (pathname.endsWith('/products')) {
       if (request.method() !== 'GET') {
         product = { ...product, ...request.postDataJSON(), id: 'saved-saree' }
@@ -166,4 +172,31 @@ test('single-page product editor is usable on mobile', async ({ page }, testInfo
   expect(headingBox?.y).toBeLessThan(844)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('product-editor-mobile.png'), fullPage: false })
+})
+
+
+test('failed image upload leaves the product save unsubmitted and retryable',async({page})=>{
+  await mockAdmin(page)
+  let uploads=0
+  let saves=0
+  await page.route('**/storage/v1/object/product-images/**',async route=>{
+    uploads+=1
+    if(uploads===1)return route.fulfill({status:422,json:{message:'Fixture upload rejected'}})
+    return route.fulfill({json:{Key:'fixture-image'}})
+  })
+  await page.route('**/rest/v1/rpc/save_catalogue_product',async route=>{
+    saves+=1
+    await route.fulfill({json:'saved-with-image'})
+  })
+  await page.goto('/admin/products/new')
+  await page.getByLabel(/^Product name/).fill('Image Recovery Saree')
+  await page.getByRole('combobox',{name:/^Category/}).selectOption('cat-sarees')
+  await page.locator('.admin-product-dropzone input[type=file]').setInputFiles('public/images/product-5.jpg')
+  await page.getByRole('button',{name:'Save draft'}).click()
+  await expect(page.getByText('Fixture upload rejected',{exact:false})).toBeVisible()
+  expect(saves).toBe(0)
+  await expect(page.locator('.admin-product-image-card.is-pending')).toHaveCount(1)
+  await page.getByRole('button',{name:'Save draft'}).click()
+  await expect(page).toHaveURL(/saved-with-image\/edit$/)
+  expect(saves).toBe(1)
 })

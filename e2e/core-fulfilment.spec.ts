@@ -39,7 +39,11 @@ async function fixture(page:Page,role:'admin'|'customer',delivered=false) {
       const current={...order,status:delivered?'delivered':stage==='confirmed'?'confirmed':'processing'}
       result=request.headers().accept?.includes('vnd.pgrst.object')?current:[current]
     } else if(name==='order_items') result=[line]
-    else if(name==='core_fulfilment_stages') result={[order.id]:stage}
+    else if(name==='admin_storefront_orders') {
+      const requested=request.postDataJSON().p_stage
+      const show=requested==='all'||requested===stage
+      result={count:show?1:0,rows:show?[{...order,stage}]:[]}
+    }
     else if(name==='core_fulfilment_state') result={stage,packages:[],events:[],lines:[
       {item_id:line.id,picked:stage==='awaiting_inspection'?2:0,active:2,cancelled:0,packed:0,dispatched:0,issue:null,qc:'pending'},
     ]}

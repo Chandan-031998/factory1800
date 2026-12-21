@@ -65,7 +65,16 @@ export const orderService = {
     return (data ?? []) as Array<{ name: string; storeName: string; gstin?: string }>
   },
   async cancel(orderId:string){const{error}=await requireSupabase().rpc('cancel_my_order',{p_order_id:orderId});if(error)throw error},
-  async track(orderNumber:string){const{data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim()});if(error)throw error;return data as unknown as {order:DatabaseOrder;history:Array<Record<string,unknown>>;shipments:Array<Record<string,unknown>>;platform_stage?:string|null;platform_packages?:PublicPackage[];vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>}},
+  async track(orderNumber:string) {
+    const {data,error}=await requireSupabase().rpc('track_my_order',{p_order_number:orderNumber.trim().toUpperCase()})
+    if(error) throw new Error(error.message)
+    return data as unknown as StorefrontTracking & {order:DatabaseOrder}
+  },
+  async detail(target:string) {
+    const {data,error}=await requireSupabase().rpc('my_storefront_order_detail',{target})
+    if(error) throw new Error(error.message)
+    return data as unknown as StorefrontOrderDetail
+  },
   async requestReturn(values: { order_id: string; type:'return'|'exchange'; reason: string; details?: string;files?:File[];items?:Record<string,number> }) {
     const client=requireSupabase(),{data:user}=await client.auth.getUser();if(!user.user)throw new Error('Authentication required.')
     const paths:string[]=[];for(const file of values.files??[]){const safe=file.name.toLowerCase().replace(/[^a-z0-9.]+/g,'-'),path=`${user.user.id}/${newRequestId()}-${safe}`;const uploaded=await client.storage.from('return-attachments').upload(path,file);if(uploaded.error)throw uploaded.error;paths.push(path)}
@@ -92,3 +101,20 @@ export const orderService = {
 }
 
 type DatabaseOrder={id:string;order_number:string;status:string;payment_status:string;total_paise:number;created_at:string;[key:string]:unknown}
+
+export type StorefrontTracking = {
+  history:Array<{to_status:string;created_at:string}>
+  shipments:Array<{id:string;status:string;provider:string|null;tracking_url:string|null;tracking_number:string|null;estimated_delivery_date:string|null}>
+  platform_stage?:string|null
+  platform_packages?:PublicPackage[]
+  vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>
+}
+
+export type StorefrontOrderDetail = {
+  id:string;number:string;status:string;created_at:string;shipping_address:ShippingAddress
+  payment_method:string;payment_status:string;subtotal_paise:number;discount_paise:number
+  tax_paise:number;shipping_paise:number;total_paise:number;can_cancel:boolean;can_request_return:boolean
+  return_items:Array<{id:string;available:number}>|null;tracking:StorefrontTracking
+  items:Array<{id:string;name:string;variant:string|null;sku:string;original_quantity:number;active_quantity:number;
+    unit_price_paise:number;discount_paise:number;line_total_paise:number;image_path:string|null}>
+}

@@ -24,13 +24,18 @@ export default function Account() {
   const [selected, setSelected] = useState('Profile'), { user } = useAuth(), navigate = useNavigate()
   const vendorAccounts = useQuery({ queryKey: [...manufacturingKey,'vendor-accounts',user?.id],
     queryFn: manufacturing.accounts, enabled: Boolean(user), retry: false })
-  const tab = search.get('tab') === 'custom-orders' ? 'My Custom Orders' : selected
+  const tab = search.get('tab')==='custom-orders'?'My Custom Orders':search.get('tab')==='returns'?'Returns':
+    search.get('tab')==='orders'?'Orders':selected
   const setTab = (label: string) => {
     setSelected(label)
     if (label === 'My Custom Orders') setSearch({ tab: 'custom-orders' }, { replace: true })
+    else if (label==='Orders'||label==='Returns') setSearch({tab:label.toLowerCase()},{replace:true})
     else if (search.has('tab')) setSearch({}, { replace: true })
   }
-  const signOut = async () => { await authService.signOut(); navigate('/') }
+  const signOut=useMutation({mutationFn:async()=>{
+    const {error}=await authService.signOut()
+    if(error)throw new Error(error.message)
+  },onSuccess:()=>navigate('/')})
   return (
     <div className="shell account-page">
       <header className="account-heading">
@@ -54,10 +59,11 @@ export default function Account() {
           </label>
           <div className="account-session-actions">
             {Boolean(vendorAccounts.data?.length) && <Link to={sellerStudioPath}><Package aria-hidden="true" />Seller Custom Orders</Link>}
-            <button type="button" onClick={() => void signOut()}><LogOut aria-hidden="true" />Sign out</button>
+            <button type="button" disabled={signOut.isPending} onClick={()=>signOut.mutate()}><LogOut aria-hidden="true" />Sign out</button>
           </div>
         </div>
         <section className="account-content" aria-labelledby="account-section-title">
+          {signOut.error&&<p role="alert">{signOut.error.message}</p>}
           <h2 id="account-section-title">{tab}</h2>
           {tab === 'Profile' && <ProfilePanel />}
           {tab === 'Orders' && <OrdersPanel />}
@@ -151,7 +157,7 @@ function OrdersPanel() {
         <div><strong>{order.order_number}</strong><p>{new Date(order.created_at).toLocaleDateString('en-IN')} · <span className="account-item-status">{milestone?fulfilmentLabel(milestone.stage):order.status.replaceAll('_', ' ')}</span></p></div>
         <b>₹{(order.total_paise / 100).toLocaleString('en-IN')}</b>
       </div>
-      <div className="account-item-actions"><Link className="text-link" to={`/track-order?number=${encodeURIComponent(order.order_number)}`}>Track</Link>
+      <div className="account-item-actions"><Link className="text-link" to={`/account/orders/${order.id}`}>Order details</Link><Link className="text-link" to={`/track-order?number=${encodeURIComponent(order.order_number)}`}>Track</Link>
         {(milestone?.can_cancel??['confirmed','processing'].includes(order.status)) && <button className="text-link" disabled={cancel.isPending} onClick={() => cancel.mutate(order.id)}>Cancel</button>}
         {['shipped','out_for_delivery','delivered','return_requested','returned'].includes(order.status) ||
           (!milestone&&['confirmed','processing','packed'].includes(order.status)) ?
@@ -169,55 +175,72 @@ function OrdersPanel() {
   </>
 }
 
-function AddressesPanel({ userId }: { userId: string }) {
-  const client = useQueryClient(), addresses = useQuery({ queryKey: ['addresses'], queryFn: profileService.addresses })
-  const save = useMutation({ mutationFn: profileService.saveAddress, onSuccess: () => void client.invalidateQueries({ queryKey: ['addresses'] }) })
-  function submit(event: FormEvent<HTMLFormElement>) {
+function AddressesPanel({userId}:{userId:string}) {
+  const client=useQueryClient()
+  const key=['addresses',userId]
+  const addresses=useQuery({queryKey:key,queryFn:profileService.addresses})
+  const [editing,setEditing]=useState<string|null>(null)
+  const [deleteId,setDeleteId]=useState<string|null>(null)
+  const current=addresses.data?.find(address=>address.id===editing)
+  const refresh=()=>client.invalidateQueries({queryKey:key})
+  const save=useMutation({mutationFn:profileService.saveAddress,onSuccess:async()=>{
+    await refresh()
+    setEditing(null)
+  }})
+  const change=useMutation({
+    mutationFn:({id,action}:{id:string;action:'delete'|'make_default'})=>profileService.addressAction(id,action),
+    onSuccess:async(_data,{id})=>{await refresh();setDeleteId(null);if(editing===id)setEditing(null)},
+  })
+  const busy=save.isPending||change.isPending
+  function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
+    const form=event.currentTarget
+    const data=new FormData(form)
     save.mutate({
-      user_id: userId,
-      label: String(data.get('label') || 'Home'),
-      recipient_name: String(data.get('name')),
-      phone: String(data.get('phone')) || null,
-      line1: String(data.get('line1')),
-      city: String(data.get('city')),
-      state: String(data.get('state')),
-      postal_code: String(data.get('postal')),
-      country_code: 'IN',
-      is_default: data.get('default') === 'on',
-    }, { onSuccess: () => form.reset() })
+      id:editing??undefined,label:String(data.get('label')||'Home'),recipient_name:String(data.get('name')),
+      phone:String(data.get('phone'))||null,line1:String(data.get('line1')),line2:String(data.get('line2'))||null,
+      city:String(data.get('city')),state:String(data.get('state')),postal_code:String(data.get('postal')),
+      country_code:'IN',is_default:data.get('default')==='on',
+    },{onSuccess:()=>form.reset()})
   }
-
   return <>
-    {addresses.isPending && <p role="status">Loading saved addresses…</p>}
-    {addresses.isError && <ErrorState retry={() => void addresses.refetch()} />}
-    {Boolean(addresses.data?.length) && <div className="account-list account-addresses">
-      {addresses.data?.map((address) => <article key={address.id}>
-        <div className="account-item-heading">
-          <strong>{address.label}</strong>
-          {address.is_default && <span className="account-address-default">Default</span>}
-        </div>
-        <p>{address.recipient_name}</p>
-        <p>{address.line1}{address.line2 && <>, {address.line2}</>}</p>
+    {addresses.isPending&&<p role="status">Loading saved addresses…</p>}
+    {addresses.isError&&<ErrorState retry={()=>void addresses.refetch()}/>}
+    {Boolean(addresses.data?.length)&&<div className="account-list account-addresses">
+      {addresses.data?.map(address=><article key={address.id}>
+        <div className="account-item-heading"><strong>{address.label}</strong>
+          {address.is_default&&<span className="account-address-default">Default</span>}</div>
+        <p>{address.recipient_name}</p><p>{address.line1}{address.line2&&`, ${address.line2}`}</p>
         <p>{address.city}, {address.state} {address.postal_code}</p>
-        {address.phone && <p>{address.phone}</p>}
+        {address.phone&&<p>{address.phone}</p>}
+        <div className="account-item-actions">
+          <button className="text-link" disabled={busy} onClick={()=>{save.reset();setEditing(address.id)}}>Edit {address.label}</button>
+          {!address.is_default&&<button className="text-link" disabled={busy} onClick={()=>change.mutate({id:address.id,action:'make_default'})}>Make default</button>}
+          <button className="text-link" disabled={busy} onClick={()=>setDeleteId(address.id)}>Delete {address.label}</button>
+        </div>
+        {deleteId===address.id&&<div className="account-item-actions">
+          <button className="button button--outline" disabled={busy} onClick={()=>change.mutate({id:address.id,action:'delete'})}>Confirm delete</button>
+          <button className="text-link" onClick={()=>setDeleteId(null)}>Keep address</button>
+        </div>}
       </article>)}
     </div>}
-    <form className="account-form" onSubmit={submit}>
-      <h3>Add an address</h3>
+    {change.error&&<p role="alert" className="account-error">{change.error.message}</p>}
+    <form key={editing??'new'} className="account-form" onSubmit={submit}>
+      <h3>{editing?'Edit address':'Add an address'}</h3>
       <div className="account-fields">
-        <label className="account-field">Address label<input name="label" defaultValue="Home" /></label>
-        <label className="account-field">Recipient name<input name="name" autoComplete="shipping name" required /></label>
-        <label className="account-field account-field--wide">Street address<input name="line1" autoComplete="shipping address-line1" required /></label>
-        <label className="account-field">City<input name="city" autoComplete="shipping address-level2" required /></label>
-        <label className="account-field">State<input name="state" autoComplete="shipping address-level1" required /></label>
-        <label className="account-field">PIN code<input name="postal" inputMode="numeric" autoComplete="shipping postal-code" pattern="[0-9]{6}" title="Enter a six-digit PIN code" required /></label>
-        <label className="account-field">Phone (optional)<input name="phone" type="tel" autoComplete="shipping tel" /></label>
+        <label className="account-field">Address label<input name="label" maxLength={80} defaultValue={current?.label??'Home'}/></label>
+        <label className="account-field">Recipient name<input name="name" autoComplete="shipping name" defaultValue={current?.recipient_name} required/></label>
+        <label className="account-field account-field--wide">Street address<input name="line1" autoComplete="shipping address-line1" defaultValue={current?.line1} required/></label>
+        <label className="account-field account-field--wide">Address line 2<input name="line2" autoComplete="shipping address-line2" defaultValue={current?.line2??''}/></label>
+        <label className="account-field">City<input name="city" autoComplete="shipping address-level2" defaultValue={current?.city} required/></label>
+        <label className="account-field">State<input name="state" autoComplete="shipping address-level1" defaultValue={current?.state} required/></label>
+        <label className="account-field">PIN code<input name="postal" inputMode="numeric" autoComplete="shipping postal-code" pattern="[1-9][0-9]{5}" title="Enter a six-digit Indian PIN code" defaultValue={current?.postal_code} required/></label>
+        <label className="account-field">Phone (optional)<input name="phone" type="tel" autoComplete="shipping tel" defaultValue={current?.phone??''}/></label>
+        <label className="account-field">Country<input value="India" readOnly/></label>
       </div>
-      <label className="account-checkbox"><input name="default" type="checkbox" />Make default shipping address</label>
-      <FormActions label={save.isPending ? 'Saving…' : 'Save address'} pending={save.isPending} message={save.isSuccess ? 'Address saved.' : undefined} error={save.error?.message} />
+      <label className="account-checkbox"><input name="default" type="checkbox" defaultChecked={current?.is_default} disabled={current?.is_default}/>Make default shipping address</label>
+      <FormActions label={busy?'Saving…':'Save address'} pending={busy} message={save.isSuccess?'Address saved.':undefined} error={save.error?.message}/>
+      {editing&&<button type="button" className="text-link" disabled={busy} onClick={()=>setEditing(null)}>Cancel edit</button>}
     </form>
   </>
 }
@@ -234,7 +257,8 @@ function RecentPanel() {
 
 function ReturnsPanel() {
   const client=useQueryClient(),orders=useQuery({queryKey:['orders'],queryFn:orderService.listMine}),returns=useQuery({queryKey:['returns'],queryFn:orderService.listReturns})
-  const [selectedOrder,setSelectedOrder]=useState('')
+  const [params]=useSearchParams()
+  const [selectedOrder,setSelectedOrder]=useState(params.get('order')??'')
   const options=useQuery({queryKey:['return-options',selectedOrder],queryFn:()=>coreFulfilment.returnOptions(selectedOrder),
     enabled:Boolean(selectedOrder),retry:false})
   const create=useMutation({mutationFn:orderService.requestReturn,onSuccess:()=>{

@@ -94,6 +94,18 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      admin_storefront_inventory: {Args:{p_page:number;p_search?:string;p_filter?:string};Returns:Json}
+      admin_storefront_orders: {Args:{p_page:number;p_search?:string;p_stage?:string};Returns:Json}
+      admin_storefront_customers: {Args:{p_page:number;p_search?:string};Returns:Json}
+      admin_storefront_customer: {Args:{target:string};Returns:Json}
+      save_catalogue_group_items: {Args:{kind:string;target:string;items:Json};Returns:undefined}
+      manage_my_address: {Args:{operation:string;target?:string|null;details?:Json};Returns:Database['public']['Tables']['addresses']['Row']}
+      my_storefront_order_detail: {Args:{target:string};Returns:Json}
+      save_catalogue_product: {Args:{target:string;body:Json};Returns:string}
+      duplicate_catalogue_product: {Args:{source:string};Returns:string}
+      set_catalogue_product_status: {Args:{targets:string[];next_status:Database['public']['Enums']['product_status']};Returns:undefined}
+      manage_catalogue_image: {Args:{target:string;image:string;replacement?:string|null};Returns:undefined}
+      set_catalogue_primary_image: {Args:{target:string;image:string};Returns:undefined}
       save_storefront_seo: { Args: { payload: Json; expected_updated_at: string }; Returns: undefined }
       vendor_invoice_gstin: { Args: { target: string; registered_gstin?: string }; Returns: string | null }
       storefront_order_sellers: { Args: { target: string }; Returns: Json }

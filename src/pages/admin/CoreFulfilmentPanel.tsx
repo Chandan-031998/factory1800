@@ -61,7 +61,6 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
         client.invalidateQueries({queryKey:['admin','orders']}),
         client.invalidateQueries({queryKey:['admin','order',order.id]}),
         client.invalidateQueries({queryKey:['admin','core-fulfilment',order.id]}),
-        client.invalidateQueries({queryKey:['admin','core-fulfilment-stages']}),
       ])
     },
   })
