@@ -1,4 +1,5 @@
 import { newRequestId } from '../lib/requestId'
+import type { Json } from '../types/database.types'
 import { requireSupabase } from '../lib/supabase'
 
 export type ShippingAddress = {
@@ -12,23 +13,48 @@ export type ShippingAddress = {
   country_code: 'IN'
 }
 
+export class CheckoutConflict extends Error {
+  constructor() {
+    super('Checkout details changed. Review your updated order before placing it again.')
+  }
+}
+
 export const orderService = {
-  async create(values:{shippingAddress:ShippingAddress;billingAddress?:ShippingAddress|null;idempotencyKey:string;couponCode?:string;deliveryMethod?:string;bundleId?:string|null}) {
-    const { data, error } = await requireSupabase().functions.invoke('create-order',{headers:{'Idempotency-Key':values.idempotencyKey},body:{shipping_address:values.shippingAddress,billing_address:values.billingAddress??values.shippingAddress,coupon_code:values.couponCode??null,delivery_method:values.deliveryMethod??'standard',payment_method:'cod',bundle_id:values.bundleId??null}})
-    if (error) throw error
+  async create(values:{shippingAddress:ShippingAddress;billingAddress?:ShippingAddress|null;idempotencyKey:string;couponCode?:string;deliveryMethod?:string;bundleId?:string|null;checkoutTerms?:Json;shippingAddressId?:string|null}) {
+    const { data, error } = await requireSupabase().functions.invoke('create-order',{headers:{'Idempotency-Key':values.idempotencyKey},body:{shipping_address:values.shippingAddress,billing_address:values.billingAddress??values.shippingAddress,coupon_code:values.couponCode??null,delivery_method:values.deliveryMethod??'standard',payment_method:'cod',bundle_id:values.bundleId??null,checkout_terms:values.checkoutTerms,shipping_address_id:values.shippingAddressId??null}})
+    if (error) {
+      if (error.context instanceof Response) {
+        const response = await error.context.json().catch(() => null)
+        if (response?.code === 'PT409') throw new CheckoutConflict()
+        if (typeof response?.error === 'string') throw new Error(response.error)
+      }
+      throw error
+    }
     if(data?.error)throw new Error(String(data.error))
     if (typeof data?.order_id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(data.order_id)) {
       throw new Error('The order reference is unavailable. Retry checkout to confirm the same order.')
     }
     return data.order_id as string
   },
+  async recoverAttempt(userId: string, key: string) {
+    const { data, error } = await requireSupabase().from('orders').select('id,order_number')
+      .eq('user_id',userId).eq('idempotency_key',key).maybeSingle()
+    if (error) throw error
+    return data
+  },
   async listMine() {
-    const { data, error } = await requireSupabase().from('orders').select('*').order('created_at', { ascending: false })
+    const client = requireSupabase()
+    const { data: auth, error: authError } = await client.auth.getUser()
+    if (authError || !auth.user) throw authError ?? new Error('Authentication required.')
+    const { data, error } = await client.from('orders').select('*').eq('user_id',auth.user.id).order('created_at', { ascending: false })
     if (error) throw error
     return data
   },
   async getMine(id: string) {
-    const { data, error } = await requireSupabase().from('orders').select('*, order_items(*)').eq('id', id).single()
+    const client = requireSupabase()
+    const { data: auth, error: authError } = await client.auth.getUser()
+    if (authError || !auth.user) throw authError ?? new Error('Authentication required.')
+    const { data, error } = await client.from('orders').select('*, order_items(*)').eq('user_id',auth.user.id).eq('id', id).single()
     if (error) throw error
     return data
   },
@@ -48,7 +74,10 @@ export const orderService = {
   },
   async invoice(orderId:string){const{data,error}=await requireSupabase().functions.invoke('generate-invoice',{body:{order_id:orderId}});if(error)throw error;if(data?.error)throw new Error(String(data.error));return String(data.url)},
   async listReturns() {
-    const { data, error } = await requireSupabase().from('return_requests').select('*').order('created_at', { ascending: false })
+    const client = requireSupabase()
+    const { data: auth, error: authError } = await client.auth.getUser()
+    if (authError || !auth.user) throw authError ?? new Error('Authentication required.')
+    const { data, error } = await client.from('return_requests').select('*').eq('user_id',auth.user.id).order('created_at', { ascending: false })
     if (error) throw error
     return data
   },

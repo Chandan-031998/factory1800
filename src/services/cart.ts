@@ -1,8 +1,9 @@
 import { requireSupabase } from '../lib/supabase'
+import type { Json } from '../types/database.types'
 import type { CartItem } from '../types'
 import { productService } from './product'
 
-export type CartQuote={subtotal_paise:number;discount_paise:number;shipping_paise:number;tax_paise:number;total_paise:number;coupon_code:string|null;bundle_id:string|null;delivery_method:string;invalid_items:number;items:Array<{variant_id:string;product_id:string;name:string;sku:string;quantity:number;unit_price_paise:number;available:number;valid:boolean}>}
+export type CartQuote={checkout_terms?:Json;subtotal_paise:number;discount_paise:number;shipping_paise:number;tax_paise:number;total_paise:number;coupon_code:string|null;bundle_id:string|null;delivery_method:string;invalid_items:number;items:Array<{variant_id:string;product_id:string;name:string;sku:string;quantity:number;unit_price_paise:number;available:number;valid:boolean}>}
 
 async function userId() { const { data, error } = await requireSupabase().auth.getUser(); if (error) throw error; if (!data.user) throw new Error('Authentication required.'); return data.user.id }
 

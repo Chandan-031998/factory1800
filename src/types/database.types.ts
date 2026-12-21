@@ -58,7 +58,7 @@ export type Database = {
       matching_products: Table<{ product_id: string; matching_product_id: string; sort_order: number; created_at: string }>
       product_bundles: Table<LooseRow>
       bundle_items: Table<LooseRow>
-      orders: Table<{ id: string; user_id: string; order_number: string; idempotency_key: string; status: Database['public']['Enums']['order_status']; payment_status: Database['public']['Enums']['payment_status']; fulfilment_status: Database['public']['Enums']['fulfilment_status']; payment_method: 'cod' | 'razorpay'; delivery_method: string; expires_at: string | null; inventory_released_at: string | null; inventory_committed_at: string | null; currency: string; subtotal_paise: number; discount_paise: number; shipping_paise: number; tax_paise: number; total_paise: number; email: string | null; phone: string | null; shipping_address: Json; billing_address: Json | null; coupon_code: string | null; notes: string | null; placed_at: string } & Timestamped>
+      orders: Table<{ id: string; user_id: string; order_number: string; idempotency_key: string; status: Database['public']['Enums']['order_status']; payment_status: Database['public']['Enums']['payment_status']; fulfilment_status: Database['public']['Enums']['fulfilment_status']; payment_method: 'cod' | 'razorpay'; delivery_method: string; expires_at: string | null; inventory_released_at: string | null; inventory_committed_at: string | null; currency: string; subtotal_paise: number; discount_paise: number; shipping_paise: number; tax_paise: number; total_paise: number; email: string | null; phone: string | null; shipping_address: Json; billing_address: Json | null; coupon_code: string | null; checkout_intent: Json | null; notes: string | null; placed_at: string } & Timestamped>
       order_items: Table<LooseRow>
       order_status_history: Table<LooseRow>
       payments: Table<LooseRow>
@@ -189,7 +189,7 @@ export type Database = {
       admin_select_studio_agreed_supplier: {Args:{target:string;assignment:string;agreed_supply_paise:number;production_days:number;agreement:string};Returns:undefined}
       admin_catalog_return_pickup: {Args:{target:string;operation:string;carrier?:string;tracking_reference?:string;pickup_at?:string};Returns:undefined}
       archive_product: { Args: { target_product_id: string }; Returns: undefined }
-      create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null }; Returns: string }
+      create_order: { Args: { shipping_address: Json; idempotency_key: string; coupon_code?: string | null; billing_address?:Json|null;p_delivery_method?:string;p_payment_method?:string;p_bundle_id?:string|null;p_checkout_terms?:Json;p_shipping_address_id?:string|null }; Returns: string }
       calculate_cart: { Args: {p_coupon_code?:string|null;p_delivery_method?:string;p_bundle_id?:string|null}; Returns: Json }
       cancel_my_order: {Args:{p_order_id:string};Returns:undefined}
       track_my_order: {Args:{p_order_number:string};Returns:Json}
@@ -211,6 +211,7 @@ export type Database = {
       mark_notification_read: { Args: { notification_id: string }; Returns: undefined }
       get_my_roles: { Args: Record<never, never>; Returns: string[] }
       get_my_permissions: { Args: Record<never, never>; Returns: string[] }
+      core_can_manage_orders: { Args: { require_mfa?: boolean }; Returns: boolean }
       admin_dashboard: { Args: { p_from?: string; p_to?: string }; Returns: Json }
       admin_vendor_queue_count: { Args: Record<never, never>; Returns: number }
       admin_vendor_dashboard: { Args: { start_day: string; end_day: string }; Returns: Json }
@@ -277,7 +278,7 @@ export type Database = {
       search_catalog: { Args: { p_page?: number; p_page_size?: number; p_query?: string | null; p_category?: string | null; p_fabric?: string | null; p_occasion?: string | null; p_colour?: string | null; p_collection?: string | null; p_subcategory?: string | null; p_max_price_paise?: number | null; p_new_only?: boolean; p_bestsellers_only?: boolean; p_sort?: string; p_slug?: string | null; p_ids?: string[] | null }; Returns: Json }
     }
     Enums: {
-      app_role: 'customer' | 'admin'
+      app_role: 'customer' | 'admin' | 'catalogue_staff' | 'warehouse_staff' | 'support_staff' | 'reporting_staff'
       product_status: 'draft' | 'published' | 'archived'
       order_status: 'pending' | 'confirmed' | 'processing' | 'packed' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'return_requested' | 'returned' | 'refunded'
       payment_status: 'pending' | 'authorised' | 'paid' | 'failed' | 'refunded' | 'partially_refunded'

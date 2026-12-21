@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { cartService } from '../services/cart'
@@ -14,6 +15,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
   const [loading,setLoading]=useState(Boolean(supabase))
   const [sessionExpired,setSessionExpired]=useState(false)
   const hadSession=useRef(false)
+  const client=useQueryClient()
   useEffect(()=>{
     if(!supabase)return
     let active = true
@@ -42,6 +44,10 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       },0)
     }
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
+      if(currentUser && currentUser!==next?.user?.id) {
+        client.clear()
+        startedFor=undefined
+      }
       if(event==='SIGNED_OUT'&&hadSession.current){
         setSessionExpired(true)
         useShopStore.setState({cartOwner:null,cart:[],wishlist:[],bundleId:null,couponCode:''})
@@ -55,7 +61,7 @@ export function AuthProvider({children}:{children:React.ReactNode}){
       if(currentUser) refreshShop(currentUser)
     })
     return()=>{active=false;subscription.unsubscribe()}
-  },[])
+  },[client])
   const value=useMemo(()=>({session,user:session?.user??null,loading,sessionExpired}),[session,loading,sessionExpired])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

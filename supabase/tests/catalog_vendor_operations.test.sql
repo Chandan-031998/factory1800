@@ -236,7 +236,11 @@ select public.admin_catalog_vendor_logistics((select id from ops_ids where key='
 select public.catalog_vendor_status_change((select id from ops_ids where key='vendor-b'),'delivered');
 select public.update_order_status((select id from ops_ids where key='order'),'processing');
 select public.update_order_status((select id from ops_ids where key='order'),'packed');
-select public.update_order_status((select id from ops_ids where key='order'),'shipped');
+select pg_temp.expect_denial(
+  format('select public.update_order_status(%L::uuid,%L)',(select id from ops_ids where key='order'),'shipped'),
+  'P0001','core_dispatch_evidence_required');
+select public.upsert_shipment((select id from ops_ids where key='order'),'Fixture platform carrier',
+  'TEST-PLATFORM',null,null,'shipped');
 select public.update_order_status((select id from ops_ids where key='order'),'delivered');
 select public.admin_record_catalog_cod_collection((select id from ops_ids where key='order'),'fixture-cod-1');
 select public.admin_record_catalog_cod_collection((select id from ops_ids where key='order'),'fixture-cod-1');

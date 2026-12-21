@@ -5,30 +5,38 @@ import {Link} from 'react-router-dom'
 import {AlertTriangle,Boxes,CalendarDays,IndianRupee,Package,RefreshCw,ShoppingBag,Users,Plus,FolderPlus,ImagePlus,TicketPercent,ArrowRight} from 'lucide-react'
 import {adminDataService} from '../../services/adminData'
 import {catalogVendors} from '../../services/catalogVendors'
+import {useAdmin} from '../../context/AdminContext'
+import {reportDate,reportPeriod} from '../../lib/reportPeriod'
 import {useAuth} from '../../context/AuthContext'
 import {hasAdminMfa} from '../../lib/adminMfa'
 import {studioManagement,managementKey} from '../../features/studio-management/api'
 import {CompactVendorOverview} from './vendors/VendorOverview'
 
 const money=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(paise/100)
-const dateValue=(date:Date)=>date.toISOString().slice(0,10)
+const dateValue=reportDate
 
 export default function AdminOverview(){
   const today=new Date(),monthAgo=new Date(Date.now()-29*86400000),[from,setFrom]=useState(dateValue(monthAgo)),[to,setTo]=useState(dateValue(today))
-  const query=useQuery({queryKey:['admin','dashboard',from,to],queryFn:()=>adminDataService.dashboard(new Date(`${from}T00:00:00`).toISOString(),new Date(`${to}T23:59:59`).toISOString())})
+  const query=useQuery({queryKey:['admin','dashboard',from,to],queryFn:()=>{const period=reportPeriod(from,to);return adminDataService.dashboard(period.from,period.to)},enabled:Boolean(from&&to&&from<=to)})
   const {session}=useAuth()
+  const {isAdmin}=useAdmin()
   const operational=useQuery({queryKey:['admin','catalog-operations-summary'],queryFn:catalogVendors.operationalSummary,
-    enabled:hasAdminMfa(session),retry:false,refetchInterval:60_000})
+    enabled:isAdmin&&hasAdminMfa(session),retry:false,refetchInterval:60_000})
   const studio=useQuery({queryKey:[...managementKey,'overview'],queryFn:studioManagement.overview,
-    enabled:hasAdminMfa(session),retry:false})
+    enabled:isAdmin&&hasAdminMfa(session),retry:false})
   const data=query.data,maxDaily=Math.max(...(data?.dailySales.map(item=>item.value)??[1])),maxCategory=Math.max(...(data?.categorySales.map(item=>item.value)??[1]))
   return <><header className="admin-page-header admin-dashboard-heading"><div><h1>Dashboard</h1><p>Live store operations and catalogue health.</p></div><div className="admin-date-range"><CalendarDays/><label>From<input type="date" value={from} onChange={event=>setFrom(event.target.value)}/></label><label>To<input type="date" value={to} onChange={event=>setTo(event.target.value)}/></label><button onClick={()=>void query.refetch()} aria-label="Refresh dashboard"><RefreshCw/></button></div></header>
   {query.isError&&<div className="admin-error">Dashboard data could not be loaded. {query.error.message} Try refreshing the page.</div>}
   {query.isLoading?<Loading/>:data&&<>
-    <section className="admin-metrics admin-metrics-primary"><Metric icon={IndianRupee} label="Total revenue" value={money(data.revenue)} note={`Today ${money(data.todaySales)}`}/><Metric icon={ShoppingBag} label="Total orders" value={data.totalOrders} note={`${data.orders.pending??0} pending`}/><Metric icon={Package} label="Total products" value={data.totalProducts} note={`${data.publishedProducts} published · ${data.draftProducts} draft`}/><Metric icon={Users} label="Total customers" value={data.customers} note="Registered profiles"/><Metric icon={AlertTriangle} label="Low stock" value={data.lowStock} note={`${data.outOfStock} out of stock`} warning={data.lowStock>0}/></section>
-    <section className="admin-status-strip"><span><b>{data.orders.confirmed??0}</b> Confirmed</span><span><b>{data.orders.processing??0}</b> Processing</span><span><b>{data.orders.delivered??0}</b> Delivered</span><span><b>{data.orders.cancelled??0}</b> Cancelled</span><span><b>{data.pendingReturns}</b> Pending returns</span><span><b>{money(data.netSales)}</b> Net sales</span></section>
-    <div className="admin-dashboard-grid"><Panel title="Sales overview" note="Authorised and paid orders in the selected range" wide><div className="admin-chart admin-chart-line" aria-label="Daily sales chart">{data.dailySales.length?data.dailySales.map(item=><span key={item.date} style={{height:`${Math.max(4,item.value/maxDaily*100)}%`}} data-value={`${new Date(item.date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}: ${money(item.value)}`}><i/></span>):<Empty text="Sales will appear after the first authorised or paid order."/>}</div></Panel><Panel title="Category-wise sales" note="Recognised line revenue"><div className="admin-bars">{data.categorySales.length?data.categorySales.map(item=><div className="admin-bar" key={item.name}><span>{item.name}</span><i><span style={{width:`${item.value/maxCategory*100}%`}}/></i><b>{money(item.value)}</b></div>):<Empty text="Category performance will appear after recognised sales."/>}</div></Panel></div>
-    <section className="admin-quick-actions"><h2>Quick actions</h2><div><Quick to="/admin/products/new" icon={Plus} label="Add Product" primary/><Quick to="/admin/categories" icon={FolderPlus} label="Create Category"/><Quick to="/admin/inventory" icon={Boxes} label="Update Inventory"/><Quick to="/admin/orders" icon={ShoppingBag} label="Manage Orders"/><Quick to="/admin/banners" icon={ImagePlus} label="Upload Banner"/><Quick to="/admin/coupons" icon={TicketPercent} label="Create Coupon"/></div></section>
+    <section className="admin-metrics admin-metrics-primary"><Metric icon={IndianRupee} label="Gross collections" value={money(data.revenue)} note={`Today ${money(data.todaySales)}`}/><Metric icon={ShoppingBag} label="Total orders" value={data.totalOrders} note={`${data.orders.pending??0} pending`}/><Metric icon={Package} label="Total products" value={data.totalProducts} note={`${data.publishedProducts} published · ${data.draftProducts} draft`}/><Metric icon={Users} label="Total customers" value={data.customers} note="Registered profiles"/><Metric icon={AlertTriangle} label="Low stock" value={data.lowStock} note={`${data.outOfStock} out of stock`} warning={data.lowStock>0}/></section>
+    <section className="admin-status-strip">
+      <span><b>{money(data.bookedOrderValue)}</b> Booked order value</span>
+      <span><b>{money(data.pendingPaymentValue)}</b> Pending collections</span>
+      <span><b>{money(data.codCollections)}</b> Verified COD</span>
+      <span><b>{money(data.refunds)}</b> Completed refunds</span>
+      <span><b>{money(data.cancelledOrderValue)}</b> Cancelled order value</span><span><b>{data.orders.confirmed??0}</b> Confirmed</span><span><b>{data.orders.processing??0}</b> Processing</span><span><b>{data.orders.delivered??0}</b> Delivered</span><span><b>{data.orders.cancelled??0}</b> Cancelled</span><span><b>{data.pendingReturns}</b> Pending returns</span><span><b>{money(data.netSales)}</b> Net collections</span></section>
+    <div className="admin-dashboard-grid"><Panel title="Sales overview" note="Recorded collections by date · Asia/Kolkata" wide><div className="admin-chart admin-chart-line" aria-label="Daily sales chart">{data.dailySales.length?data.dailySales.map(item=><span key={item.date} style={{height:`${Math.max(4,item.value/maxDaily*100)}%`}} data-value={`${new Date(item.date).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}: ${money(item.value)}`}><i/></span>):<Empty text="Sales will appear after the first confirmed collection."/>}</div></Panel><Panel title="Category-wise sales" note="Booked active lines"><div className="admin-bars">{data.categorySales.length?data.categorySales.map(item=><div className="admin-bar" key={item.name}><span>{item.name}</span><i><span style={{width:`${item.value/maxCategory*100}%`}}/></i><b>{money(item.value)}</b></div>):<Empty text="Category performance will appear after order booking."/>}</div></Panel></div>
+    {isAdmin&&<section className="admin-quick-actions"><h2>Quick actions</h2><div><Quick to="/admin/products/new" icon={Plus} label="Add Product" primary/><Quick to="/admin/categories" icon={FolderPlus} label="Create Category"/><Quick to="/admin/inventory" icon={Boxes} label="Update Inventory"/><Quick to="/admin/orders" icon={ShoppingBag} label="Manage Orders"/><Quick to="/admin/banners" icon={ImagePlus} label="Upload Banner"/><Quick to="/admin/coupons" icon={TicketPercent} label="Create Coupon"/></div></section>}
     <div className="admin-dashboard-grid admin-dashboard-lists"><Panel title="Recent orders" action="/admin/orders"><SimpleTable headers={['Order','Status','Total']} rows={data.recentOrders.map(order=>[order.order_number,<Status value={order.status}/>,money(order.total_paise)])}/></Panel><Panel title="Bestselling products" action="/admin/products"><SimpleTable headers={['Product','Units','Revenue']} rows={data.bestsellers.map(item=>[item.name,item.quantity,money(item.revenue)])}/></Panel><Panel title="Inventory alerts" action="/admin/inventory"><SimpleTable headers={['Product','SKU','Available']} rows={data.inventoryAlerts.map(item=>[item.name,item.sku,<span className="admin-status pending" key={item.id}>{item.available}</span>])}/></Panel><Panel title="Recent customers" action="/admin/customers"><SimpleTable headers={['Customer','Joined']} rows={data.recentCustomers.map(item=>[item.full_name,new Date(item.created_at).toLocaleDateString('en-IN')])}/></Panel></div>
   </>}
   {operational.data&&<Panel title="Vendor operations" action="/admin/vendors/orders">
@@ -46,7 +54,7 @@ export default function AdminOverview(){
       ] : []),
     ]}/>
   </Panel>}
-  <CompactVendorOverview/></>
+  {isAdmin&&<CompactVendorOverview/>}</>
 }
 
 function Metric({icon:Icon,label,value,note,warning=false}:{icon:typeof Package;label:string;value:string|number;note:string;warning?:boolean}){return <div className={`admin-metric ${warning?'is-warning':''}`}><span className="admin-metric-icon"><Icon/></span><div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></div>}

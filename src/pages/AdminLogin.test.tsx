@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AdminLogin from './AdminLogin'
 
 const mocks = vi.hoisted(() => ({
+  session: null as {access_token:string} | null,
   user: null as { id: string; email: string } | null,
   verifyAccess: vi.fn(),
   listMfaFactors: vi.fn(),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
 }))
 
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }))
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mocks.user, session: mocks.session }) }))
 vi.mock('../services/admin', () => ({ adminService: { verifyAccess: mocks.verifyAccess } }))
 vi.mock('../services/auth', () => ({ authService: {
   signIn: mocks.signIn,
@@ -37,12 +38,14 @@ function renderLogin(initialEntry: string | { pathname: string; state: { mfaRequ
 describe('AdminLogin role-aware redirect', () => {
   afterEach(cleanup)
   beforeEach(() => {
+    mocks.session = null
     mocks.user = { id: 'admin-user', email: 'admin@example.test' }
     for (const mock of Object.values(mocks)) if (typeof mock === 'function' && 'mockReset' in mock) mock.mockReset()
   })
 
   it('redirects a signed-in user only after the admin role is verified', async () => {
     mocks.verifyAccess.mockResolvedValue({ allowed: true, roles: ['admin'] })
+    mocks.session = {access_token:`fixture.${btoa(JSON.stringify({aal:'aal2'}))}.fixture`}
     renderLogin()
     expect(await screen.findByRole('heading', { name: 'Admin dashboard' })).toBeInTheDocument()
     expect(mocks.verifyAccess).toHaveBeenCalled()

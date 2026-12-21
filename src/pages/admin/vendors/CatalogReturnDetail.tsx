@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { requireSupabase } from '../../../lib/supabase'
 import { useAuth } from '../../../context/AuthContext'
+import { useAdmin } from '../../../context/AdminContext'
 import { hasAdminMfa } from '../../../lib/adminMfa'
 import { catalogVendors } from '../../../services/catalogVendors'
 import { adminDataService, type AdminRow } from '../../../services/adminData'
@@ -16,7 +17,8 @@ const next:Record<string,[string,string][]> = {
 
 export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:()=>void;refresh:()=>void}) {
   const {session}=useAuth()
-  const finance=hasAdminMfa(session)
+  const {isAdmin}=useAdmin()
+  const finance=isAdmin&&hasAdminMfa(session)
   const [mode,setMode]=useState('review')
   const [showPickup,setShowPickup]=useState(false)
   const [message,setMessage]=useState('')

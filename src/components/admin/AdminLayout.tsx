@@ -7,7 +7,8 @@ import {BrandLogo} from '../BrandLogo'
 import {VendorNavigation} from './VendorNavigation'
 import {isStudioId} from '../../features/custom-studio/draft'
 import {StudioNavigation} from '../../features/studio-management/Navigation'
-import {AdminProvider} from '../../context/AdminContext'
+import {AdminProvider,useAdmin} from '../../context/AdminContext'
+import {adminLanding,canOpenAdminPath} from '../../lib/adminAccess'
 import {useAuth} from '../../context/AuthContext'
 import {authService} from '../../services/auth'
 import {adminDataService} from '../../services/adminData'
@@ -33,6 +34,7 @@ function AdminShell(){
   const [collapsed,setCollapsed]=useState(false),[mobile,setMobile]=useState(false),[search,setSearch]=useState(''),[searchOpen,setSearchOpen]=useState(false),[notices,setNotices]=useState(false),[profileOpen,setProfileOpen]=useState(false),[loggingOut,setLoggingOut]=useState(false)
   const [mobileViewport,setMobileViewport]=useState(()=>window.matchMedia(mobileSidebarQuery).matches)
   const {user}=useAuth(),location=useLocation(),navigate=useNavigate(),client=useQueryClient(),searchRef=useRef<HTMLDivElement>(null)
+  const access=useAdmin()
   const mainRef=useRef<HTMLElement>(null)
   const results=useQuery({queryKey:['admin','search',search],queryFn:()=>adminDataService.search(search),enabled:searchOpen&&search.trim().length>1})
   const notifications=useQuery({queryKey:['admin','notifications',user?.id],queryFn:()=>adminDataService.notifications(user!.id),enabled:notices&&Boolean(user)})
@@ -77,13 +79,13 @@ function AdminShell(){
   return <div className={`admin-shell ${sidebarCollapsed?'is-collapsed':''}`}>
     <aside className={`admin-sidebar ${mobile?'is-open':''}`}><header><BrandLogo alt="FACTORY1800"/><button onClick={()=>setCollapsed(value=>!value)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</button><button className="admin-mobile-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><X/></button></header>
       <nav aria-label="Admin navigation">
-        {groups.map(group=><Fragment key={group.label}><section><h2>{group.label}</h2>{group.items.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>{group.label==='Sales'&&<><VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/><StudioNavigation collapsed={sidebarCollapsed} expand={()=>setCollapsed(false)}/></>}</Fragment>)}
+        {groups.map(group=>{const links=group.items.filter(([,path])=>canOpenAdminPath(access,path));return <Fragment key={group.label}>{links.length>0&&<section><h2>{group.label}</h2>{links.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>}{group.label==='Sales'&&access.isAdmin&&<><VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/><StudioNavigation collapsed={sidebarCollapsed} expand={()=>setCollapsed(false)}/></>}</Fragment>})}
       </nav>
       <footer><a className="admin-sidebar-website" aria-label="View Website" href="/" target="_blank" rel="noreferrer"><ExternalLink/><span>View Website</span></a><button className="admin-sidebar-logout" aria-label={loggingOut?'Signing out…':'Logout'} onClick={()=>void logout()} disabled={loggingOut}><LogOut/><span>{loggingOut?'Signing out…':'Logout'}</span></button></footer>
     </aside>
     {mobile&&<button className="admin-nav-scrim" onClick={()=>setMobile(false)} aria-label="Close navigation"/>}
     <main className="admin-main" ref={mainRef}><header className="admin-topbar"><button className="admin-menu" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu/></button>
-      <div className="admin-search" ref={searchRef}><Search/><input value={search} onFocus={()=>setSearchOpen(true)} onChange={event=>setSearch(event.target.value)} placeholder="Search products, orders, customers…" aria-label="Global admin search"/><kbd>⌘ K</kbd>{searchOpen&&search.length>1&&<div className="admin-search-results">{results.isLoading?<p>Searching live records…</p>:results.data?.length?results.data.map(item=><button key={`${item.type}-${item.id}`} onClick={()=>{navigate(item.url);setSearchOpen(false);setSearch('')}}><span>{item.label}</span><small>{item.type}</small></button>):<p>No matching records.</p>}</div>}</div>
+      <div className="admin-search" ref={searchRef}><Search/><input value={search} onFocus={()=>setSearchOpen(true)} onChange={event=>setSearch(event.target.value)} placeholder="Search products, orders, customers…" aria-label="Global admin search"/><kbd>⌘ K</kbd>{searchOpen&&search.length>1&&<div className="admin-search-results">{results.isLoading?<p>Searching live records…</p>:results.data?.length?results.data.filter(item=>canOpenAdminPath(access,item.url)).map(item=><button key={`${item.type}-${item.id}`} onClick={()=>{navigate(item.url);setSearchOpen(false);setSearch('')}}><span>{item.label}</span><small>{item.type}</small></button>):<p>No matching records.</p>}</div>}</div>
       <div className="admin-top-actions"><a className="admin-view-site" href="/" target="_blank" rel="noreferrer">View Website<ExternalLink/></a><button onClick={()=>{setNotices(value=>!value);setProfileOpen(false);setNoticeError('')}} className="admin-notification-trigger" aria-expanded={notices} aria-label={unread.data?`Notifications, ${unread.data} unread`:'Notifications'}><Bell/>{Boolean(unread.data)&&<b aria-hidden="true">{unread.data}</b>}</button><button className="admin-profile-trigger" onClick={()=>{setProfileOpen(value=>!value);setNotices(false)}} aria-expanded={profileOpen}><span className="admin-avatar">{name[0].toUpperCase()}</span><span><strong>{name}</strong><small>{user?.email}</small></span><ChevronDown/></button>
         {notices&&<div className="admin-notifications"><h3>Notifications</h3><div className="admin-vendor-actions">
           <button type="button" onClick={()=>void client.invalidateQueries({queryKey:['admin','notifications',user?.id]})}>Refresh</button>
@@ -99,7 +101,7 @@ function AdminShell(){
         }):<p>No new notifications.</p>}</div>}
         {profileOpen&&<div className="admin-profile-menu"><header><strong>{name}</strong><span>{user?.email}</span><small>Admin</small></header><NavLink to="/admin/profile"><UserRound/>My Profile</NavLink><NavLink to="/admin/profile#security"><Settings/>Security & password</NavLink><button onClick={()=>void logout()}><LogOut/>Logout</button></div>}
       </div></header>
-      <div className="admin-breadcrumbs"><NavLink to="/admin/dashboard">Admin</NavLink>{segments.map(segment=><span key={segment}><ChevronRight/><span>{segment.replaceAll('-',' ')}</span></span>)}</div>
+      <div className="admin-breadcrumbs"><NavLink to={adminLanding(access)}>Admin</NavLink>{segments.map(segment=><span key={segment}><ChevronRight/><span>{segment.replaceAll('-',' ')}</span></span>)}</div>
       <div className="admin-content">
         {/* Reset page-local state on pathname changes while the navigation stays mounted. */}
         <Suspense key={location.pathname} fallback={<div className="page-loader" role="status"><span/><span/><span/><p>Preparing the workspace…</p></div>}>

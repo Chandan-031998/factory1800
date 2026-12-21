@@ -18,7 +18,10 @@ export const profileService = {
     return data
   },
   async addresses() {
-    const { data, error } = await requireSupabase().from('addresses').select('*').order('is_default', { ascending: false }).order('created_at')
+    const client = requireSupabase()
+    const { data: auth, error: authError } = await client.auth.getUser()
+    if (authError || !auth.user) throw authError ?? new Error('Authentication required.')
+    const { data, error } = await client.from('addresses').select('*').eq('user_id',auth.user.id).order('is_default', { ascending: false }).order('created_at')
     if (error) throw error
     return data
   },

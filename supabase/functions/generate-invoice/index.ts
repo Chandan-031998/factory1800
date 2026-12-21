@@ -15,7 +15,7 @@ Deno.serve(async(request)=>{
   const{order_id}=await request.json();if(typeof order_id!=='string')return reply({error:'order_id is required'},400)
   const orderResult=await admin.from('orders').select('*').eq('id',order_id).single();if(orderResult.error)return reply({error:'Order not found'},404)
   const order=orderResult.data,owner=order.user_id===userData.user.id
-  if(!owner){const[administrator,manager]=await Promise.all([caller.rpc('is_administrator'),caller.rpc('has_permission',{requested_permission:'orders.manage'})]);if(!administrator.data&&!manager.data)return reply({error:'Not authorised'},403)}
+  if(!owner){const allowed=await caller.rpc('core_can_manage_orders');if(allowed.data!==true)return reply({error:'Order not found'},404)}
   if(!['confirmed','processing','packed','shipped','out_for_delivery','delivered','return_requested','returned'].includes(order.status))return reply({error:'Invoice is unavailable for this order state'},409)
   const existing=await admin.from('invoices').select('*').eq('order_id',order.id).maybeSingle()
   if(existing.data){const signed=await admin.storage.from('invoices').createSignedUrl(existing.data.storage_path,300);return signed.error?reply({error:signed.error.message},500):reply({url:signed.data.signedUrl,invoice_number:existing.data.invoice_number})}

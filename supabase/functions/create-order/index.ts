@@ -26,7 +26,7 @@ Deno.serve(async (request) => {
     if (typeof idempotencyKey !== 'string' || idempotencyKey.trim().length < 8) {
       return Response.json({ error: 'A valid Idempotency-Key is required' }, { status: 400, headers: corsHeaders })
     }
-    const { data, error } = await client.rpc('create_order', {
+    const args = {
       shipping_address: body.shipping_address,
       idempotency_key: idempotencyKey,
       coupon_code: body.coupon_code ?? null,
@@ -34,8 +34,13 @@ Deno.serve(async (request) => {
       p_delivery_method: body.delivery_method ?? 'standard',
       p_payment_method: body.payment_method ?? 'cod',
       p_bundle_id: body.bundle_id ?? null,
+    }
+    const { data, error } = await client.rpc('create_order', body.checkout_terms == null && body.shipping_address_id == null
+      ? args
+      : { ...args, p_checkout_terms: body.checkout_terms ?? null, p_shipping_address_id: body.shipping_address_id ?? null })
+    if (error) return Response.json({ error: error.message, code: error.code }, {
+      status: error.code === 'PT409' ? 409 : error.code === '42501' ? 403 : 400, headers: corsHeaders,
     })
-    if (error) return Response.json({ error: error.message }, { status: 400, headers: corsHeaders })
     return Response.json({ order_id: data }, { status: 201, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
   } catch {
     return Response.json({ error: 'Invalid JSON request body' }, { status: 400, headers: corsHeaders })

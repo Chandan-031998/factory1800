@@ -27,7 +27,7 @@ test('checkout retries the same committed intent and confirms even if order deta
     else if (endpoint==='carts') body={id:id(646)}
     else if (endpoint==='cart_items' && route.request().method()==='GET') body=[{variant_id:id(642),quantity:2},{variant_id:id(644),quantity:1}]
     else if (endpoint==='product_variants') body=[{id:id(642),product_id:id(641),attributes:{}},{id:id(644),product_id:id(643),attributes:{}}]
-    else if (endpoint==='calculate_cart') body={subtotal_paise:30000,total_paise:30000,shipping_paise:0,invalid_items:0}
+    else if (endpoint==='calculate_cart') body={subtotal_paise:30000,total_paise:30000,shipping_paise:0,invalid_items:0,checkout_terms:{total_paise:30000},items:[{variant_id:id(642),product_id:id(641),name:'Fixture first',quantity:2,unit_price_paise:10000},{variant_id:id(644),product_id:id(643),name:'Fixture second',quantity:1,unit_price_paise:10000}]}
     else if (endpoint==='create-order') {
       keys.push(route.request().headers()['idempotency-key'])
       if(keys.length===1) return route.fulfill({status:503,json:{message:'Confirmation response unavailable'}})
@@ -35,15 +35,21 @@ test('checkout retries the same committed intent and confirms even if order deta
     } else if (endpoint==='orders') return route.fulfill({status:503,json:{message:'Order details temporarily unavailable'}})
     await route.fulfill({status:200,json:body})
   })
+  const fillAddress=async()=>{
+    await page.getByLabel('Full name').fill('Test Customer')
+    await page.getByLabel('Phone').fill('9876543210')
+    await page.getByRole('textbox',{name:'Address',exact:true}).fill('Test lane')
+    await page.getByLabel('City').fill('Mysuru')
+    await page.getByLabel('State').fill('Karnataka')
+    await page.getByLabel('PIN code').fill('570001')
+  }
   await page.goto('/checkout')
-  await page.getByLabel('Full name').fill('Test Customer')
-  await page.getByLabel('Phone').fill('9876543210')
-  await page.getByRole('textbox',{name:'Address',exact:true}).fill('Test lane')
-  await page.getByLabel('City').fill('Mysuru')
-  await page.getByLabel('State').fill('Karnataka')
-  await page.getByLabel('PIN code').fill('570001')
+  await fillAddress()
+  await expect(page.getByText('Fixture first', {exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Place COD order'}).click()
   await expect(page.getByRole('alert')).toContainText('Edge Function')
+  await page.reload()
+  await fillAddress()
   await page.getByRole('button',{name:'Place COD order'}).click()
   await expect(page.getByRole('heading',{name:'Thank you for your order.'})).toBeVisible()
   expect(keys).toHaveLength(2)

@@ -8,7 +8,7 @@ import { formatPrice } from '../lib/format'
 import { useShopStore } from '../store/useShopStore'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { useProductsByIds } from '../hooks/useCatalog'
-import { orderService, type ShippingAddress } from '../services/orders'
+import { CheckoutConflict, orderService, type ShippingAddress } from '../services/orders'
 import { profileService } from '../services/profile'
 import { cartService } from '../services/cart'
 import { useAuth } from '../context/AuthContext'
@@ -16,30 +16,71 @@ import { useAuth } from '../context/AuthContext'
 export default function Checkout(){
   const { identity } = useBusiness()
   usePageMeta('Checkout','Confirm your shipping details and place your factory1800 order.')
-  const{user}=useAuth(),{cart,clearCart,couponCode,bundleId}=useShopStore(),products=useProductsByIds(cart.map((item)=>item.productId)),addresses=useQuery({queryKey:['addresses'],queryFn:profileService.addresses}),methods=useQuery({queryKey:['shipping-methods'],queryFn:cartService.shippingMethods}),[method,setMethod]=useState('standard'),[selected,setSelected]=useState('new'),[billingSame,setBillingSame]=useState(true),[confirmed,setConfirmed]=useState<{id:string;reference:string}>(),[errors,setErrors]=useState<Record<string,string>>({})
-  const quote=useQuery({queryKey:['checkout-quote',cart,couponCode,bundleId,method],queryFn:()=>cartService.quote(couponCode,method,bundleId),enabled:Boolean(cart.length),retry:false})
-  const attempt = useRef<{key:string; id:string} | null>(null)
+  const{user}=useAuth(),{cart,clearCart,couponCode,bundleId}=useShopStore(),products=useProductsByIds(cart.map((item)=>item.productId)),addresses=useQuery({queryKey:['addresses',user?.id],queryFn:profileService.addresses}),methods=useQuery({queryKey:['shipping-methods'],queryFn:cartService.shippingMethods}),[method,setMethod]=useState('standard'),[selected,setSelected]=useState('new'),[billingSame,setBillingSame]=useState(true),[confirmed,setConfirmed]=useState<{id:string;reference:string}>(),[errors,setErrors]=useState<Record<string,string>>({})
+  const quote=useQuery({queryKey:['checkout-quote',user?.id,cart,couponCode,bundleId,method],queryFn:()=>cartService.quote(couponCode,method,bundleId),enabled:Boolean(cart.length),retry:false})
+  const storageKey = user ? `factory1800:cod-checkout:v1:${user.id}` : null
+  const [recoveryKey,setRecoveryKey] = useState(()=>readAttempt(storageKey)?.id)
+  const attempt = useRef<CheckoutAttempt | null>(null)
+  const submitting = useRef(false)
+  const recovery = useQuery({
+    queryKey: ['checkout-recovery',user?.id,recoveryKey],
+    queryFn: () => orderService.recoverAttempt(user!.id,recoveryKey!),
+    enabled: Boolean(recoveryKey && user && !confirmed),
+    retry: false,
+  })
   const create=useMutation({
     mutationFn:(values:{shipping:ShippingAddress;billing:ShippingAddress})=>{
-      const input = {shippingAddress:values.shipping,billingAddress:values.billing,couponCode,deliveryMethod:method,bundleId}
-      const key = JSON.stringify({input,user:user?.id,cart:cart.map(line=>[line.variantId,line.quantity])})
-      if (attempt.current?.key !== key) attempt.current = {key,id:newRequestId()}
+      if (!user || !quote.data?.checkout_terms) throw new Error('Refresh checkout to get the latest quote.')
+      const input = {shippingAddress:values.shipping,billingAddress:values.billing,couponCode,
+        deliveryMethod:method,bundleId,shippingAddressId:selected==='new'?null:selected,checkoutTerms:quote.data.checkout_terms}
+      const key = JSON.stringify({input,user:user.id})
+      const previous = attempt.current ?? readAttempt(storageKey)
+      attempt.current = previous?.key === key ? previous : {key,id:newRequestId()}
+      setRecoveryKey(undefined)
+      writeAttempt(storageKey,attempt.current)
       return orderService.create({...input,idempotencyKey:attempt.current.id})
     },
     onSuccess:id=>{
       setConfirmed({id,reference:''})
+      writeAttempt(storageKey,null)
       clearCart()
       void orderService.getMine(id).then(order=>setConfirmed({id,reference:order.order_number})).catch(()=>{})
     },
+    onError:error=>{
+      if (error instanceof CheckoutConflict) {
+        attempt.current=null
+        writeAttempt(storageKey,null)
+        void quote.refetch()
+        void addresses.refetch()
+      }
+    },
+    onSettled:()=>{submitting.current=false},
   })
-  const lines=cart.map((item)=>({...item,product:products.data?.find((product)=>product.id===item.productId),quoted:quote.data?.items?.find(line=>line.variant_id===item.variantId)})).filter((line)=>line.product)
+  const lines=(quote.data?.items??[]).map(line=>({...line,image:products.data?.find(product=>product.id===line.product_id)?.image}))
   const addressFrom=(data:FormData,prefix=''):ShippingAddress=>({recipient_name:String(data.get(`${prefix}name`)??''),phone:String(data.get(`${prefix}phone`)??''),line1:String(data.get(`${prefix}address`)??''),line2:String(data.get(`${prefix}address2`)??''),city:String(data.get(`${prefix}city`)??''),state:String(data.get(`${prefix}state`)??''),postal_code:String(data.get(`${prefix}pincode`)??''),country_code:'IN'})
-  const submit=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const data=new FormData(event.currentTarget);let shipping:ShippingAddress;if(selected!=='new'){const saved=addresses.data?.find((address)=>address.id===selected);if(!saved)return;shipping={recipient_name:saved.recipient_name,phone:saved.phone??'',line1:saved.line1,line2:saved.line2??'',city:saved.city,state:saved.state,postal_code:saved.postal_code,country_code:'IN'}}else shipping=addressFrom(data);const billing=billingSame?shipping:addressFrom(data,'billing_'),next:Record<string,string>={};for(const[key,value]of Object.entries(shipping))if(['recipient_name','line1','city','state','postal_code'].includes(key)&&!String(value).trim())next[key]='This field is required.';if(!/^\d{6}$/.test(shipping.postal_code))next.postal_code='Enter a 6-digit PIN code.';setErrors(next);if(!Object.keys(next).length)create.mutate({shipping,billing})}
-  if(confirmed)return <div className="page-shell checkout-complete"><Check/><span>Order confirmed</span><h1>Thank you for your order.</h1><p>{confirmed.reference && <>Your order reference is {confirmed.reference}. </>}Payment will be collected on delivery.</p><OrderSeller orderId={confirmed.id} identity={identity}/><a className="button button--primary" href="/account">View my orders</a></div>
+  const submit=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();if(submitting.current||!quote.data?.checkout_terms||quote.isFetching)return;const data=new FormData(event.currentTarget);let shipping:ShippingAddress;if(selected!=='new'){const saved=addresses.data?.find((address)=>address.id===selected);if(!saved)return;shipping={recipient_name:saved.recipient_name,phone:saved.phone??'',line1:saved.line1,line2:saved.line2??'',city:saved.city,state:saved.state,postal_code:saved.postal_code,country_code:'IN'}}else shipping=addressFrom(data);const billing=billingSame?shipping:addressFrom(data,'billing_'),next:Record<string,string>={};for(const[key,value]of Object.entries(shipping))if(['recipient_name','line1','city','state','postal_code'].includes(key)&&!String(value).trim())next[key]='This field is required.';if(!/^\d{6}$/.test(shipping.postal_code))next.postal_code='Enter a 6-digit PIN code.';setErrors(next);if(!Object.keys(next).length){submitting.current=true;create.mutate({shipping,billing})}}
+  const completed = confirmed ?? (recovery.data && {id:recovery.data.id,reference:recovery.data.order_number})
+  if(completed)return <div className="page-shell checkout-complete"><Check/><span>Order confirmed</span><h1>Thank you for your order.</h1><p>{completed.reference && <>Your order reference is {completed.reference}. </>}Payment will be collected on delivery.</p><OrderSeller orderId={completed.id} identity={identity}/><a className="button button--primary" href="/account">View my orders</a></div>
   if(products.isError||quote.isError)return <div className="page-shell empty-state"><h1>We couldn’t prepare checkout.</h1><p>{quote.error?.message}</p><button className="button button--outline" onClick={()=>{void products.refetch();void quote.refetch()}}>Retry</button></div>
-  if(!cart.length)return <div className="page-shell empty-state"><h1>Your bag is empty.</h1><a className="button button--primary" href="/products">Continue shopping</a></div>
-  return <div className="page-shell checkout-page"><header><span>Secure checkout</span><h1>Checkout</h1><p>Stock, discounts, tax and delivery are recalculated by the server before confirmation.</p></header><form onSubmit={submit} noValidate><div className="checkout-form"><fieldset><legend>Contact</legend><p>{user?.email}</p></fieldset>{addresses.data?.length?<fieldset><legend>Saved shipping addresses</legend><select value={selected} onChange={(event)=>setSelected(event.target.value)}><option value="new">Use a new address</option>{addresses.data.map((address)=><option key={address.id} value={address.id}>{address.label} · {address.line1}, {address.city}</option>)}</select></fieldset>:null}{(!addresses.data?.length||selected==='new')&&<AddressFields errors={errors}/>}<fieldset><legend>Billing address</legend><label className="checkbox"><input type="checkbox" checked={billingSame} onChange={(event)=>setBillingSame(event.target.checked)}/> Same as shipping</label>{!billingSame&&<AddressFields prefix="billing_"/>}</fieldset><fieldset><legend>Delivery</legend>{methods.data?.map((item)=><label className="checkbox" key={item.id}><input type="radio" name="delivery" checked={method===item.code} onChange={()=>setMethod(item.code)}/><span><strong>{item.name}</strong> · {item.estimated_days_min}–{item.estimated_days_max} days · {item.charge_paise?formatPrice(item.charge_paise/100):'Complimentary'}</span></label>)}</fieldset><fieldset><legend>Payment</legend><label className="checkbox"><input type="radio" checked readOnly/> Cash on Delivery</label><p className="form-note">Online payment is unavailable until Razorpay credentials, signature verification and webhooks are configured.</p></fieldset></div><aside className="order-summary checkout-summary"><h2>Your edit</h2><DirectSeller identity={identity}/>{lines.map((line)=><div className="checkout-line" key={line.variantId}><img src={line.product!.image} alt=""/><span>{line.product!.name}<small>Qty {line.quantity}</small></span><strong>{line.quoted ? formatPrice(line.quoted.unit_price_paise*line.quoted.quantity/100) : '—'}</strong></div>)}<dl><Money label="Subtotal" value={quote.data?.subtotal_paise}/>{Boolean(quote.data?.discount_paise)&&<Money label="Discount" value={-quote.data!.discount_paise}/>}<Money label="Shipping" value={quote.data?.shipping_paise}/>{Boolean(quote.data?.tax_paise)&&<Money label="Tax" value={quote.data!.tax_paise}/>}<Money label="Total" value={quote.data?.total_paise}/></dl><button className="button button--primary" disabled={create.isPending||quote.isLoading||Boolean(quote.data?.invalid_items)}>{create.isPending?'Confirming…':'Place COD order'}</button><small role="alert">{create.error?.message}</small></aside></form></div>
+  if(recovery.isFetching)return <div className="page-shell empty-state" role="status">Checking your previous order…</div>
+  if(!cart.length)return <div className="page-shell empty-state"><h1>Your bag is empty.</h1>{recoveryKey&&<button type="button" className="button button--outline" onClick={()=>void recovery.refetch()}>Check previous order</button>}<a className="button button--primary" href="/products">Continue shopping</a></div>
+  return <div className="page-shell checkout-page"><header><span>Secure checkout</span><h1>Checkout</h1><p>Stock, discounts, tax and delivery are recalculated by the server before confirmation.</p></header><form onSubmit={submit} noValidate><div className="checkout-form"><fieldset><legend>Contact</legend><p>{user?.email}</p></fieldset>{addresses.data?.length?<fieldset><legend>Saved shipping addresses</legend><select value={selected} onChange={(event)=>setSelected(event.target.value)}><option value="new">Use a new address</option>{addresses.data.map((address)=><option key={address.id} value={address.id}>{address.label} · {address.line1}, {address.city}</option>)}</select></fieldset>:null}{(!addresses.data?.length||selected==='new')&&<AddressFields errors={errors}/>}<fieldset><legend>Billing address</legend><label className="checkbox"><input type="checkbox" checked={billingSame} onChange={(event)=>setBillingSame(event.target.checked)}/> Same as shipping</label>{!billingSame&&<AddressFields prefix="billing_"/>}</fieldset><fieldset><legend>Delivery</legend>{methods.data?.map((item)=><label className="checkbox" key={item.id}><input type="radio" name="delivery" checked={method===item.code} onChange={()=>setMethod(item.code)}/><span><strong>{item.name}</strong> · {item.estimated_days_min}–{item.estimated_days_max} days · {item.charge_paise?formatPrice(item.charge_paise/100):'Complimentary'}</span></label>)}</fieldset><fieldset><legend>Payment</legend><label className="checkbox"><input type="radio" checked readOnly/> Cash on Delivery</label><p className="form-note">Pay when your order is delivered.</p></fieldset></div><aside className="order-summary checkout-summary"><h2>Your edit</h2><DirectSeller identity={identity}/>{lines.map((line)=><div className="checkout-line" key={line.variant_id}>{line.image&&<img src={line.image} alt=""/>}<span>{line.name}<small>Qty {line.quantity}</small></span><strong>{formatPrice(line.unit_price_paise*line.quantity/100)}</strong></div>)}<dl><Money label="Subtotal" value={quote.data?.subtotal_paise}/>{Boolean(quote.data?.discount_paise)&&<Money label="Discount" value={-quote.data!.discount_paise}/>}<Money label="Shipping" value={quote.data?.shipping_paise}/>{Boolean(quote.data?.tax_paise)&&<Money label="Tax" value={quote.data!.tax_paise}/>}<Money label="Total" value={quote.data?.total_paise}/></dl><button className="button button--primary" disabled={create.isPending||quote.isFetching||!quote.data?.checkout_terms||Boolean(quote.data?.invalid_items)}>{create.isPending?'Confirming…':'Place COD order'}</button><small role="alert">{create.error?.message}</small></aside></form></div>
 }
+type CheckoutAttempt = {key:string;id:string}
+function readAttempt(storageKey:string|null):CheckoutAttempt|null {
+  try {
+    const raw=storageKey && sessionStorage.getItem(storageKey)
+    return raw ? JSON.parse(raw) as CheckoutAttempt : null
+  } catch { return null }
+}
+function writeAttempt(storageKey:string|null, attempt:CheckoutAttempt|null) {
+  if (!storageKey) return
+  try {
+    if (attempt) sessionStorage.setItem(storageKey,JSON.stringify(attempt))
+    else sessionStorage.removeItem(storageKey)
+  } catch { /* The mounted checkout still retains the in-memory attempt. */ }
+}
+
 function AddressFields({prefix='',errors={}}:{prefix?:string;errors?:Record<string,string>}){return <fieldset><legend>{prefix?'Billing address':'Shipping address'}</legend><div className="field-row"><Field name={`${prefix}name`} label="Full name" error={errors.recipient_name}/><Field name={`${prefix}phone`} label="Phone"/></div><Field name={`${prefix}address`} label="Address" error={errors.line1}/><Field name={`${prefix}address2`} label="Apartment, suite (optional)"/><div className="field-row"><Field name={`${prefix}city`} label="City" error={errors.city}/><Field name={`${prefix}pincode`} label="PIN code" error={errors.postal_code}/></div><Field name={`${prefix}state`} label="State" error={errors.state}/></fieldset>}
 function Field({name,label,error}:{name:string;label:string;error?:string}){return <label className="field">{label}<input name={name} aria-invalid={Boolean(error)}/>{error&&<small>{error}</small>}</label>}
 function Money({label,value}:{label:string;value?:number}){return <div><dt>{label}</dt><dd>{value===undefined?'—':formatPrice(value/100)}</dd></div>}

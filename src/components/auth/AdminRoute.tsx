@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { hasAdminMfa, requiresAdminMfa } from '../../lib/adminMfa'
+import { adminLanding, canOpenAdminPath } from '../../lib/adminAccess'
 import { adminService } from '../../services/admin'
 
 export function AdminRoute() {
@@ -20,6 +21,7 @@ export function AdminRoute() {
   if (!user) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired }} />
   if (access.isError) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired, accessError: access.error.message }} />
   if (!access.data?.allowed) return <Navigate to="/admin/login" replace state={{ accessError: 'This account does not have an assigned FACT18 admin role.' }} />
+  if (!canOpenAdminPath(access.data,pathname)) return <Navigate to={adminLanding(access.data)} replace />
   if (mfaRequired && !hasAdminMfa(session)) return <Navigate to="/admin/login" replace state={{ returnTo, mfaRequired }} />
   return <Outlet />
 }
