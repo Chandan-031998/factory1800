@@ -44,7 +44,7 @@ Phase 1 provides the version-controlled Supabase PostgreSQL, Auth, Storage, RLS 
 
 Operational documentation: [Supabase setup](./SUPABASE_SETUP.md), [administrator setup](./ADMIN_SETUP.md), [deployment](./DEPLOYMENT.md), [security](./SECURITY.md), and the [verified test report](./TEST_REPORT.md).
 
-Cash on Delivery is implemented but remains disabled until an administrator sets `cod_eligible` to `true`. Razorpay and Shiprocket adapters intentionally fail closed until credentials and verified server-side integrations are supplied.
+The storefront launch uses prepaid Cashfree and [local delivery partners](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md). Cash on Delivery defaults to disabled.
 
 ## Generated assets
 

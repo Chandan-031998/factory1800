@@ -41,4 +41,4 @@ For a standalone check on Apache staging, set `SEO_TEST_ORIGIN` to the staging o
 
 ## External integrations
 
-Razorpay and Shiprocket adapters fail closed. Do not expose online payment or automated shipping until credentials, server-side signature/webhook verification, idempotency, reconciliation, and provider-specific failure tests are complete. Email/SMS claims must also remain disabled until a provider is configured and delivery is verified.
+Use the [core Phase 5 readiness plan](FACTORY1800_CORE_PHASE5_RELEASE_READINESS.md) for Cashfree sandbox acceptance and manual city delivery setup. Email and SMS require their approved provider configuration and delivery verification.

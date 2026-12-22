@@ -1,5 +1,7 @@
 # Factory1800 Shiprocket Phase 4 acceptance
 
+> **Retired.** This document records the earlier provider implementation. The current launch uses the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md).
+
 | Evidence class | Result |
 | --- | --- |
 | Unit and static | ESLint and TypeScript passed. Vitest passed 38 tests. Both Phase 4 Edge entry points passed Deno type-check. |

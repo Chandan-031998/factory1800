@@ -1,5 +1,7 @@
 # Factory1800 Shiprocket migration manifest
 
+> **Retired.** This document records the earlier provider implementation. The current launch uses the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md).
+
 Baseline 001–086 is preserved. Apply these forward-only migrations in sequence.
 
 | Migration | Scope |

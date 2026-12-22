@@ -94,6 +94,14 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      core_delivery_partner_admin:{Args:{change?:Json;search?:string;status?:string;page?:number};Returns:Json}
+      core_historical_delivery_holds:{Args:Record<string,never>;Returns:Json}
+      core_delivery_checkout:{Args:{method:string;city:string;region:string;pin:string;payment:string};Returns:boolean}
+      core_storefront_cod_enabled:{Args:Record<string,never>;Returns:boolean}
+      core_delivery_partners_for_order:{Args:{target:string};Returns:Json}
+      core_delivery_return_options:{Args:{target:string};Returns:Json}
+      core_schedule_local_return:{Args:{target:string;partner:string;reference?:string;pickup_at?:string};Returns:undefined}
+      core_inspect_returned_parcel:{Args:{target:string;item:string;inspection:Json};Returns:undefined}
       admin_cashfree_payments: {Args:{filter?:string;page?:number};Returns:Json}
       admin_storefront_inventory: {Args:{p_page:number;p_search?:string;p_filter?:string};Returns:Json}
       admin_storefront_orders: {Args:{p_page:number;p_search?:string;p_stage?:string};Returns:Json}

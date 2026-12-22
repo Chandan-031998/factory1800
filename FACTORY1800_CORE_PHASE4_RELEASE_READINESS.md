@@ -1,5 +1,7 @@
 # Factory1800 core Phase 4 release readiness
 
+> **Retired.** This document records the earlier provider implementation. The current launch uses the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md).
+
 | Gate | State |
 | --- | --- |
 | Implementation and forward migrations | Ready for local review |

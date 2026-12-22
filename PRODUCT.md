@@ -8,7 +8,7 @@ Responsive React, TypeScript, Vite, React Router, TanStack Query, Zustand, Supab
 
 ## Purpose and users
 
-factory1800 is a premium mobile-first saree and coordinated-accessories storefront for customers in India. Customers can discover live published products, choose variants, save pieces, build complete looks, place trusted COD orders when enabled, track fulfilment, download private invoices, and request returns.
+factory1800 is a premium mobile-first saree and coordinated-accessories storefront for customers in India. Customers can discover live published products, choose variants, save pieces, build complete looks, place prepaid Cashfree orders for serviceable local destinations, track fulfilment, download private invoices, and request returns.
 
 Staff use a separate role-verified administration area for catalogue, inventory, orders, customers, content, promotions, reports, settings and staff management.
 
@@ -18,7 +18,7 @@ Staff use a separate role-verified administration area for catalogue, inventory,
 - The browser never decides prices, discounts, tax, stock, payment state, refunds or privileges.
 - Guest cart and wishlist state may be local; authenticated state is merged and revalidated.
 - Demonstration fixtures are permitted only in development/testing and must be labelled or removed before production.
-- Razorpay, Shiprocket, email and SMS remain disabled until their trusted server integrations are configured and verified.
+- Launch uses Cashfree prepaid checkout and staff-managed delivery partners. Storefront COD defaults to disabled.
 - Existing editorial design is preserved unless a measured accessibility, responsiveness or usability defect requires correction.
 
 ## Brand commitments
@@ -27,7 +27,14 @@ Name: factory1800. Primary focus: women’s sarees, supported by blouses, jewell
 
 ## Current release status
 
-Database migrations 001–018 are applied, but the project is not production-ready. See `TEST_REPORT.md` for verified results and blockers, including isolated credentialed testing, admin CRUD gaps, demonstration catalogue records, legal/business configuration, external providers, performance and operations.
+The local migration chain reaches 096. Hosted staging, Cashfree sandbox acceptance and physical delivery partner operations are pending. See the [Phase 5 readiness plan](FACTORY1800_CORE_PHASE5_RELEASE_READINESS.md).
+
+## Product launch checklist
+
+- [ ] Confirm approved Cashfree coverage, migration parity and isolated Auth and MFA acceptance.
+- [ ] Configure active delivery partners, supported cities and PINs, customer shipping charges, free-shipping thresholds and ETAs.
+- [ ] Verify COD is disabled, confirm historical booking holds and exercise staff handover, customer tracking and manual returns.
+- [ ] Approve production activation and deployment separately after staging evidence is reviewed.
 
 ## Accessibility
 

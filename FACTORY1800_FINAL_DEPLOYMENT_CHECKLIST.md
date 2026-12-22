@@ -1,5 +1,7 @@
 # Factory1800 release checklist
 
+The current storefront launch uses the [core Phase 5 readiness plan](FACTORY1800_CORE_PHASE5_RELEASE_READINESS.md) for prepaid checkout and manual city delivery. The Vendor and shared-platform checks below remain a separate acceptance track.
+
 ## Before connected acceptance
 
 - [ ] Confirm access to an explicitly isolated Supabase project, the canonical Windows Vendor repository and its matching Seller migration baseline. Use synthetic customers, two independent Vendors, a suspended Vendor and an independent Admin with TOTP. Obtain a current schema and migration history export through an authorized read-only session.

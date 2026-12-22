@@ -1,11 +1,13 @@
 import { useRef, type FormEvent, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../context/AuthContext'
 import { useAdmin } from '../../context/AdminContext'
 import { hasAdminMfa } from '../../lib/adminMfa'
 import { newRequestId } from '../../lib/requestId'
 import type { adminDataService } from '../../services/adminData'
 import { coreFulfilment, fulfilmentLabel, type FulfilmentState, type ReconciliationHistory } from '../../services/coreFulfilment'
+import { localDelivery, type DeliveryPartnerOption } from '../../services/localDelivery'
+import { formatPrice } from '../../lib/format'
 import type { Json } from '../../types/database.types'
 
 type Detail = Awaited<ReturnType<typeof adminDataService.order>>
@@ -46,6 +48,9 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
   const {session}=useAuth()
   const {isAdmin}=useAdmin()
   const order=data.order
+  const partners=useQuery({queryKey:['admin','delivery-partner-options',order.id],queryFn:()=>localDelivery.partners(order.id),
+    enabled:state!=null&&'packages' in state&&state.packages.some(parcel=>!parcel.voided_at&&!parcel.historical_booking)
+      &&order.status==='packed',retry:false})
   const attempt=useRef<{key:string;operation:string}|null>(null)
   const save=useMutation({
     mutationFn:({action,payload}:{action:string;payload:Record<string,Json>})=>{
@@ -159,26 +164,20 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
       <h3>Package {index+1} · {parcel.package_type}</h3>
       <p>{parcel.id}</p><p>{parcel.grams} g · {parcel.length_mm} × {parcel.width_mm} × {parcel.height_mm} mm</p>
       <ul>{parcel.items.map(item=><li key={item.item_id}>{itemName(item.item_id)} × {item.quantity}</li>)}</ul>
-      {!parcel.voided_at&&!hasHandover&&<details><summary>Void package for correction</summary>
+      {!parcel.voided_at&&!parcel.historical_hold&&!hasHandover&&<details><summary>Void package for correction</summary>
         <ActionForm action="void_package" label="Void package" busy={busy} send={send}
           toPayload={form=>({package_id:parcel.id,note:value(form,'note')})}>
           <label className="admin-field full">Reason for repacking<textarea name="note" minLength={4} maxLength={2000} required/></label>
         </ActionForm>
       </details>}
-      {parcel.voided_at?<p>Cancelled</p>:parcel.shipment?<ShipmentActions parcel={parcel} busy={busy} send={send} canHandover={order.status==='packed'}/>:
-        <details><summary>Create manual shipment</summary>
-          <ActionForm action="create_shipment" label="Save shipment" busy={busy} send={send} toPayload={form=>({
-            package_id:parcel.id,courier:value(form,'courier'),tracking:value(form,'tracking'),url:value(form,'url'),
-            pickup_location:value(form,'pickup_location'),estimated:value(form,'estimated'),note:value(form,'note'),
-          })}>
-            <label className="admin-field">Courier<input name="courier" maxLength={120} required/></label>
-            <label className="admin-field">Tracking number<input name="tracking" maxLength={160} required/></label>
-            <label className="admin-field">Tracking URL<input name="url" type="url" maxLength={500}/></label>
-            <label className="admin-field">Pickup location<input name="pickup_location" maxLength={250} required/></label>
-            <label className="admin-field">Expected delivery<input name="estimated" type="date"/></label>
-            <label className="admin-field full">Shipment notes<textarea name="note" maxLength={2000}/></label>
-          </ActionForm>
-        </details>}
+      {parcel.historical_hold&&<p role="status">A historical booking is on hold. Review its evidence before replacement or cancellation.</p>}
+      {parcel.voided_at?<p>Cancelled</p>:parcel.shipment?
+        <ShipmentActions parcel={parcel} busy={busy} send={send} canHandover={order.status==='packed'}
+          partners={partners.data??[]} partnerError={partners.error?.message}/>:
+        order.status==='packed'&&<PartnerAssignment parcel={parcel} busy={busy} send={send} partners={partners.data??[]}
+          partnerError={partners.error?.message}/>}
+      {parcel.shipment?.manual_status==='returned_to_origin'&&<WarehouseReturnInspection packageId={parcel.id}
+        items={parcel.items.map(item=>({id:item.item_id,name:itemName(item.item_id),quantity:item.quantity}))}/>}
     </section>)}
     {finance&&order.payment_method==='cod'&&order.payment_status==='pending'&&['delivered','return_requested','returned'].includes(order.status)&&
       <details className="admin-assignment-card"><summary>Record COD collection</summary>
@@ -214,36 +213,88 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
   </section>
 }
 
-function ShipmentActions({parcel,busy,send,canHandover}:{
-  parcel:FulfilmentState['packages'][number];busy:boolean;send:Submit;canHandover:boolean
+function PartnerAssignment({parcel,busy,send,partners,partnerError}:{
+  parcel:FulfilmentState['packages'][number];busy:boolean;send:Submit;partners:DeliveryPartnerOption[];partnerError?:string
+}){
+  const current=parcel.local_delivery
+  const selectedIsEligible=partners.some(partner=>partner.id===current?.partner_id)
+  return <details>
+    <summary>{parcel.shipment?'Correct delivery partner or shipment':'Assign delivery partner'}</summary>
+    {partnerError&&<p role="alert">{partnerError}</p>}
+    {!partners.length&&<p>No active delivery partners cover this order’s city, state and PIN.</p>}
+    {partners.length>0&&<ActionForm action="assign_delivery_partner" label="Save delivery partner" busy={busy} send={send} toPayload={form=>({
+      package_id:parcel.id,partner_id:value(form,'partner'),partner_reference:value(form,'reference'),
+      pickup_location:value(form,'pickup'),estimated:value(form,'estimated'),note:value(form,'note'),
+      public_update:value(form,'public_update'),charge_paise:value(form,'charge')?Number(value(form,'charge')):null,
+    })}>
+      <label className="admin-field">Delivery partner<select name="partner" required defaultValue={selectedIsEligible?current?.partner_id:''}>
+        <option value="">Select partner</option>
+        {partners.map(partner=><option key={partner.id} value={partner.id}>{partner.name} · {partner.city} · {formatPrice(partner.charge_paise/100)} · {partner.days_min}–{partner.days_max} days</option>)}
+      </select></label>
+      <label className="admin-field">Partner tracking reference<input name="reference" maxLength={160} defaultValue={current?.partner_reference??''}/></label>
+      <label className="admin-field">Pickup location<input name="pickup" minLength={2} maxLength={250} required defaultValue={current?.pickup_location}/></label>
+      <label className="admin-field">Actual partner charge (paise)<input name="charge" type="number" min="0" defaultValue={current?.charge_paise} placeholder="Use partner charge"/></label>
+      <label className="admin-field">Estimated delivery date<input name="estimated" type="date" defaultValue={parcel.shipment?.estimated_delivery_date??''}/></label>
+      <label className="admin-field full">Internal remarks<textarea name="note" maxLength={2000} minLength={parcel.shipment?4:undefined} required={Boolean(parcel.shipment)} defaultValue={current?.internal_remarks}/></label>
+      <label className="admin-field full">Customer-visible update<textarea name="public_update" maxLength={240} defaultValue={current?.public_update??''}/></label>
+    </ActionForm>}
+  </details>
+}
+
+function ShipmentActions({parcel,busy,send,canHandover,partners,partnerError}:{
+  parcel:FulfilmentState['packages'][number];busy:boolean;send:Submit;canHandover:boolean;partners:DeliveryPartnerOption[];partnerError?:string
 }) {
   const shipment=parcel.shipment
-  if(!shipment) return null
-  const next=(shipmentTransitions[shipment.manual_status]??[]).filter(status=>status!=='handed_over'||canHandover)
+  if(!shipment)return null
+  const local=parcel.local_delivery
+  const displayed=shipment.manual_status==='cancelled'?shipment.manual_status:local?.milestone??shipment.manual_status
+  const natural=shipmentTransitions[shipment.manual_status]??[]
+  const options=local?natural.flatMap(status=>status==='delivery_exception'?['delivery_delayed','delivery_failed']:
+    status==='returned_to_origin'?['returned_to_warehouse']:status):natural
+  if(local&&shipment.manual_status==='delivery_exception')options.push(displayed==='delivery_delayed'?'delivery_failed':'delivery_delayed')
+  const next=options.filter(status=>(status!=='handed_over'||canHandover)&&(!parcel.historical_booking||Boolean(shipment.shipped_at)))
   return <>
-    <p>Staff-recorded shipment · {fulfilmentLabel(shipment.manual_status)}</p>
-    <p>{shipment.id} · {shipment.provider} · {shipment.tracking_number}</p>
-    {['created','ready_for_handover'].includes(shipment.manual_status)&&<details>
-      <summary>Correct shipment details</summary>
-      <ActionForm action="amend_shipment" label="Save shipment correction" busy={busy} send={send} toPayload={form=>({
-        package_id:parcel.id,courier:value(form,'courier'),tracking:value(form,'tracking'),url:value(form,'url'),
-        pickup_location:value(form,'pickup_location'),estimated:value(form,'estimated'),note:value(form,'note'),
-      })}>
-        <label className="admin-field">Courier<input name="courier" defaultValue={shipment.provider} maxLength={120} required/></label>
-        <label className="admin-field">Tracking number<input name="tracking" defaultValue={shipment.tracking_number} maxLength={160} required/></label>
-        <label className="admin-field">Tracking URL<input name="url" type="url" defaultValue={shipment.tracking_url??''} maxLength={500}/></label>
-        <label className="admin-field">Pickup location<input name="pickup_location" maxLength={250} required/></label>
-        <label className="admin-field">Expected delivery<input name="estimated" type="date" defaultValue={shipment.estimated_delivery_date??''}/></label>
-        <label className="admin-field full">Reason for correction<textarea name="note" minLength={4} maxLength={2000} required/></label>
-      </ActionForm>
-    </details>}
+    <p>Staff-recorded tracking · {fulfilmentLabel(displayed)}</p>
+    <p>{shipment.provider} · {shipment.tracking_number??'Tracking pending'}{local?.partner_reference&&` · Partner reference ${local.partner_reference}`}</p>
+    {shipment.shipped_at&&<p>Dispatched {new Date(shipment.shipped_at).toLocaleString('en-IN')}</p>}
+    {shipment.delivered_at&&<p>Delivered {new Date(shipment.delivered_at).toLocaleString('en-IN')}</p>}
+    {local&&<p>{local.delivery_city} · {local.delivery_pin} · Partner charge {formatPrice(local.charge_paise/100)}</p>}
+    {!parcel.historical_booking&&canHandover&&['created','ready_for_handover'].includes(shipment.manual_status)&&
+      <PartnerAssignment parcel={parcel} busy={busy} send={send} partners={partners} partnerError={partnerError}/>}
     {next.length>0&&<ActionForm action="shipment_status" label="Record shipment update" busy={busy} send={send}
-      toPayload={form=>({package_id:parcel.id,status:value(form,'status'),note:value(form,'note')})}>
-      <label className="admin-field">Shipment status<select name="status" key={shipment.manual_status}>
-        {next.map(status=><option key={status} value={status}>{status==='handed_over'?'Physical handover':fulfilmentLabel(status)}</option>)}
+      toPayload={form=>({
+        package_id:parcel.id,status:value(form,'status'),note:value(form,'note'),public_update:value(form,'public_update'),
+        handover_at:value(form,'handover_at')?new Date(value(form,'handover_at')).toISOString():null,
+      })}>
+      <label className="admin-field">Shipment status<select name="status" key={displayed}>
+        {next.map(status=><option value={status} key={status}>{fulfilmentLabel(status)}</option>)}
       </select></label>
-      {next.includes('handed_over')&&<label className="admin-field">Actual handover time (optional)<input type="datetime-local" name="handover_at"/></label>}
-      <label className="admin-field full">Handover evidence or exception notes<textarea name="note" key={shipment.manual_status} maxLength={2000}/></label>
+      {next.includes('handed_over')&&<label className="admin-field">Physical handover date and time<input name="handover_at" type="datetime-local"/></label>}
+      <label className="admin-field full">Handover, delivery or exception evidence<textarea name="note" key={displayed} maxLength={2000}/></label>
+      {local&&<label className="admin-field full">Customer-visible update<textarea name="public_update" maxLength={240}/></label>}
     </ActionForm>}
   </>
+}
+
+function WarehouseReturnInspection({packageId,items}:{packageId:string;items:Array<{id:string;name:string;quantity:number}>}){
+  const inspect=useMutation({mutationFn:({item,form}:{item:string;form:FormData})=>localDelivery.inspect(packageId,item,{
+    ...Object.fromEntries(['saleable','damaged','quarantine','missing'].map(key=>[key,Number(form.get(key))])),
+    received:form.has('received'),evidence:String(form.get('evidence')??''),
+  })})
+  return <details><summary>Inspect warehouse return</summary>
+    {inspect.error&&<p role="alert">{inspect.error.message}</p>}
+    {inspect.isSuccess&&<p role="status">Warehouse inspection recorded.</p>}
+    {items.map(item=><form className="admin-form" key={item.id} onSubmit={event=>{
+      event.preventDefault()
+      inspect.mutate({item:item.id,form:new FormData(event.currentTarget)})
+    }}>
+      <h4 className="full">{item.name} × {item.quantity}</h4>
+      {['saleable','damaged','quarantine','missing'].map(status=><label className="admin-field" key={status}>{status}
+        <input name={status} type="number" min="0" max={item.quantity} defaultValue="0" required/>
+      </label>)}
+      <label className="admin-field full">Physical receipt and inspection evidence<textarea name="evidence" minLength={5} maxLength={1200} required/></label>
+      <label className="admin-check full"><input name="received" required type="checkbox"/>I verified physical receipt and inspected these quantities.</label>
+      <button className="admin-button" disabled={inspect.isPending}>Save warehouse inspection</button>
+    </form>)}
+  </details>
 }

@@ -74,6 +74,13 @@ select pg_temp.denied($$select public.cashfree_verify_order('unknown','{}','[]')
 reset role;
 update public.cashfree_settings set enabled=true,refund_enabled=true;
 
+select to_regclass('public.delivery_partners') is not null as local_delivery \gset
+\if :local_delivery
+insert into public.delivery_partners(id,name,contact_person,phone,office_address,city,state,pins,delivery_type,charge_paise,days_min,days_max)
+values(pg_temp.uid(500),'Cashfree fixture partner','Synthetic contact','9876543210','Fixture dispatch office',
+  'Mysuru','Karnataka',array['570001'],'local_courier',0,1,3);
+\endif
+
 -- Build accepted quotes in buyer scope, then open the order as the trusted verified-user Edge role.
 do $$
 declare n integer; quote jsonb; made uuid; input jsonb; repeating uuid;
@@ -214,11 +221,16 @@ select pg_temp.ship_op(322,'inspect',jsonb_build_object('item_id',pg_temp.v('lin
   'checks','{"product":true,"variant":true,"quantity":true,"colour":true,"condition":true,"damage":true,"packaging":true,"size":"not_applicable"}'::jsonb));
 insert into context select 'parcel-6',pg_temp.ship_op(323,'pack',jsonb_build_object('package_type','Box','grams',400,
   'length_mm',200,'width_mm',100,'height_mm',50,'items',jsonb_build_object(pg_temp.v('line-6'),1)))->>'package_id';
+\if :local_delivery
+select pg_temp.ship_op(324,'assign_delivery_partner',jsonb_build_object('package_id',pg_temp.v('parcel-6'),
+  'partner_id',pg_temp.uid(500),'pickup_location','Fixture warehouse'));
+\else
 select pg_temp.ship_op(324,'create_shipment',jsonb_build_object('package_id',pg_temp.v('parcel-6'),'courier','Fixture Courier',
   'tracking','PHASE3-VERIFIED','pickup_location','Fixture warehouse'));
+\endif
 select pg_temp.ship_op(325,'shipment_status',jsonb_build_object('package_id',pg_temp.v('parcel-6'),'status','ready_for_handover'));
 select pg_temp.ship_op(326,'shipment_status',jsonb_build_object('package_id',pg_temp.v('parcel-6'),'status','handed_over','note','Fixture manifest'));
-select pg_temp.ship_op(327,'shipment_status',jsonb_build_object('package_id',pg_temp.v('parcel-6'),'status','delivered'));
+select pg_temp.ship_op(327,'shipment_status',jsonb_build_object('package_id',pg_temp.v('parcel-6'),'status','delivered','note','Fixture delivery proof'));
 select pg_temp.actor(6);
 insert into context select 'return-6',(public.core_request_item_return(pg_temp.order_id(6),'Fixture return',null,'{}',
   jsonb_build_object(pg_temp.v('line-6'),1))).id;

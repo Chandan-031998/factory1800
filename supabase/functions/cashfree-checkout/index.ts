@@ -115,7 +115,7 @@ Deno.serve(async request=>{
     if(error instanceof SyntaxError)return reply({error:'Invalid payment request.'},400)
     const status=error instanceof CashfreeError?error.status:503
     return reply({error:status===401?'Sign in to continue.':status===403?'This payment operation is unavailable.':
-      status===404?'Payment order unavailable.':status===409?'The order or quote changed. Refresh before trying again.':
+      status===404?'Payment order unavailable.':status===422?'Delivery is unavailable for this city, state and PIN.':status===409?'The order or quote changed. Refresh before trying again.':
       'Payment could not be confirmed. Open your order to check the latest status.'},status>=500?503:status)
   }
 })

@@ -68,7 +68,7 @@ export default function CustomerOrderDetail() {
         <p>{[data.shipping_address.line1,data.shipping_address.line2,data.shipping_address.city,data.shipping_address.state,
           data.shipping_address.postal_code,data.shipping_address.country_code].filter(Boolean).join(', ')}</p>
       </section>
-      <section className="demo-panel"><h2>Delivery progress</h2><StorefrontTracking tracking={data.tracking} status={data.status}/></section>
+      <section className="demo-panel"><h2>Delivery progress</h2><StorefrontTracking tracking={data.tracking} status={data.status} paymentStatus={data.payment_status}/></section>
       <div className="account-item-actions">
         {data.can_cancel&&data.payment_method!=='cashfree'&&<button className="button button--outline" disabled={cancel.isPending} onClick={()=>{
           if(window.confirm('Cancel this order and release its reserved stock?'))cancel.mutate()

@@ -21,7 +21,7 @@ The browser is untrusted. Prices, stock, discounts, tax, shipping, order totals,
 - Public newsletter and contact forms do not have an IP/device rate limiter or CAPTCHA. Add an Edge Function/WAF control before high-traffic production use.
 - Supabase Auth platform rate-limit values, SMTP, password policy, breached-password protection, and MFA enforcement require dashboard verification.
 - Credentialed cross-customer and staff-role test matrices were not run because isolated test accounts were not supplied.
-- Razorpay, Shiprocket, verified outbound email/SMS, and webhook replay protection are pending.
+- Storefront delivery uses AAL2 staff actions and owner-only tracking. Cashfree sandbox acceptance requires separate authorization.
 - Review all generated/seed catalogue records and replace demonstration assets before launch.
 
 ## Reporting and response

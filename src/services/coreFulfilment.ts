@@ -19,6 +19,12 @@ export const fulfilmentNames: Record<string, string> = {
   delivered: 'Delivered',
   cancelled: 'Cancelled',
   return_requested: 'Return processing',
+  created: 'Shipment created',
+  delivery_exception: 'Delivery exception',
+  delivery_delayed: 'Delivery delayed',
+  delivery_failed: 'Delivery failed',
+  returned_to_origin: 'Returned to warehouse',
+  returned_to_warehouse: 'Returned to warehouse',
 }
 
 export function fulfilmentLabel(value: string) {
@@ -26,12 +32,19 @@ export function fulfilmentLabel(value: string) {
 }
 
 type Line = {item_id:string;active:number;cancelled:number;packed:number;dispatched:number;picked:number;issue:string|null;qc:string}
-type Shipment = {id:string;manual_status:string;provider:string;tracking_number:string;tracking_url:string|null;estimated_delivery_date:string|null}
+type Shipment = {id:string;manual_status:string;provider:string;tracking_number:string;tracking_url:string|null;
+  estimated_delivery_date:string|null;shipped_at?:string|null;delivered_at?:string|null}
+type LocalDeliveryDetails={
+  partner_id:string;partner_reference:string|null;pickup_location:string;delivery_city:string;delivery_pin:string;
+  charge_paise:number;milestone:string;internal_remarks:string;public_update:string|null;updated_at:string;updated_by:string
+}
 type Package = {
   id:string; package_type:string; grams:number; length_mm:number; width_mm:number; height_mm:number
   voided_at:string|null;packed_at:string
   items:Array<{item_id:string;quantity:number}>
   shipment:Shipment|null
+  local_delivery?:LocalDeliveryDetails|null
+  historical_booking?:boolean;historical_hold?:boolean
 }
 type Event = {
   operation_id:string;action:string;occurred_at:string;previous_state:string;new_state:string;actor_id:string
@@ -40,11 +53,12 @@ type Event = {
 export type FulfilmentState = {stage:string;lines:Line[];packages:Package[];events:Event[]}
 export type ReconciliationHistory = {historical:true;events:Event[]}
 export type PublicPackage = {
-  id:string;courier:string;tracking_number:string;tracking_url:string|null;status:string;estimated:string|null
+  id:string;courier:string;tracking_number:string|null;tracking_url:string|null;status:string;estimated:string|null
+  shipped_at?:string|null;delivered_at?:string|null;partner_reference?:string|null;latest_update?:string|null;updated_at?:string|null
   items:Array<{product:string;variant:string|null;quantity:number}>
 }
 export type ShippingMethod = {
-  code:string;name:string;charge_paise:number;free_threshold_paise:number|null;is_active:boolean
+  code:string;name:string;charge_paise:number;free_threshold_paise:number|null;is_active:boolean;estimated_days_min:number;estimated_days_max:number
   pins:Array<{pin:string;cod_enabled:boolean}>
 }
 type ShippingSettings = {enabled:boolean;cod_enabled:boolean;products:string[];methods:ShippingMethod[]}

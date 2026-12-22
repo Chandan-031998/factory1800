@@ -20,6 +20,8 @@ test('checkout retries the same committed intent and confirms even if order deta
     const endpoint=url.pathname.split('/').at(-1)
     let body:unknown=[]
     if (url.pathname.endsWith('/auth/v1/user')) body=user
+    else if(endpoint==='core_storefront_cod_enabled')body=true
+    else if(endpoint==='core_delivery_checkout')body=true
     else if (endpoint==='search_catalog') body={total:2,items:[
       {id:id(641),slug:'fixture-first',name:'Fixture first',price:10000,variants:[{id:id(642),available:true,price:10000}]},
       {id:id(643),slug:'fixture-second',name:'Fixture second',price:10000,variants:[{id:id(644),available:true,price:10000}]},

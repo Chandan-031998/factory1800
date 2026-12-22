@@ -1,0 +1,176 @@
+import { expect,test,type Page } from '@playwright/test'
+
+const id=(n:number)=>`4d000000-0000-4000-8000-${String(n).padStart(12,'0')}`
+const buyer=id(1)
+const order={id:id(10),user_id:buyer,number:'F18-LOCAL-FIXTURE',order_number:'F18-LOCAL-FIXTURE',status:'packed',
+  payment_method:'cashfree',payment_status:'paid',subtotal_paise:180000,total_paise:181000,discount_paise:0,tax_paise:0,
+  shipping_paise:1000,created_at:'2026-12-21T12:00:00Z',local_delivery_required:true,
+  shipping_address:{recipient_name:'Fixture Buyer',line1:'Fixture lane',city:'Mysuru',state:'Karnataka',postal_code:'570001'},
+  can_request_return:false,can_cancel:false,items:[],return_items:null}
+const partner={id:id(30),name:'Mysuru Local',city:'Mysuru',state:'Karnataka',charge_paise:4000,days_min:1,days_max:2,
+  contact_person:'Fixture contact',phone:'9876543210',email:null,office_address:'Fixture office',tracking_website:null,
+  pins:['570001','570002'],delivery_type:'local_courier',active:true,remarks:'private fixture',created_at:'2026-12-21T12:00:00Z',
+  updated_at:'2026-12-21T12:00:00Z'}
+const pkg=id(40)
+const shipment=id(41)
+
+async function session(page:Page,admin=false){
+  const user={id:admin?id(2):buyer,email:'manual-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
+  const exp=Math.floor(Date.now()/1000)+3600
+  const encode=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url')
+  await page.addInitScript(({key,auth})=>localStorage.setItem(key,JSON.stringify(auth)),{
+    key:`sb-${process.env.E2E_SUPABASE_REF??'manual-fixture'}-auth-token`,
+    auth:{user,access_token:`${encode({alg:'none'})}.${encode({sub:user.id,aal:admin?'aal2':'aal1',exp})}.fixture`,
+      refresh_token:'fixture',expires_at:exp},
+  })
+  return user
+}
+
+test('Admin creates and filters a local delivery partner',async({page})=>{
+  const user=await session(page,true)
+  let created=false
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['settings.manage','orders.manage']
+    if(endpoint==='core_shipping_settings')data={enabled:false,cod_enabled:false,products:[],methods:[]}
+    if(endpoint==='core_historical_delivery_holds')data={forward:0,reverse:0}
+    if(endpoint==='core_delivery_partner_admin'){
+      const input=route.request().postDataJSON()
+      if(input.change){
+        expect(input.change.pins).toEqual(['570001','570002'])
+        expect(input.change.city).toBe('Mysuru')
+        created=true
+        data=partner
+      }else data={count:created?1:0,rows:created?[partner]:[]}
+    }
+    await route.fulfill({json:data})
+  })
+  await page.goto('/admin/settings')
+  await page.getByRole('button',{name:'Add delivery partner'}).click()
+  await page.getByLabel('Partner name').fill(partner.name)
+  await page.getByLabel('Contact person').fill(partner.contact_person)
+  await page.getByLabel('Phone',{exact:true}).fill(partner.phone)
+  await page.getByLabel('Office address').fill(partner.office_address)
+  await page.getByLabel('City',{exact:true}).fill(partner.city)
+  await page.getByLabel('State',{exact:true}).fill(partner.state)
+  await page.getByLabel('Serviceable PINs').fill(partner.pins.join(', '))
+  await page.getByRole('button',{name:'Save delivery partner'}).click()
+  await expect(page.getByRole('status').filter({hasText:'Delivery partner saved.'})).toBeVisible()
+  await page.getByLabel('Search delivery partners').fill('570002')
+  await expect(page.getByRole('row').filter({hasText:'Mysuru Local'})).toBeVisible()
+})
+
+test('Admin assigns a packed parcel, then records manual handover without a partner reference',async({page})=>{
+  const user=await session(page,true)
+  let assigned=false
+  let milestone='created'
+  const actions:string[]=[]
+  const saved={id:shipment,provider:partner.name,tracking_number:'F18-D-10000001',tracking_url:null,manual_status:milestone,
+    estimated_delivery_date:null,shipped_at:null,delivered_at:null}
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['orders.manage','settings.manage']
+    if(endpoint==='orders')data=order
+    if(endpoint==='admin_storefront_orders')data={count:1,rows:[order]}
+    if(endpoint==='core_delivery_partners_for_order')data=[partner]
+    if(endpoint==='core_fulfilment_state')data={stage:'packed',lines:[],events:[],packages:[
+      {id:pkg,package_type:'Box',grams:500,length_mm:200,width_mm:150,height_mm:50,packed_at:order.created_at,voided_at:null,
+        items:[],shipment:assigned?{...saved,manual_status:milestone}:null,
+        local_delivery:assigned?{partner_id:partner.id,charge_paise:4000,milestone,pickup_location:'Dispatch counter',delivery_city:'Mysuru',delivery_pin:'570001'}:null},
+    ]}
+    if(endpoint==='core_fulfilment_operation'){
+      const input=route.request().postDataJSON()
+      actions.push(input.action_name)
+      if(input.action_name==='assign_delivery_partner'){
+        expect(input.payload).toMatchObject({package_id:pkg,partner_id:partner.id,partner_reference:''})
+        assigned=true
+      }else milestone=input.payload.status
+      data={shipment_id:shipment,status:milestone}
+    }
+    await route.fulfill({json:data})
+  })
+  await page.goto('/admin/orders/'+order.id)
+  await page.getByText('Assign delivery partner',{exact:true}).click()
+  await page.getByRole('combobox',{name:'Delivery partner',exact:true}).selectOption(partner.id)
+  await page.getByLabel('Pickup location').fill('Dispatch counter')
+  await page.getByRole('button',{name:'Save delivery partner'}).click()
+  await expect(page.getByText(/F18-D-10000001/)).toBeVisible()
+  await page.getByRole('button',{name:'Record shipment update'}).click()
+  await expect(page.getByText('Staff-recorded tracking · Ready for handover')).toBeVisible()
+  await page.getByLabel(/Handover, delivery or exception evidence/).fill('Signed receipt at dispatch counter')
+  await page.getByRole('button',{name:'Record shipment update'}).click()
+  await expect(page.getByText('Staff-recorded tracking · Shipped')).toBeVisible()
+  expect(actions).toEqual(['assign_delivery_partner','shipment_status','shipment_status'])
+})
+
+for(const width of [320,1440])test(`owner sees the manual parcel updates at ${width}px`,async({page})=>{
+  const user=await session(page)
+  await page.setViewportSize({width,height:900})
+  const tracking={platform_stage:'in_transit',shipments:[],history:[],platform_packages:[
+    {id:shipment,courier:partner.name,tracking_number:'F18-D-10000001',status:'delivery_delayed',tracking_url:null,
+      latest_update:'Your parcel will arrive tomorrow.',updated_at:order.created_at,items:[{product:'Fixture saree',quantity:1}]},
+    {id:id(45),courier:partner.name,tracking_number:'F18-D-10000002',status:'delivered',tracking_url:null,
+      delivered_at:order.created_at,items:[{product:'Fixture blouse',quantity:1}]},
+  ]}
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    const data=endpoint==='user'?user:endpoint==='get_my_roles'?['customer']:endpoint==='my_storefront_order_detail'?{...order,tracking}:
+      endpoint==='track_my_order'?{order,...tracking}:[]
+    await route.fulfill({json:data})
+  })
+  await page.goto('/account/orders/'+order.id)
+  await expect(page.getByRole('heading',{name:'Package 1 · Delivery delayed'})).toBeVisible()
+  await expect(page.getByText('Your parcel will arrive tomorrow.')).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Package 2 · Delivered'})).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await page.goto('/track-order?number='+order.number)
+  await page.getByRole('button',{name:'Track order'}).click()
+  await expect(page.getByText(/Staff-recorded tracking.*F18-D-10000002/)).toBeVisible()
+})
+
+test('checkout blocks the unsupported destination and displays prepaid only',async({page})=>{
+  const user=await session(page)
+  const variant=id(51)
+  const product=id(52)
+  await page.addInitScript(({variant,product})=>localStorage.setItem('fact18-shopping',JSON.stringify({
+    state:{cart:[{productId:product,variantId:variant,quantity:1}]},version:0,
+  })),{variant,product})
+  let paymentStarts=0
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let body:unknown=[]
+    if(endpoint==='user')body=user
+    if(endpoint==='get_my_roles')body=['customer']
+    if(endpoint==='carts')body={id:id(53)}
+    if(endpoint==='cart_items'&&route.request().method()==='GET')body=[{variant_id:variant,quantity:1}]
+    if(endpoint==='product_variants')body=[{id:variant,product_id:product,attributes:{}}]
+    if(endpoint==='search_catalog')body={total:1,items:[{id:product,name:'Fixture saree',slug:'fixture-saree',price:180000,
+      variants:[{id:variant,available:true,price:180000}]}]}
+    if(endpoint==='calculate_cart')body={subtotal_paise:180000,total_paise:181000,shipping_paise:1000,invalid_items:0,
+      checkout_terms:{total_paise:181000},items:[{variant_id:variant,product_id:product,name:'Fixture saree',quantity:1,unit_price_paise:180000}]}
+    if(endpoint==='core_storefront_cod_enabled')body=false
+    if(endpoint==='core_delivery_checkout'){
+      expect(route.request().postDataJSON()).toMatchObject({city:'Mysuru',region:'Karnataka',pin:'570099',payment:'cashfree'})
+      body=false
+    }
+    if(endpoint==='cashfree-checkout'){
+      if(route.request().postDataJSON().action==='start')paymentStarts++
+      body={online:true,refunds:false}
+    }
+    await route.fulfill({json:body})
+  })
+  await page.goto('/checkout')
+  await page.getByLabel('City',{exact:true}).fill('Mysuru')
+  await page.getByLabel('State',{exact:true}).fill('Karnataka')
+  await page.getByLabel('PIN code').fill('570099')
+  await expect(page.getByRole('status').filter({hasText:'Delivery is unavailable for this city, state and PIN.'})).toBeVisible()
+  await expect(page.getByRole('radio',{name:'Cash on Delivery'})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Continue to payment'})).toBeDisabled()
+  expect(paymentStarts).toBe(0)
+})

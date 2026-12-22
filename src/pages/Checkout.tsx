@@ -1,4 +1,5 @@
 import { Navigate, useNavigate } from 'react-router-dom'
+import { localDelivery } from '../services/localDelivery'
 import { cashfree } from '../services/cashfree'
 import { newRequestId } from '../lib/requestId'
 import { DirectSeller, OrderSeller } from '../features/business/Identity'
@@ -25,7 +26,17 @@ export default function Checkout(){
   const quote=useQuery({queryKey:['checkout-quote',user?.id,cart,couponCode,bundleId,method],queryFn:()=>cartService.quote(couponCode,method,bundleId),enabled:Boolean(cart.length),retry:false})
   const capabilities=useQuery({queryKey:['cashfree-capabilities',user?.id,method,cart],queryFn:()=>cashfree.capabilities(method),enabled:Boolean(user),retry:false})
   const online=capabilities.data?.online===true&&!bundleId
-  const selectedPayment=online?payment:'cod'
+  const cod=useQuery({queryKey:['checkout-cod-enabled'],queryFn:localDelivery.codEnabled,enabled:Boolean(user),retry:false})
+  const selectedPayment=online&&(payment==='cashfree'||cod.data!==true)?'cashfree':cod.data===true?'cod':null
+  const [enteredDestination,setEnteredDestination]=useState({city:'',state:'',postal_code:''})
+  const destination=selected==='new'?enteredDestination:addresses.data?.find(address=>address.id===selected)
+  const {city='',state='',postal_code:pin=''}=destination??{}
+  const coverage=useQuery({
+    queryKey:['checkout-local-delivery',user?.id,method,city,state,pin,selectedPayment],
+    queryFn:()=>localDelivery.available(method,city,state,pin,selectedPayment!),
+    enabled:Boolean(user&&cart.length&&selectedPayment&&city.trim()&&state.trim()&&/^[1-9]\d{5}$/.test(pin)),
+    retry:false,
+  })
   const storageKey = user ? `factory1800:cod-checkout:v1:${user.id}` : null
   const [recoveryKey,setRecoveryKey] = useState(()=>readAttempt(storageKey)?.id)
   const attempt = useRef<CheckoutAttempt | null>(null)
@@ -37,8 +48,11 @@ export default function Checkout(){
     retry: false,
   })
   const create=useMutation({
-    mutationFn:(values:{shipping:ShippingAddress;billing:ShippingAddress})=>{
-      if (!user || !quote.data?.checkout_terms) throw new Error('Refresh checkout to get the latest quote.')
+    mutationFn:async(values:{shipping:ShippingAddress;billing:ShippingAddress})=>{
+      if (!user || !selectedPayment || !quote.data?.checkout_terms) throw new Error('Refresh checkout to get the latest quote.')
+      const {city,state,postal_code}=values.shipping
+      if(!await localDelivery.available(method,city,state,postal_code,selectedPayment))
+        throw new Error('Delivery is unavailable for this city, state and PIN.')
       const input = {shippingAddress:values.shipping,billingAddress:values.billing,couponCode,
         deliveryMethod:method,bundleId,shippingAddressId:selected==='new'?null:selected,checkoutTerms:quote.data.checkout_terms}
       const key = JSON.stringify({input,user:user.id,...(selectedPayment==='cashfree'?{payment:selectedPayment}:{})})
@@ -84,7 +98,13 @@ export default function Checkout(){
   if(products.isError||quote.isError)return <div className="page-shell empty-state"><h1>We couldn’t prepare checkout.</h1><p>{quote.error?.message}</p><button className="button button--outline" onClick={()=>{void products.refetch();void quote.refetch()}}>Retry</button></div>
   if(recovery.isFetching)return <div className="page-shell empty-state" role="status">Checking your previous order…</div>
   if(!cart.length)return <div className="page-shell empty-state"><h1>Your bag is empty.</h1>{recoveryKey&&<button type="button" className="button button--outline" onClick={()=>void recovery.refetch()}>Check previous order</button>}<a className="button button--primary" href="/products">Continue shopping</a></div>
-  return <div className="page-shell checkout-page"><header><span>Secure checkout</span><h1>Checkout</h1><p>Stock, discounts, tax and delivery are recalculated by the server before confirmation.</p></header><form onSubmit={submit} noValidate><div className="checkout-form"><fieldset><legend>Contact</legend><p>{user?.email}</p></fieldset>{addresses.data?.length?<fieldset><legend>Saved shipping addresses</legend><select value={selected} onChange={(event)=>setSelected(event.target.value)}><option value="new">Use a new address</option>{addresses.data.map((address)=><option key={address.id} value={address.id}>{address.label} · {address.line1}, {address.city}</option>)}</select></fieldset>:null}{(!addresses.data?.length||selected==='new')&&<AddressFields errors={errors}/>}<fieldset><legend>Billing address</legend><label className="checkbox"><input type="checkbox" checked={billingSame} onChange={(event)=>setBillingSame(event.target.checked)}/> Same as shipping</label>{!billingSame&&<AddressFields prefix="billing_"/>}</fieldset><fieldset><legend>Delivery</legend>{methods.data?.map((item)=><label className="checkbox" key={item.id}><input type="radio" name="delivery" checked={method===item.code} onChange={()=>setMethod(item.code)}/><span><strong>{item.name}</strong> · {item.estimated_days_min}–{item.estimated_days_max} days · {item.charge_paise?formatPrice(item.charge_paise/100):'Complimentary'}</span></label>)}</fieldset><fieldset><legend>Payment</legend><label className="checkbox"><input type="radio" name="payment" checked={selectedPayment==='cod'} onChange={()=>setPayment('cod')}/> Cash on Delivery</label>{online&&<label className="checkbox"><input type="radio" name="payment" checked={selectedPayment==='cashfree'} onChange={()=>setPayment('cashfree')}/> Pay online with Cashfree (sandbox)</label>}{selectedPayment==='cod'&&<p className="form-note">Pay when your order is delivered.</p>}{errors.phone&&selected!=='new'&&<p role="alert">{errors.phone}</p>}</fieldset></div><aside className="order-summary checkout-summary"><h2>Your edit</h2><DirectSeller identity={identity}/>{lines.map((line)=><div className="checkout-line" key={line.variant_id}>{line.image&&<img src={line.image} alt=""/>}<span>{line.name}<small>Qty {line.quantity}</small></span><strong>{formatPrice(line.unit_price_paise*line.quantity/100)}</strong></div>)}<dl><Money label="Subtotal" value={quote.data?.subtotal_paise}/>{Boolean(quote.data?.discount_paise)&&<Money label="Discount" value={-quote.data!.discount_paise}/>}<Money label="Shipping" value={quote.data?.shipping_paise}/>{Boolean(quote.data?.tax_paise)&&<Money label="Tax" value={quote.data!.tax_paise}/>}<Money label="Total" value={quote.data?.total_paise}/></dl><button className="button button--primary" disabled={create.isPending||quote.isFetching||!quote.data?.checkout_terms||Boolean(quote.data?.invalid_items)}>{create.isPending?'Confirming…':selectedPayment==='cashfree'?'Continue to payment':'Place COD order'}</button><small role="alert">{create.error?.message}</small></aside></form></div>
+  return <div className="page-shell checkout-page"><header><span>Secure checkout</span><h1>Checkout</h1><p>Stock, discounts, tax and delivery are recalculated by the server before confirmation.</p></header><form onSubmit={submit} onChange={event=>{
+    if(event.target instanceof HTMLInputElement&&['city','state','pincode'].includes(event.target.name)){
+      const name=event.target.name==='pincode'?'postal_code':event.target.name
+      const value=event.target.value.trim()
+      setEnteredDestination(previous=>({...previous,[name]:value}))
+    }
+  }} noValidate><div className="checkout-form"><fieldset><legend>Contact</legend><p>{user?.email}</p></fieldset>{addresses.data?.length?<fieldset><legend>Saved shipping addresses</legend><select value={selected} onChange={(event)=>setSelected(event.target.value)}><option value="new">Use a new address</option>{addresses.data.map((address)=><option key={address.id} value={address.id}>{address.label} · {address.line1}, {address.city}</option>)}</select></fieldset>:null}{(!addresses.data?.length||selected==='new')&&<AddressFields errors={errors}/>}<fieldset><legend>Billing address</legend><label className="checkbox"><input type="checkbox" checked={billingSame} onChange={(event)=>setBillingSame(event.target.checked)}/> Same as shipping</label>{!billingSame&&<AddressFields prefix="billing_"/>}</fieldset><fieldset><legend>Delivery</legend>{methods.data?.map((item)=><label className="checkbox" key={item.id}><input type="radio" name="delivery" checked={method===item.code} onChange={()=>setMethod(item.code)}/><span><strong>{item.name}</strong> · {item.estimated_days_min}–{item.estimated_days_max} days · {item.charge_paise?formatPrice(item.charge_paise/100):'Complimentary'}</span></label>)}{coverage.isFetching&&<p role="status">Checking local delivery…</p>}{coverage.data===false&&<p role="status">Delivery is unavailable for this city, state and PIN.</p>}{coverage.isError&&<p role="status">Delivery availability will be checked again before placing the order.</p>}</fieldset><fieldset><legend>Payment</legend>{cod.data===true&&<label className="checkbox"><input type="radio" name="payment" checked={selectedPayment==='cod'} onChange={()=>setPayment('cod')}/> Cash on Delivery</label>}{online&&<label className="checkbox"><input type="radio" name="payment" checked={selectedPayment==='cashfree'} onChange={()=>setPayment('cashfree')}/> Pay online with Cashfree (sandbox)</label>}{selectedPayment==='cod'&&<p className="form-note">Pay when your order is delivered.</p>}{!selectedPayment&&<p className="form-note">Payment is currently unavailable.</p>}{errors.phone&&selected!=='new'&&<p role="alert">{errors.phone}</p>}</fieldset></div><aside className="order-summary checkout-summary"><h2>Your edit</h2><DirectSeller identity={identity}/>{lines.map((line)=><div className="checkout-line" key={line.variant_id}>{line.image&&<img src={line.image} alt=""/>}<span>{line.name}<small>Qty {line.quantity}</small></span><strong>{formatPrice(line.unit_price_paise*line.quantity/100)}</strong></div>)}<dl><Money label="Subtotal" value={quote.data?.subtotal_paise}/>{Boolean(quote.data?.discount_paise)&&<Money label="Discount" value={-quote.data!.discount_paise}/>}<Money label="Shipping" value={quote.data?.shipping_paise}/>{Boolean(quote.data?.tax_paise)&&<Money label="Tax" value={quote.data!.tax_paise}/>}<Money label="Total" value={quote.data?.total_paise}/></dl><button className="button button--primary" disabled={!selectedPayment||coverage.isFetching||coverage.data===false||create.isPending||quote.isFetching||!quote.data?.checkout_terms||Boolean(quote.data?.invalid_items)}>{create.isPending?'Confirming…':selectedPayment==='cashfree'?'Continue to payment':'Place COD order'}</button><small role="alert">{create.error?.message}</small></aside></form></div>
 }
 type CheckoutAttempt = {key:string;id:string}
 function readAttempt(storageKey:string|null):CheckoutAttempt|null {

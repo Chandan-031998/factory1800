@@ -51,12 +51,15 @@ function ShippingMethodForm({method,busy,save}:{method:ShippingMethod;busy:boole
     const pins=new Set([...String(form.get('pins')??'').trim().split(/[\s,]+/).filter(Boolean),...cod])
     save({kind:'method',code:method.code,is_active:form.has('active'),
       charge_paise:Number(form.get('charge')),free_threshold_paise:threshold?Number(threshold):null,
+      estimated_days_min:Number(form.get('minimum_days')),estimated_days_max:Number(form.get('maximum_days')),
       pins:[...pins].map(pin=>({pin,cod_enabled:cod.has(pin)}))})
   }}>
     <h3 className="full">{method.name}</h3>
     <label className="admin-check full"><input name="active" type="checkbox" defaultChecked={method.is_active}/>Active method</label>
     <label className="admin-field">Shipping charge (paise)<input name="charge" type="number" min="0" defaultValue={method.charge_paise} required/></label>
     <label className="admin-field">Free shipping threshold (paise)<input name="threshold" type="number" min="0" defaultValue={method.free_threshold_paise??''}/></label>
+    <label className="admin-field">Minimum estimated delivery days<input name="minimum_days" type="number" min="0" max="60" required defaultValue={method.estimated_days_min}/></label>
+    <label className="admin-field">Maximum estimated delivery days<input name="maximum_days" type="number" min="0" max="60" required defaultValue={method.estimated_days_max}/></label>
     <label className="admin-field">Verified delivery PINs<textarea name="pins" rows={4} defaultValue={method.pins.map(rule=>rule.pin).join('\n')}/></label>
     <label className="admin-field">Verified COD PINs<textarea name="cod_pins" rows={4} defaultValue={method.pins.filter(rule=>rule.cod_enabled).map(rule=>rule.pin).join('\n')}/></label>
     <button className="admin-button" disabled={busy}>Save {method.name}</button>

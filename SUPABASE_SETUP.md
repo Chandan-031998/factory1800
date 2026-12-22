@@ -214,7 +214,7 @@ Phase 4 adds four migrations and two deployed Edge Functions:
 
 Before accepting orders, configure these `website_settings` from the admin settings workspace: `business_name`, `business_address`, `gst_number`, `invoice_prefix`, `tax_rate_basis_points`, `return_window_days`, and finally `cod_eligible=true`. Invoice generation refuses to invent missing legal or GST details.
 
-Razorpay and Shiprocket are interfaces only and deliberately throw a not-configured error. Do not expose either option until server-side verification, webhooks and operational reconciliation have been implemented. The `expire_abandoned_orders()` function is ready for future online-payment reservations; schedule it only when online payments are enabled.
+The storefront payment and shipping contracts are documented in the [Cashfree configuration guide](FACTORY1800_CASHFREE_CONFIGURATION_GUIDE.md) and the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md). Cashfree uses its established provider-backed reservation expiry and reconciliation path.
 
 ## Migration status for this repository
 

@@ -18,7 +18,7 @@ export type Admin=ReturnType<typeof clients>['admin']
 export type Provider=ReturnType<typeof cashfreeAdapter>
 
 export function value<T>(result:{data:T;error:{code?:string}|null}):T {
-  if(result.error)throw new CashfreeError(result.error.code==='42501'?403:result.error.code==='PT409'?409:400)
+  if(result.error)throw new CashfreeError(result.error.code==='42501'?403:result.error.code==='PT409'?409:result.error.code==='PT422'?422:400)
   return result.data
 }
 

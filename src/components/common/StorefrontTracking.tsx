@@ -10,13 +10,14 @@ function CourierLink({url}:{url:string|null}) {
   return href&&<a className="button button--outline" href={href} target="_blank" rel="noreferrer">Open courier tracking</a>
 }
 
-export function StorefrontTracking({tracking,status}:{tracking:Tracking;status:string}) {
+export function StorefrontTracking({tracking,status,paymentStatus}:{tracking:Tracking;status:string;paymentStatus?:string}) {
   const current=tracking.platform_stage??status
   const latestStep=steps.indexOf(status)
   const vendor=tracking.vendor_shipments?.filter((parcel,index,list)=>!parcel.tracking_number||
     list.findIndex(item=>item.tracking_number===parcel.tracking_number&&item.courier===parcel.courier)===index)
   return <>
     <p role="status">{fulfilmentLabel(current)}</p>
+    {paymentStatus&&<p>Payment · {paymentStatus==='paid'?'Paid':paymentStatus.replaceAll('_',' ')}</p>}
     <div className="tracking-timeline">{steps.map((step,index)=>{
       const recorded=tracking.history.find(entry=>entry.to_status===step)?.created_at
       return <div key={step}>{recorded||index<=latestStep?<CheckCircle2/>:<Circle/>}
@@ -31,7 +32,11 @@ export function StorefrontTracking({tracking,status}:{tracking:Tracking;status:s
     </div>)}
     {tracking.platform_packages?.map((parcel,index)=><div key={parcel.id} className="tracking-shipment">
       <h3>Package {index+1} · {fulfilmentLabel(parcel.status)}</h3>
-      <p>Staff-recorded tracking · {parcel.courier} · {parcel.tracking_number}</p>
+      <p>Staff-recorded tracking · {parcel.courier??'Delivery partner pending'} · {parcel.tracking_number??'Tracking pending'}</p>
+      {parcel.partner_reference&&<p>Partner reference {parcel.partner_reference}</p>}
+      {parcel.latest_update&&<p>{parcel.latest_update}</p>}
+      {parcel.updated_at&&<p>Last update {new Date(parcel.updated_at).toLocaleString('en-IN')}</p>}
+      {parcel.delivered_at&&<p>Delivered {new Date(parcel.delivered_at).toLocaleDateString('en-IN')}</p>}
       <ul>{parcel.items.map((item,itemIndex)=><li key={itemIndex}>{item.product}{item.variant&&` · ${item.variant}`} × {item.quantity}</li>)}</ul>
       {parcel.estimated&&<p>Estimated delivery {new Date(parcel.estimated).toLocaleDateString('en-IN')}</p>}
       <CourierLink url={parcel.tracking_url}/>

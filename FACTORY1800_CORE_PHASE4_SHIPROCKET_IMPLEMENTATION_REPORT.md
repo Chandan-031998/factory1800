@@ -1,5 +1,7 @@
 # Factory1800 core Phase 4 Shiprocket implementation
 
+> **Retired.** This document records the earlier provider implementation. The current launch uses the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md).
+
 Shiprocket is integrated into the existing platform fulfilment workspace. All provider capabilities default to off. Local fixtures exercise the API and database contracts. Actual Shiprocket and hosted Supabase acceptance are blocked.
 
 - **Checkout.** The Phase 2A quote remains the customer price. For eligible cart and PIN combinations, an optional Shiprocket check uses the configured estimated parcel weight. The existing approved shipping methods and PIN rules govern checkout. Admin then checks actual package measurements and available courier rates before requesting a booking.

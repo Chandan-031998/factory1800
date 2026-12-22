@@ -1,5 +1,7 @@
 # Factory1800 Shiprocket fulfilment contract
 
+> **Retired.** This document records the earlier provider implementation. The current launch uses the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md).
+
 ## Verified provider references
 
 All routes below are relative to `https://apiv2.shiprocket.in/v1/external`. Shiprocket describes this as its account API. Calls made with valid credentials can change account data. The documented token lasts 240 hours. Factory1800 caches it for up to nine days per Edge worker, shares concurrent renewal, retries an authenticated read once after a 401, and backs off locally on 429. [Shiprocket API documentation](https://apidocs.shiprocket.in/) [Authentication helpsheet](https://support.shiprocket.in/support/solutions/articles/43000337456-shiprocket-api-document-helpsheet)

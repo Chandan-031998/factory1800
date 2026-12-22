@@ -7,6 +7,7 @@ import { useAdmin } from '../../../context/AdminContext'
 import { hasAdminMfa } from '../../../lib/adminMfa'
 import { newRequestId } from '../../../lib/requestId'
 import { coreFulfilment } from '../../../services/coreFulfilment'
+import { localDelivery } from '../../../services/localDelivery'
 import { catalogVendors } from '../../../services/catalogVendors'
 import { adminDataService, type AdminRow } from '../../../services/adminData'
 import { VendorDialog, VendorTable } from './shared'
@@ -60,11 +61,16 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
       if(finance) void cases.refetch()
     },
   })
+  const deliveryPartners=useQuery({queryKey:['admin','local-return-partners',entry.id],
+    queryFn:()=>localDelivery.returnOptions(entry.id),enabled:finance&&showPickup&&Boolean(platform.data?.length),retry:false})
   const pickup=useMutation({
-    mutationFn:(form?:FormData)=>form
-      ? catalogVendors.returnPickup(entry.id,'schedule',String(form.get('carrier')),String(form.get('tracking')),
-        new Date(String(form.get('when'))).toISOString())
-      : catalogVendors.returnPickup(entry.id,'picked_up'),
+    mutationFn:(form?:FormData)=>{
+      if(!form)return catalogVendors.returnPickup(entry.id,'picked_up')
+      const pickupAt=new Date(String(form.get('when'))).toISOString()
+      const partner=String(form.get('partner')??'')
+      if(partner)return localDelivery.scheduleReturn(entry.id,partner,String(form.get('tracking')??''),pickupAt)
+      return catalogVendors.returnPickup(entry.id,'schedule',String(form.get('carrier')),String(form.get('tracking')),pickupAt)
+    },
     onSuccess:()=>{setShowPickup(false);setMessage('Return logistics updated.');refresh()},
   })
   const sign=useMutation({
@@ -118,10 +124,13 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
       {Boolean(entry.reverse_scheduled_at)&&<button type="button" className="admin-button" disabled={pickup.isPending} onClick={()=>pickup.mutate(undefined)}>Record collection</button>}
     </div>}
     {showPickup&&<form className="admin-form" onSubmit={event=>{event.preventDefault();pickup.mutate(new FormData(event.currentTarget))}}>
-      <label className="admin-field">Carrier<input name="carrier" required maxLength={120}/></label>
-      <label className="admin-field">Tracking reference<input name="tracking" required maxLength={160}/></label>
+      {deliveryPartners.error&&<p role="alert">{deliveryPartners.error.message}</p>}
+      {deliveryPartners.data?.length?<label className="admin-field">Delivery partner<select name="partner" required>
+        <option value="">Select partner</option>{deliveryPartners.data.map(partner=><option key={partner.id} value={partner.id}>{partner.name}</option>)}
+      </select></label>:<label className="admin-field">Pickup partner<input name="carrier" required maxLength={120}/></label>}
+      <label className="admin-field">Tracking reference<input name="tracking" required={!deliveryPartners.data?.length} maxLength={160}/></label>
       <label className="admin-field">Pickup time<input name="when" type="datetime-local" required/></label>
-      <button className="admin-button primary" disabled={pickup.isPending}>Save return pickup</button>
+      <button className="admin-button primary" disabled={pickup.isPending||deliveryPartners.isFetching}>Save return pickup</button>
     </form>}
     {refundable&&orderMethod.error&&<p role="alert">{orderMethod.error.message}</p>}
     {refundable&&orderMethod.data==='cashfree'&&<p><Link to="/admin/payments">Request a refund in Customer payments</Link> · Return ID <code>{entry.id}</code></p>}

@@ -32,6 +32,8 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
     const endpoint=pathname.split('/').at(-1)
     let body:unknown=[]
     if(pathname.endsWith('/auth/v1/user'))body=user
+    else if(endpoint==='core_storefront_cod_enabled')body=false
+    else if(endpoint==='core_delivery_checkout')body=true
     else if(endpoint==='search_catalog')body={total:1,items:[product]}
     else if(endpoint==='carts')body={id:id(905)}
     else if(endpoint==='cart_items'&&route.request().method()==='GET')body=[{variant_id:id(903),quantity:1}]
@@ -61,7 +63,7 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
   await page.getByLabel('City').fill('Mysuru')
   await page.getByLabel('State').fill('Karnataka')
   await page.getByLabel('PIN code').fill('570001')
-  await expect(page.getByRole('radio',{name:'Cash on Delivery'})).toBeChecked()
+  await expect(page.getByRole('radio',{name:'Cash on Delivery'})).toHaveCount(0)
   await page.getByRole('radio',{name:'Pay online with Cashfree (sandbox)'}).check()
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await page.getByRole('button',{name:'Continue to payment'}).click()
