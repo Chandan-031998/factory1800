@@ -11,15 +11,31 @@ values(pg_temp.uid(751),'LP2 alternate partner','Synthetic contact','9876543210'
 insert into public.core_logistics_applications(user_id,email,partner_id,status,profile)
 select u.id,u.email,case when u.id=pg_temp.uid(10) then pg_temp.v('partner')::uuid else pg_temp.uid(751) end,'approved','{}'
 from auth.users u where u.id in(pg_temp.uid(10),pg_temp.uid(11));
-insert into public.core_lp2_enrolled_partners(partner_id) values(pg_temp.v('partner')::uuid),(pg_temp.uid(751));
 update public.core_logistics_preferences set require_handover_evidence=false where singleton;
 set role authenticated;
+select pg_temp.actor(12);
+select pg_temp.denied($$select public.core_logistics_portal_rollout(desired=>true)$$,'42501');
+select pg_temp.actor(10,'aal2');
+select pg_temp.denied($$select public.core_logistics_portal_rollout(pg_temp.v('partner')::uuid,true)$$,'42501');
+select pg_temp.actor(12,'aal2');
+select pg_temp.ok(public.core_logistics_portal_rollout(pg_temp.v('partner')::uuid) @>
+  '{"pilot_enabled":false,"partner_enrolled":false,"partner_eligible":true}','an approved active partner can be enrolled in Admin');
+select pg_temp.denied($$select public.core_logistics_portal_rollout(pg_temp.uid(999),true)$$,'PT409');
+select pg_temp.ok(public.core_logistics_portal_rollout(pg_temp.v('partner')::uuid,true) @>
+  '{"pilot_enabled":false,"partner_enrolled":true}','Admin can enroll a partner while the pilot stays off');
+select public.core_logistics_portal_rollout(pg_temp.v('partner')::uuid,true);
 select pg_temp.actor(10,'aal2');
 select pg_temp.ok(not public.core_lp2_access(),'operational rollout defaults to disabled even for an approved and enrolled partner');
 select pg_temp.denied($$select public.core_lp2_shipments()$$,'42501');
-reset role;
-update public.core_lp2_settings set enabled=true where singleton;
-set role authenticated;
+select pg_temp.actor(12,'aal2');
+select pg_temp.ok(public.core_logistics_portal_rollout(desired=>true) @>
+  '{"pilot_enabled":true}','Admin can enable the portal pilot');
+select pg_temp.actor(11,'aal2');
+select pg_temp.ok(not public.core_lp2_access(),'an approved partner cannot operate until enrolled');
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_portal_rollout(pg_temp.uid(751),true);
+select pg_temp.actor(10,'aal2');
+select pg_temp.ok(public.core_lp2_access(),'enrolled partner with MFA sees operational pages');
 select pg_temp.actor(10);
 select pg_temp.denied($$select public.core_lp2_shipments()$$,'42501');
 select pg_temp.actor(12,'aal2');
@@ -214,3 +230,19 @@ select pg_temp.ok(public.core_lp2_shipments(queue=>'completed',target=>pg_temp.a
   and public.core_lp2_shipments(queue=>'completed',target=>pg_temp.assignment(3))#>'{rows,0,recipient}'='null'::jsonb,
   'voided parcels remain visible in redacted partner history and cannot be accepted');
 reset role;
+begin;
+set local role authenticated;
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_portal_rollout(pg_temp.v('partner')::uuid,false);
+select pg_temp.actor(10,'aal2');
+select pg_temp.ok(not public.core_lp2_access(),'removing enrollment revokes portal access');
+select pg_temp.actor(11,'aal2');
+select pg_temp.ok(public.core_lp2_access(),'removing enrollment does not revoke access for another partner');
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_portal_rollout(desired=>false);
+select pg_temp.actor(11,'aal2');
+select pg_temp.ok(not public.core_lp2_access(),'disabling the pilot revokes access for enrolled partners');
+reset role;
+select pg_temp.ok((select count(*) = 2 from public.audit_logs where action = 'logistics_portal_enrollment'
+  and record_id = pg_temp.v('partner')),'enrollment and removal are audited without duplicating retries');
+rollback;

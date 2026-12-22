@@ -10,6 +10,7 @@ import { formatPrice } from '../../lib/format'
 import { localDelivery, type DeliveryPartner } from '../../services/localDelivery'
 import type { Json } from '../../types/database.types'
 import { LogisticsPortalReview, LogisticsPortalInvite } from './LogisticsPortalReview'
+import { LogisticsPortalAccess } from './LogisticsPortalAccess'
 import { LogisticsPartnerDocuments } from './LogisticsPartnerDocuments'
 import { AdminPagination } from '../../components/admin/AdminPagination'
 
@@ -33,6 +34,7 @@ export function DeliveryPartners(){
   const [page,setPage]=useState(1)
   const [selected,setSelected]=useState<DeliveryPartner|'new'|null>(null)
   const client=useQueryClient()
+  const refreshPortalAccess=()=>client.invalidateQueries({queryKey:['admin','logistics-portal-rollout']})
   const query=useQuery({queryKey:[...key,search,status,page],queryFn:()=>localDelivery.list(search,status,page),enabled,retry:false})
   const holds=useQuery({queryKey:['admin','historical-delivery-holds'],queryFn:localDelivery.holds,enabled:enabled&&isAdmin,retry:false})
   const save=useMutation({mutationFn:({base,kind,profile}:{base:Json;kind:string;profile:Json})=>
@@ -41,13 +43,14 @@ export function DeliveryPartners(){
     void client.invalidateQueries({queryKey:key})
     void client.invalidateQueries({queryKey:['admin','delivery-partner-options']})
     void client.invalidateQueries({queryKey:['admin','logistics-config']})
+    void refreshPortalAccess()
   }})
   const stateChange=useMutation({mutationFn:async({partner,action}:{partner:DeliveryPartner;action:'suspend'|'resume'|'deactivate'})=>
     {
       if(action==='deactivate')await localDelivery.save({id:partner.id,updated_at:partner.updated_at,action})
       else await logistics.config(action,{id:partner.id,version:partner.updated_at})
     },
-    onSuccess:()=>{setSelected(null);void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['admin','delivery-partner-options']})},
+    onSuccess:()=>{setSelected(null);void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['admin','delivery-partner-options']});void refreshPortalAccess()},
   })
   if(!enabled)return null
   return <section className="admin-panel" id="delivery-partners">
@@ -82,6 +85,7 @@ export function DeliveryPartners(){
       partner={selected==='new'?null:selected} busy={save.isPending||stateChange.isPending} submit={values=>save.mutate(values)}
       changeState={(partner,action)=>stateChange.mutate({partner,action})}
       close={()=>setSelected(null)}/>}
+    {isAdmin&&<LogisticsPortalAccess partner={selected==='new'?null:selected}/>}
     {selected&&selected!=='new'&&<>
       <LogisticsPartnerDocuments key={selected.id} partner={selected.id}/>
       <LogisticsPortalInvite key={selected.id} partner={selected.id} email={selected.email}/>

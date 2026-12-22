@@ -32,7 +32,8 @@ export function LogisticsPortalReview() {
   const detail=useQuery({queryKey:[...key,'detail',selected],queryFn:()=>review<RecordDetail>('detail',selected),enabled:open&&!!selected})
   const save=useMutation({mutationFn:(status:string)=>review('status',selected,{status,version:detail.data?.updated_at??null}),
     onSuccess:async()=>{
-      await Promise.all([client.invalidateQueries({queryKey:key}),client.invalidateQueries({queryKey:['admin','delivery-partners']})])
+      await Promise.all([client.invalidateQueries({queryKey:key}),client.invalidateQueries({queryKey:['admin','delivery-partners']}),
+        client.invalidateQueries({queryKey:['admin','logistics-portal-rollout']})])
     }})
   const sign=useMutation({mutationFn:(path:string)=>storageService.signedUrl('logistics-applications',path)})
   const error=list.error??detail.error??save.error??sign.error
