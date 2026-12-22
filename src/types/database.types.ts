@@ -94,6 +94,7 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      core_lp4_admin_performance: { Args: {from_day?:string;to_day?:string;partner?:string}; Returns:Json }
       core_lp3_admin_cases: { Args: {kind:string;target?:string;page?:number;status?:string}; Returns:Json }
       core_lp3_action: { Args: {target:string;kind:string;operation:string;action:string;version:number;details?:Json}; Returns:Json }
       core_lp2_admin_history: { Args: { target:string }; Returns:Json }

@@ -53,7 +53,12 @@ export function rupeesToPaise(input:FormDataEntryValue|null,signed=false) {
   return text.startsWith('-')?-absolute:absolute
 }
 
+export type LogisticsPerformance={partner:string;delivered:number;returned:number;average_delivery_seconds:number|null;timed_deliveries:number}
+
 export const logistics={
+  async performance(from_day?:string,to_day?:string,partner?:string) {
+    return result<LogisticsPerformance[]>(await requireSupabase().rpc('core_lp4_admin_performance',{from_day,to_day,partner}))
+  },
   async assignmentHistory(shipment:string) {
     return result<PartnerAssignmentHistory[]>(await requireSupabase().rpc('core_lp2_admin_history',{target:shipment}))
   },

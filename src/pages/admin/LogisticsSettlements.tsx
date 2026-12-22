@@ -8,6 +8,8 @@ import type {Json} from '../../types/database.types'
 
 const transitions:Record<string,string[]> = {pending:['under_review','disputed'],under_review:['approved','disputed'],disputed:['under_review']}
 const display=(status:string)=>status.replaceAll('_',' ')
+const approvedStatuses=new Set(['approved','partially_paid','paid'])
+const paymentMethods=[['bank_transfer','Bank transfer'],['upi','UPI'],['cheque','Cheque'],['other','Other recorded method']]
 
 export function LogisticsSettlements() {
   const [params]=useSearchParams()
@@ -40,8 +42,12 @@ export function LogisticsSettlements() {
     {data.isPending&&<p role="status">Loading settlements…</p>}
     <div className="admin-actions">
       <button type="button" className="admin-button" disabled={!rows.length} onClick={()=>downloadAdminCsv('partner-settlements.csv',
-        ['Partner','Reference','Status','From','To','Payable (paise)','Paid (paise)','Balance (paise)'],
-        rows.map(row=>[row.partner,row.reference,row.status,row.period_from,row.period_to,row.total_paise,row.paid_paise,row.total_paise-row.paid_paise]))}>Download CSV</button>
+        ['Partner','Reference','Status','From','To','Proposed (paise)','Approved (paise)','Paid (paise)','Outstanding (paise)'],
+        rows.map(row=>{
+          const approved=approvedStatuses.has(row.status)
+          return [row.partner,row.reference,row.status,row.period_from,row.period_to,approved?null:row.total_paise,
+            approved?row.total_paise:null,approved?row.paid_paise:null,approved?row.total_paise-row.paid_paise:null]
+        }))}>Download CSV</button>
       <button type="button" className="admin-button" onClick={()=>window.print()}>Print settlements</button>
     </div>
     <form className="admin-form admin-assignment-card" onSubmit={create}>
@@ -70,21 +76,26 @@ export function LogisticsSettlements() {
 }
 
 function SettlementCard({row,busy,send}:{row:Settlement;busy:boolean;send:(action:string,details:Json)=>void}) {
+  const approved=approvedStatuses.has(row.status)
   return <details className="admin-assignment-card">
-    <summary>{row.partner} · {row.reference} · {display(row.status)} · {formatPrice((row.total_paise-row.paid_paise)/100)} outstanding</summary>
+    <summary>{row.partner} · {row.reference} · {display(row.status)} · {approved?
+      `${formatPrice((row.total_paise-row.paid_paise)/100)} outstanding`:'Awaiting approval'}</summary>
     <p>{row.period_from} – {row.period_to} · {row.cycle}</p>
-    <p>{formatPrice(row.total_paise/100)} payable · {formatPrice(row.paid_paise/100)} paid</p>
+    <p>{formatPrice(row.total_paise/100)} {approved?`approved · ${formatPrice(row.paid_paise/100)} paid`:'proposed'}</p>
     {!!row.payments?.length&&<ul>{row.payments.map(payment=><li key={payment.reference}>{payment.reference} · {formatPrice(payment.amount_paise/100)}</li>)}</ul>}
     <div className="admin-actions">{transitions[row.status]?.map(status=><button key={status} type="button" className="admin-button"
       disabled={busy} onClick={()=>{if(window.confirm(`Change settlement to ${display(status)}?`))send('status',{id:row.id,status})}}>{display(status)}</button>)}</div>
     {['approved','partially_paid'].includes(row.status)&&<form className="admin-form" onSubmit={event=>{
       event.preventDefault()
       const form=new FormData(event.currentTarget)
-      if(window.confirm('Record this completed bank payment?'))send('payment',{id:row.id,amount_paise:rupeesToPaise(form.get('amount')),
-        bank_reference:String(form.get('bank_reference'))})
+      if(window.confirm('Record this completed payment?'))send('payment',{id:row.id,amount_paise:rupeesToPaise(form.get('amount')),
+        bank_reference:String(form.get('bank_reference')),method:String(form.get('method'))})
     }}>
       <label className="admin-field">Paid amount (₹)<input name="amount" type="number" min=".01" max="21474836.47" step=".01" required/></label>
-      <label className="admin-field">Bank transaction reference<input name="bank_reference" required minLength={2} maxLength={160}/></label>
+      <label className="admin-field">Payment method<select name="method" required>
+        {paymentMethods.map(([value,text])=><option key={value} value={value}>{text}</option>)}
+      </select></label>
+      <label className="admin-field">Payment reference<input name="bank_reference" required minLength={2} maxLength={160}/></label>
       <button className="admin-button primary" disabled={busy}>Record payment</button>
     </form>}
   </details>

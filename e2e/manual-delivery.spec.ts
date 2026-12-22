@@ -287,3 +287,37 @@ test('Admin reviews an LP1 application and creates an invitation for an existing
   await expect(page.getByLabel('Invitation link for the verified email')).toHaveValue(new RegExp(`/register\\?invite=${id(73)}$`))
   expect(operations).toEqual(['under_review','approved','invite'])
 })
+
+test('Admin records the payment method in the existing logistics settlement ledger',async({page})=>{
+  const user=await session(page,true)
+  const statement=id(383)
+  let paid=false
+  page.on('dialog',dialog=>void dialog.accept())
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['orders.manage']
+    if(endpoint==='core_logistics_read')data={rows:[],count:0,partners:[partner],cities:[]}
+    if(endpoint==='core_logistics_finance'){
+      const args=route.request().postDataJSON()
+      if(args.action==='payment'){
+        expect(args.details).toEqual({id:statement,amount_paise:12500,bank_reference:'BANK-METHOD-FIXTURE',method:'upi'})
+        paid=true
+        data={id:statement}
+      }else data={pending:1,batches:[{id:statement,partner:partner.name,partner_id:partner.id,reference:'F18-TEST-STATEMENT',
+        period_from:'2026-12-01',period_to:'2026-12-21',cycle:'weekly',status:paid?'partially_paid':'approved',
+        total_paise:46000,paid_paise:paid?12500:0,payments:paid?[{reference:'BANK-METHOD-FIXTURE',amount_paise:12500}]:[]}]}
+    }
+    await route.fulfill({json:data})
+  })
+  await page.goto('/admin/logistics/settlements')
+  await page.getByText(/F18-TEST-STATEMENT.*approved.*outstanding/).click()
+  await page.getByLabel('Paid amount').fill('125')
+  await page.getByRole('combobox',{name:'Payment method'}).selectOption('upi')
+  await page.getByLabel('Payment reference').fill('BANK-METHOD-FIXTURE')
+  await page.getByRole('button',{name:'Record payment'}).click()
+  await expect(page.getByText(/F18-TEST-STATEMENT.*partially paid.*outstanding/)).toBeVisible()
+  await expect(page.getByText(/BANK-METHOD-FIXTURE/)).toBeVisible()
+})

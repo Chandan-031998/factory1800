@@ -6,7 +6,7 @@ import {allPages,downloadAdminCsv} from '../../lib/adminTable'
 import {formatPrice} from '../../lib/format'
 import {logisticsOrderPath,logisticsRoot,logisticsSections,type LogisticsSection} from '../../lib/logisticsRoutes'
 import {fulfilmentLabel} from '../../services/coreFulfilment'
-import {logistics,type LogisticsFilters,type LogisticsResult,type LogisticsRow} from '../../services/logistics'
+import {logistics,type LogisticsFilters,type LogisticsResult,type LogisticsRow,type LogisticsPerformance} from '../../services/logistics'
 import {useAdmin} from '../../context/AdminContext'
 import {CoreShippingSettings} from './CoreShippingSettings'
 import {DeliveryPartners} from './DeliveryPartners'
@@ -63,13 +63,15 @@ function LogisticsQueue({section,queue}:{section:LogisticsSection;queue:Logistic
   const records=useQuery({queryKey:['admin','logistics',args],queryFn:()=>logistics.read(args),refetchInterval:20_000})
   const finances=useQuery({queryKey:['admin','logistics-finance'],queryFn:()=>logistics.finance(),
     enabled:isAdmin&&section==='overview',refetchInterval:20_000})
+  const performance=useQuery({queryKey:['admin','logistics-performance',filters.from_day,filters.to_day,filters.partner],
+    queryFn:()=>logistics.performance(filters.from_day,filters.to_day,filters.partner),enabled:section==='overview',refetchInterval:20_000})
   const exportRows=useMutation({mutationFn:()=>allPages(p=>logistics.read({...args,page:p})),onSuccess:rows=>
     downloadAdminCsv(`logistics-${section}.csv`,['Shipment','Order','Customer','City','State','PIN','Partner','External reference','Status','Partner response','Pickup acknowledgement',
       'Expected delivery','Customer shipping (order total, paise)','Partner charge (parcel, paise)','Packaging (paise)','Activity'],
       rows.map(row=>[row.tracking_number,row.order_number,row.customer,row.city,row.state,row.pin,row.partner,row.partner_reference,
         label(row.milestone),row.assignment_response,row.pickup_acknowledged_at,row.estimated_delivery_date,row.shipping_paise,row.charge_paise,row.packaging_paise,row.activity_at]))})
   const update=(key:keyof LogisticsFilters,value:string)=>{setFilters(current=>({...current,[key]:value||undefined}));setPage(1)}
-  const error=records.error??exportRows.error??finances.error
+  const error=records.error??exportRows.error??finances.error??performance.error
   return <>
     <div className="admin-toolbar">
       {section==='reports'&&<label>Report <select value={report} onChange={e=>{
@@ -107,7 +109,7 @@ function LogisticsQueue({section,queue}:{section:LogisticsSection;queue:Logistic
       {isAdmin&&<Link to={`${logisticsRoot}/settlements`}>Partner settlement report</Link>}</div>}
     {error&&<p className="admin-error" role="alert">{error.message}</p>}
     {records.isPending&&<p role="status">Loading logistics records…</p>}
-    {records.data&&(section==='overview'?<Overview result={records.data} pending={finances.data?.pending}/>:<>
+    {records.data&&(section==='overview'?<Overview result={records.data} pending={finances.data?.pending} performance={performance.data??[]}/>:<>
       {records.data.rows.length?<ShipmentTable rows={records.data.rows}/>:<p>No matching shipment records.</p>}
       <AdminPagination page={page} count={records.data.count} change={setPage}/>
     </>)}
@@ -133,7 +135,7 @@ function ShipmentTable({rows}:{rows:LogisticsRow[]}) {
   </table></div>
 }
 
-function Overview({result,pending}:{result:LogisticsResult;pending?:number}) {
+function Overview({result,pending,performance}:{result:LogisticsResult;pending?:number;performance:LogisticsPerformance[]}) {
   const {metrics:values,charts}=result
   return <>
     <dl className="admin-panel admin-form">
@@ -149,14 +151,16 @@ function Overview({result,pending}:{result:LogisticsResult;pending?:number}) {
       <Chart title="Monthly shipment volume" values={charts.month} chronological/>
       <Chart title="Outbound logistics expenses by month" values={charts.expenses} currency chronological/>
       <section className="admin-panel"><h2>Delivery partner performance</h2>
-        {!charts.partners.length&&<p>No shipments match these filters.</p>}
-        {charts.partners.map(partner=>{
-          const outcomes=partner.delivered+partner.unsuccessful
-          const pct=outcomes?Math.round(partner.delivered*100/outcomes):null
-          return <div key={partner.partner_id??partner.name}>
-            <p>{partner.name} · {partner.delivered} delivered of {partner.total} shipments
-              {pct!==null&&` · ${pct}% of recorded outcomes successful`}</p>
-            {pct!==null&&<meter min={0} max={100} value={pct} aria-label={`${partner.name} delivery success rate`}/>}
+        <p>Success is based on verified deliveries and warehouse-confirmed returns to origin for the date and partner filters.</p>
+        {!performance.length&&<p>No verified outcomes match these filters.</p>}
+        {performance.map((entry,index)=>{
+          const outcomes=entry.delivered+entry.returned
+          const pct=Math.round(entry.delivered*100/outcomes)
+          return <div key={`${entry.partner}-${index}`}>
+            <p>{entry.partner} · {entry.delivered} delivered · {entry.returned} returned · {pct}% successful</p>
+            <meter min={0} max={100} value={pct} aria-label={`${entry.partner} delivery success rate`}/>
+            {entry.average_delivery_seconds!==null&&<p>Average delivery time {Math.round(entry.average_delivery_seconds/60)} min
+              {' '}across {entry.timed_deliveries} timed deliveries</p>}
           </div>
         })}
       </section>
