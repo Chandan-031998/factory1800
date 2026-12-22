@@ -2,8 +2,8 @@
 
 ## Configure delivery
 
-1. In **Admin Settings → Delivery partners**, create an active partner with its service city and state, serviceable PINs, operational contact, type, expected days and charge. The office address and internal remarks are staff-only. Save another entry for a partner serving a different city.
-2. In **Shipping and platform pilot**, configure the active shipping method, its customer charge, free-shipping threshold, ETA and authorized delivery PINs. Ensure the eligible Cashfree assortment uses the existing platform-product approval rules. For the prepaid launch, leave **Allow Cash on Delivery at checkout** off.
+1. In **Admin → Logistics & Shipments → Delivery Partners**, create an active partner with its service city and state, serviceable PINs, operational contact, type, expected days and charge. The office address and internal remarks are staff-only. Save another entry for a partner serving a different city.
+2. In **Logistics & Shipments → Shipping Rates**, configure the active shipping method, its customer charge, free-shipping threshold, ETA and authorized delivery PINs. Ensure the eligible Cashfree assortment uses the existing platform-product approval rules. For the prepaid launch, leave **Allow Cash on Delivery at checkout** off.
 3. Open Checkout with a synthetic buyer. Use the configured city, state and PIN together. Destination names are matched case-insensitively after trimming. A PIN must appear in the shipping method and in at least one active partner covering the destination. There is no India-wide default. Partner charges are an internal expense separate from the accepted shipping quote.
 
 ## Fulfil an order

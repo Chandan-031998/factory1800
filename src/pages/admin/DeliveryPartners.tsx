@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom'
+import { logisticsRoot } from '../../lib/logisticsRoutes'
+import { logistics } from '../../services/logistics'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAdmin } from '../../context/AdminContext'
@@ -6,9 +9,20 @@ import { hasAdminMfa } from '../../lib/adminMfa'
 import { formatPrice } from '../../lib/format'
 import { localDelivery, type DeliveryPartner } from '../../services/localDelivery'
 import type { Json } from '../../types/database.types'
+import { LogisticsPartnerDocuments } from './LogisticsPartnerDocuments'
 import { AdminPagination } from '../../components/admin/AdminPagination'
 
 const key=['admin','delivery-partners']
+const kinds={individual:'Individual delivery executive',agency:'Local delivery agency',courier:'External courier company',
+  intercity:'Intercity transportation partner',own:'Factory1800 own delivery executive'}
+const profileFields=[
+  ['alternate_phone','Alternate mobile'],['areas','Service areas'],['pickups','Supported pickup locations'],
+  ['working_days','Working days'],['pickup_hours','Pickup timings'],['maximum_weight','Maximum parcel weight (g)'],
+  ['capacity','Daily delivery capacity'],['per_km','Per-kilometre charge (₹)'],['weight_rate','Weight-based partner charge (₹)'],
+  ['return_rate','Return delivery charge (₹)'],['failure_rate','Failed delivery charge (₹)'],['additional','Additional charges'],
+  ['cycle','Settlement frequency'],['registration','Business registration reference'],['gst','GSTIN'],['agreement','Partner agreement reference'],
+  ['beneficiary','Payment beneficiary'],['bank_account','Bank account'],['ifsc','IFSC'],
+] as const
 export function DeliveryPartners(){
   const {can,isAdmin}=useAdmin()
   const {session}=useAuth()
@@ -20,11 +34,20 @@ export function DeliveryPartners(){
   const client=useQueryClient()
   const query=useQuery({queryKey:[...key,search,status,page],queryFn:()=>localDelivery.list(search,status,page),enabled,retry:false})
   const holds=useQuery({queryKey:['admin','historical-delivery-holds'],queryFn:localDelivery.holds,enabled:enabled&&isAdmin,retry:false})
-  const save=useMutation({mutationFn:(change:Json)=>localDelivery.save(change),onSuccess:partner=>{
+  const save=useMutation({mutationFn:({base,kind,profile}:{base:Json;kind:string;profile:Json})=>
+    logistics.config<DeliveryPartner>('partner_save',{base,kind,profile}),onSuccess:partner=>{
     setSelected(partner)
     void client.invalidateQueries({queryKey:key})
     void client.invalidateQueries({queryKey:['admin','delivery-partner-options']})
+    void client.invalidateQueries({queryKey:['admin','logistics-config']})
   }})
+  const stateChange=useMutation({mutationFn:async({partner,action}:{partner:DeliveryPartner;action:'suspend'|'resume'|'deactivate'})=>
+    {
+      if(action==='deactivate')await localDelivery.save({id:partner.id,updated_at:partner.updated_at,action})
+      else await logistics.config(action,{id:partner.id,version:partner.updated_at})
+    },
+    onSuccess:()=>{setSelected(null);void client.invalidateQueries({queryKey:key});void client.invalidateQueries({queryKey:['admin','delivery-partner-options']})},
+  })
   if(!enabled)return null
   return <section className="admin-panel" id="delivery-partners">
     <header><h2>Delivery partners</h2></header>
@@ -39,7 +62,7 @@ export function DeliveryPartners(){
       </select></label>
       <button type="button" className="admin-button primary" onClick={()=>{setSelected('new');save.reset()}}>Add delivery partner</button>
     </div>
-    {(query.error??save.error)&&<p role="alert" className="admin-error">{(query.error??save.error)?.message}</p>}
+    {(query.error??save.error??stateChange.error)&&<p role="alert" className="admin-error">{(query.error??save.error??stateChange.error)?.message}</p>}
     {query.isPending&&<p role="status">Loading delivery partners…</p>}
     {save.isSuccess&&<p role="status">Delivery partner saved.</p>}
     {query.data&&<>
@@ -48,31 +71,48 @@ export function DeliveryPartners(){
           <tbody>{query.data.rows.map(partner=><tr key={partner.id}>
             <td><button type="button" className="admin-button" onClick={()=>{setSelected(partner);save.reset()}}>{partner.name}</button></td>
             <td>{partner.city}, {partner.state} · {partner.pins.length} PINs</td><td>{formatPrice(partner.charge_paise/100)}</td>
-            <td>{partner.active?'Active':'Inactive'}</td>
+            <td>{partner.suspended_at?'Suspended':partner.active?'Active':'Inactive'}</td>
           </tr>)}</tbody>
         </table>
       </div>}
       <AdminPagination page={page} count={query.data.count} change={setPage} size={25}/>
     </>}
     {selected&&<PartnerEditor key={selected==='new'?'new':selected.id+selected.updated_at}
-      partner={selected==='new'?null:selected} busy={save.isPending} submit={values=>save.mutate(values)}
+      partner={selected==='new'?null:selected} busy={save.isPending||stateChange.isPending} submit={values=>save.mutate(values)}
+      changeState={(partner,action)=>stateChange.mutate({partner,action})}
       close={()=>setSelected(null)}/>}
+    {selected&&selected!=='new'&&<LogisticsPartnerDocuments key={selected.id} partner={selected.id}/>}
   </section>
 }
-function PartnerEditor({partner,busy,submit,close}:{partner:DeliveryPartner|null;busy:boolean;submit:(change:Json)=>void;close:()=>void}){
+function PartnerEditor({partner,busy,submit,close,changeState}:{partner:DeliveryPartner|null;busy:boolean;
+  submit:(change:{base:Json;kind:string;profile:Json})=>void;close:()=>void;
+  changeState:(partner:DeliveryPartner,action:'suspend'|'resume'|'deactivate')=>void}) {
+  const profile=useQuery({queryKey:['admin','logistics-config','profile',partner?.id,partner?.updated_at],
+    queryFn:()=>logistics.config<Record<string,string>>('profile',{id:partner!.id}),enabled:Boolean(partner)})
+  if(partner&&profile.isPending)return <p role="status">Loading partner details…</p>
+  if(profile.error)return <p role="alert" className="admin-error">{profile.error.message}</p>
   return <form className="admin-form admin-assignment-card" onSubmit={event=>{
     event.preventDefault()
     const fields=new FormData(event.currentTarget)
     const field=(name:string)=>String(fields.get(name)??'').trim()
-    submit({id:partner?.id??null,updated_at:partner?.updated_at??null,name:field('name'),contact_person:field('contact_person'),
+    submit({base:{id:partner?.id??null,updated_at:partner?.updated_at??null,name:field('name'),contact_person:field('contact_person'),
       phone:field('phone'),email:field('email'),office_address:field('office_address'),city:field('city'),state:field('state'),
       pins:field('pins').split(/[\s,]+/).filter(Boolean),delivery_type:field('delivery_type'),
       charge_paise:Number(field('charge_paise')),days_min:Number(field('days_min')),days_max:Number(field('days_max')),
-      tracking_website:field('tracking_website'),active:fields.has('active'),remarks:field('remarks')})
+      tracking_website:field('tracking_website'),active:fields.has('active'),remarks:field('remarks')},kind:field('partner_kind'),
+      profile:Object.fromEntries(profileFields.map(([name])=>[name,field(name)]))})
   }}>
     <h3 className="full">{partner?'Delivery partner details':'New delivery partner'}</h3>
     {partner&&<p className="full">ID {partner.id} · Created {new Date(partner.created_at).toLocaleDateString('en-IN')}
       {' · '}Updated {new Date(partner.updated_at).toLocaleString('en-IN')}</p>}
+    {partner&&<div className="admin-actions full">
+      <Link to={`${logisticsRoot}/shipments?partner=${partner.id}`}>Assigned shipments</Link>
+      <Link to={`${logisticsRoot}/overview?partner=${partner.id}`}>Partner performance</Link>
+      <Link to={`${logisticsRoot}/settlements?partner=${partner.id}`}>Settlement history</Link>
+    </div>}
+    <label className="admin-field">Partner type<select name="partner_kind" defaultValue={partner?.partner_kind??'agency'}>
+      {Object.entries(kinds).map(([code,label])=><option key={code} value={code}>{label}</option>)}
+    </select></label>
     {([
       ['name','Partner name','text',120,true],['contact_person','Contact person','text',120,true],
       ['phone','Phone','tel',24,true],['email','Email','email',254,false],
@@ -89,13 +129,22 @@ function PartnerEditor({partner,busy,submit,close}:{partner:DeliveryPartner|null
     <label className="admin-field">Minimum delivery days<input name="days_min" type="number" min="0" max="60" required defaultValue={partner?.days_min??1}/></label>
     <label className="admin-field">Maximum delivery days<input name="days_max" type="number" min="0" max="60" required defaultValue={partner?.days_max??3}/></label>
     <label className="admin-field full">Internal remarks<textarea name="remarks" maxLength={2000} defaultValue={partner?.remarks}/></label>
-    <label className="admin-check full"><input name="active" type="checkbox" defaultChecked={partner?.active??true}/>Active for new shipments</label>
+    <label className="admin-check full"><input name="active" type="checkbox" defaultChecked={partner?.active??true} disabled={Boolean(partner?.suspended_at)}/>Active for new shipments</label>
+    <details className="full"><summary>Operations, commercial and finance details</summary>
+      <div className="admin-form">{profileFields.map(([name,label])=><label key={name} className="admin-field">{label}
+        <input name={name} maxLength={240} defaultValue={profile.data?.[name]??''}/>
+      </label>)}</div>
+    </details>
     <div className="admin-actions full">
       <button className="admin-button primary" disabled={busy}>Save delivery partner</button>
       {partner?.active&&<button className="admin-button" type="button" disabled={busy} onClick={()=>{
         if(window.confirm('Deactivate this partner for new orders and shipment assignments?'))
-          submit({id:partner.id,updated_at:partner.updated_at,action:'deactivate'})
+          changeState(partner,'deactivate')
       }}>Deactivate partner</button>}
+      {partner&&<button className="admin-button" type="button" disabled={busy} onClick={()=>{
+        if(window.confirm(partner.suspended_at?'Lift this partner’s suspension?':'Suspend this partner for new shipments?'))
+          changeState(partner,partner.suspended_at?'resume':'suspend')
+      }}>{partner.suspended_at?'Lift suspension':'Suspend partner'}</button>}
       <button className="admin-button" type="button" onClick={close}>Close partner details</button>
     </div>
   </form>

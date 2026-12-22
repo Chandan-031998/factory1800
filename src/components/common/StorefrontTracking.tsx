@@ -30,10 +30,15 @@ export function StorefrontTracking({tracking,status,paymentStatus}:{tracking:Tra
       {parcel.expected_delivery_at&&<p>Estimated delivery {new Date(parcel.expected_delivery_at).toLocaleDateString('en-IN')}</p>}
       <CourierLink url={parcel.tracking_url}/>
     </div>)}
+    {!!tracking.platform_packages?.length&&<p>Factory1800 staff record these parcel updates.</p>}
     {tracking.platform_packages?.map((parcel,index)=><div key={parcel.id} className="tracking-shipment">
       <h3>Package {index+1} · {fulfilmentLabel(parcel.status)}</h3>
       <p>Staff-recorded tracking · {parcel.courier??'Delivery partner pending'} · {parcel.tracking_number??'Tracking pending'}</p>
-      {parcel.partner_reference&&<p>Partner reference {parcel.partner_reference}</p>}
+      {parcel.external_awb?<p>Courier AWB {parcel.external_awb}</p>:parcel.partner_reference&&<p>Partner reference {parcel.partner_reference}</p>}
+      {!!parcel.timeline?.length&&<details><summary>Parcel timeline</summary><ol>
+        {parcel.timeline.map((event,index)=><li key={`${event.recorded_at}-${index}`}>{fulfilmentLabel(event.status)} ·
+          {' '}{new Date(event.recorded_at).toLocaleString('en-IN')}{event.message&&<p>{event.message}</p>}</li>)}
+      </ol></details>}
       {parcel.latest_update&&<p>{parcel.latest_update}</p>}
       {parcel.updated_at&&<p>Last update {new Date(parcel.updated_at).toLocaleString('en-IN')}</p>}
       {parcel.delivered_at&&<p>Delivered {new Date(parcel.delivered_at).toLocaleDateString('en-IN')}</p>}

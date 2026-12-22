@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { matchPath } from 'react-router-dom'
 
 export function requiresAdminMfa(pathname: string) {
-  return import.meta.env.PROD || /^\/admin\/(dashboard|orders|returns|payments|reports|customers|products|categories|subcategories|catalog|collections|inventory|complete-look|coupons|banners|content|settings|shipping)(\/|$)/.test(pathname) || Boolean(matchPath('/admin/settings/business-legal', pathname) || matchPath('/admin/settings/seo', pathname) || matchPath('/admin/grievances', pathname) || matchPath('/admin/vendors/*', pathname) || matchPath('/admin/custom-studio/*', pathname))
+  return import.meta.env.PROD || /^\/admin\/(dashboard|orders|returns|payments|reports|customers|products|categories|subcategories|catalog|collections|inventory|complete-look|coupons|banners|content|settings|shipping|logistics)(\/|$)/.test(pathname) || Boolean(matchPath('/admin/settings/business-legal', pathname) || matchPath('/admin/settings/seo', pathname) || matchPath('/admin/grievances', pathname) || matchPath('/admin/vendors/*', pathname) || matchPath('/admin/custom-studio/*', pathname))
 }
 
 // Route rendering follows the current session. Supabase verifies the JWT and

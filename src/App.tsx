@@ -9,7 +9,9 @@ import { operations, type OperationalResource } from './pages/admin/vendors/oper
 const Home=lazy(()=>import('./pages/Home')),Catalog=lazy(()=>import('./pages/Catalog')),ProductDetails=lazy(()=>import('./pages/ProductDetails')),Cart=lazy(()=>import('./pages/Cart')),Wishlist=lazy(()=>import('./pages/Wishlist')),CompleteLook=lazy(()=>import('./pages/CompleteLook')),Search=lazy(()=>import('./pages/Search')),Checkout=lazy(()=>import('./pages/Checkout')),Auth=lazy(()=>import('./pages/Auth')),Account=lazy(()=>import('./pages/Account')),CashfreeReturn=lazy(()=>import('./pages/CashfreeReturn')),CustomerOrderDetail=lazy(()=>import('./pages/CustomerOrderDetail')),InfoPage=lazy(()=>import('./pages/InfoPage')),TrackOrder=lazy(()=>import('./pages/TrackOrder')),NotFound=lazy(()=>import('./pages/NotFound')),AuthCallback=lazy(()=>import('./pages/AuthCallback')),AdminLogin=lazy(()=>import('./pages/AdminLogin'))
 const AdminOverview=lazy(()=>import('./pages/admin/AdminOverview')),AdminProducts=lazy(()=>import('./pages/admin/AdminProducts')),AdminProductEditor=lazy(()=>import('./pages/admin/AdminProductEditor')),AdminCatalog=lazy(()=>import('./pages/admin/AdminCatalog')),AdminInventory=lazy(()=>import('./pages/admin/AdminInventory')),AdminOrders=lazy(()=>import('./pages/admin/AdminOrders')),AdminCustomers=lazy(()=>import('./pages/admin/AdminCustomers')),AdminWorkspace=lazy(()=>import('./pages/admin/AdminWorkspace')),AdminReports=lazy(()=>import('./pages/admin/AdminReports')),AdminSettings=lazy(()=>import('./pages/admin/AdminSettings')),AdminProfile=lazy(()=>import('./pages/admin/AdminProfile'))
 
-const AdminShipping=lazy(()=>import('./pages/admin/AdminShipping'))
+const AdminLogistics=lazy(()=>import('./pages/admin/AdminLogistics'))
+const LogisticsOrder=lazy(()=>import('./pages/admin/AdminOrders').then(module=>({default:module.LogisticsOrder})))
+const LogisticsReturnRedirect=lazy(()=>import('./pages/admin/AdminLogistics').then(module=>({default:module.LogisticsReturnRedirect})))
 
 const VendorOverview = lazy(() => import('./pages/admin/vendors/VendorOverview'))
 const VendorDirectory = lazy(() => import('./pages/admin/vendors/VendorDirectory'))
@@ -78,7 +80,7 @@ export default function App() {
     <Route path="products" element={<AdminProducts/>}/><Route path="products/:id" element={<AdminProductEditor/>}/><Route path="products/:id/edit" element={<AdminProductEditor/>}/>
     <Route path="categories" element={<AdminCatalog/>}/><Route path="subcategories" element={<AdminCatalog/>}/><Route path="collections" element={<AdminCatalog/>}/><Route path="catalog" element={<Navigate to="/admin/categories" replace/>}/>
     <Route path="inventory" element={<AdminInventory/>}/><Route path="orders" element={<AdminOrders/>}/><Route path="orders/:id" element={<AdminOrders/>}/><Route path="customers" element={<AdminCustomers/>}/>
-    {['complete-look','coupons','banners','content','reviews','returns','payments','newsletters','enquiries','audit-logs'].map(path=><Route path={path} element={<AdminWorkspace key={path}/>} key={path}/>)}
+    {['complete-look','coupons','banners','content','reviews','payments','newsletters','enquiries','audit-logs'].map(path=><Route path={path} element={<AdminWorkspace key={path}/>} key={path}/>)}
     <Route path="custom-studio">
       <Route index element={<StudioAdminOverview/>}/>
       {(['requests','quotations','designs','production'] as const).map(queue => <Route key={queue} path={queue} element={<StudioAdminQueue queue={queue}/>}/>)}
@@ -130,7 +132,14 @@ export default function App() {
       <Route path=":id" element={<VendorProfile/>}/>
     </Route>
     <Route path="reports" element={<AdminReports/>}/><Route path="settings" element={<AdminSettings/>}/><Route path="settings/seo" element={<AdminSeo/>}/><Route path="settings/business-legal" element={<BusinessAdmin/>}/><Route path="grievances" element={<GrievanceAdmin/>}/><Route path="profile" element={<AdminProfile/>}/>
-    <Route path="shipping" element={<AdminShipping/>}/>
+    <Route path="shipping" element={<Navigate to="/admin/logistics/settings" replace/>}/>
+    <Route path="returns" element={<LogisticsReturnRedirect/>}/>
+    <Route path="logistics">
+      <Route index element={<Navigate to="overview" replace/>}/>
+      <Route path="orders/:id" element={<LogisticsOrder/>}/>
+      <Route path="returns" element={<AdminWorkspace key="logistics-returns"/>}/>
+      <Route path=":section" element={<AdminLogistics/>}/>
+    </Route>
     <Route path="looks" element={<Navigate to="/admin/complete-look" replace/>}/><Route path="marketing" element={<Navigate to="/admin/coupons" replace/>}/><Route path="support" element={<Navigate to="/admin/enquiries" replace/>}/><Route path="audit" element={<Navigate to="/admin/audit-logs" replace/>}/>
   </Route></Route>
  </Routes></Suspense>

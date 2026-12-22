@@ -428,3 +428,13 @@
 .vendor-dashboard-reference { font-size: 10px; font-family: monospace; }
 
 .admin-vendor-banner { display: block; width: min(100%, 360px); max-height: 140px; object-fit: contain; object-position: left; border-radius: 8px; }
+
+@media print {
+  .admin-shell:has(.admin-logistics-workspace) :is(.admin-sidebar, .admin-topbar, .admin-breadcrumbs,
+    .admin-toolbar, .admin-actions, .admin-main button, .admin-main form, .admin-nav-scrim) { display: none !important; }
+  .admin-shell:has(.admin-logistics-workspace),
+  .admin-shell:has(.admin-logistics-workspace) :is(.admin-main, .admin-table-wrap) { display: block; height: auto; overflow: visible; }
+  .admin-logistics-workspace { color: #161616; background: #fff; }
+  .admin-logistics-workspace .admin-table { min-width: 0; }
+  .admin-logistics-workspace tr { break-inside: avoid; }
+}

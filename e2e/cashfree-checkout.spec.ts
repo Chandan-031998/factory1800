@@ -38,7 +38,7 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
     else if(endpoint==='carts')body={id:id(905)}
     else if(endpoint==='cart_items'&&route.request().method()==='GET')body=[{variant_id:id(903),quantity:1}]
     else if(endpoint==='product_variants')body=[{id:id(903),product_id:product.id,attributes:{}}]
-    else if(endpoint==='calculate_cart')body={subtotal_paise:10000,total_paise:10000,invalid_items:0,shipping_paise:0,checkout_terms:{total_paise:10000},items:[item]}
+    else if(endpoint==='calculate_cart'||endpoint==='core_logistics_quote')body={subtotal_paise:10000,total_paise:10000,invalid_items:0,shipping_paise:0,checkout_terms:{total_paise:10000},items:[item]}
     else if(endpoint==='cashfree-checkout'){
       const input=route.request().postDataJSON()
       onlineRequests.push(input.action)

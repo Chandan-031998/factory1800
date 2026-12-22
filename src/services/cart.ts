@@ -49,6 +49,14 @@ export const cartService = {
         colour:publicVariant?.colour??String(attributes?.colour??''),size:publicVariant?.size??String(attributes?.size??'')}
     })
   },
-  async quote(couponCode?:string,deliveryMethod='standard',bundleId?:string|null){const{data,error}=await requireSupabase().rpc('calculate_cart',{p_coupon_code:couponCode?.trim()||null,p_delivery_method:deliveryMethod,p_bundle_id:bundleId??null});if(error)throw error;return data as unknown as CartQuote},
-  async shippingMethods(){const{data,error}=await requireSupabase().from('shipping_methods').select('*').eq('is_active',true).order('sort_order');if(error)throw error;return data??[]},
+  async quote(couponCode?:string,deliveryMethod='standard',bundleId?:string|null,destination?:{city:string;state:string;postal_code:string}){
+    const client=requireSupabase()
+    const coupon=couponCode?.trim()||null
+    const bundle=bundleId??null
+    const {data,error}=destination?await client.rpc('core_logistics_quote',{coupon,method:deliveryMethod,bundle,destination}):
+      await client.rpc('calculate_cart',{p_coupon_code:coupon,p_delivery_method:deliveryMethod,p_bundle_id:bundle})
+    if(error)throw error
+    return data as unknown as CartQuote
+  },
+  async shippingMethods(){const{data,error}=await requireSupabase().from('shipping_methods').select('*').eq('is_active',true).order('logistics_default',{ascending:false}).order('sort_order');if(error)throw error;return data??[]},
 }

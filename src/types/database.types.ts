@@ -84,7 +84,7 @@ export type Database = {
         id: number; complaint_id: string; actor_id: string | null; status: string; note: string; created_at: string
       }>
       website_settings: Table<{ key: string; value: Json; is_public: boolean; description: string | null; updated_by: string | null } & Timestamped>
-      shipping_methods: Table<{id:string;code:string;name:string;description:string|null;charge_paise:number;free_threshold_paise:number|null;estimated_days_min:number|null;estimated_days_max:number|null;is_active:boolean;sort_order:number}&Timestamped>
+      shipping_methods: Table<{id:string;code:string;name:string;description:string|null;charge_paise:number;free_threshold_paise:number|null;estimated_days_min:number|null;estimated_days_max:number|null;is_active:boolean;sort_order:number;logistics_default:boolean}&Timestamped>
       content_pages: Table<LooseRow>
       faqs: Table<LooseRow>
       contact_messages: Table<LooseRow>
@@ -94,6 +94,18 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      core_logistics_partner_document: { Args: {target:string;change?:Json}; Returns:Json }
+      core_logistics_add_method: { Args: {method:string}; Returns:undefined }
+      core_logistics_preferences_admin: { Args: {change?:Json}; Returns:Json }
+      core_logistics_reverse_admin: { Args: {target:string;change?:Json}; Returns:Json }
+      core_logistics_rate_admin: { Args: {change?:Json}; Returns:Json }
+      core_logistics_quote: { Args: {coupon:string|null;method:string;bundle:string|null;destination:Json}; Returns:Json }
+      core_logistics_config: { Args: {action?:string;details?:Json}; Returns:Json }
+      core_logistics_shipment: { Args: {target:string;action?:string;details?:Json}; Returns:Json }
+      core_logistics_finance: { Args: {action?:string;details?:Json}; Returns:Json }
+      core_logistics_read: { Args: { queue?: string; page?: number; search?: string; city?: string;
+        partner?: string; milestone?: string; from_day?: string; to_day?: string }; Returns: Json }
+
       core_delivery_partner_admin:{Args:{change?:Json;search?:string;status?:string;page?:number};Returns:Json}
       core_historical_delivery_holds:{Args:Record<string,never>;Returns:Json}
       core_delivery_checkout:{Args:{method:string;city:string;region:string;pin:string;payment:string};Returns:boolean}

@@ -26,7 +26,7 @@ async function session(page:Page,admin=false){
   return user
 }
 
-test('Admin opens shipping from Catalogue and manages a local delivery partner',async({page})=>{
+test('Admin finds the centralized logistics group and manages a delivery partner',async({page})=>{
   const user=await session(page,true)
   let created=false
   await page.route('https://*.supabase.co/**',async route=>{
@@ -37,24 +37,30 @@ test('Admin opens shipping from Catalogue and manages a local delivery partner',
     if(endpoint==='get_my_permissions')data=['settings.manage','orders.manage']
     if(endpoint==='core_shipping_settings')data={enabled:false,cod_enabled:false,products:[],methods:[]}
     if(endpoint==='core_historical_delivery_holds')data={forward:0,reverse:0}
-    if(endpoint==='core_delivery_partner_admin'){
+    if(endpoint==='core_logistics_config'){
       const input=route.request().postDataJSON()
-      if(input.change){
-        expect(input.change.pins).toEqual(['570001','570002'])
-        expect(input.change.city).toBe('Mysuru')
+      if(input.action==='partner_save'){
+        expect(input.details.base.pins).toEqual(['570001','570002'])
+        expect(input.details.base.city).toBe('Mysuru')
         created=true
         data=partner
-      }else data={count:created?1:0,rows:created?[partner]:[]}
+      }else data={}
     }
+    if(endpoint==='core_delivery_partner_admin')data={count:created?1:0,rows:created?[partner]:[]}
+    if(endpoint==='core_logistics_partner_document')data=[]
+    if(endpoint==='core_logistics_preferences_admin')data={tracking_prefix:'F18-D-',default_packaging_paise:0}
     await route.fulfill({json:data})
   })
   await page.goto('/admin/settings')
   await expect(page.getByRole('heading',{name:'Store settings'})).toBeVisible()
   await expect(page.getByRole('heading',{name:'Delivery partners'})).toHaveCount(0)
-  const catalogue=page.locator('nav section').filter({has:page.getByRole('heading',{name:'Catalogue',exact:true})})
-  await catalogue.getByRole('link',{name:'Shipping Management'}).click()
-  await expect(page).toHaveURL(/\/admin\/shipping$/)
+  await expect(page.getByRole('link',{name:'Shipping Management'})).toHaveCount(0)
+  await page.goto('/admin/shipping')
+  await expect(page).toHaveURL(/\/admin\/logistics\/settings$/)
   await expect(page.getByRole('heading',{name:'Shipping and platform pilot'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Logistics & Shipments'})).toHaveAttribute('aria-expanded','true')
+  await page.getByRole('link',{name:'Delivery Partners',exact:true}).click()
+  await expect(page).toHaveURL(/\/admin\/logistics\/partners$/)
   await page.getByRole('button',{name:'Add delivery partner'}).click()
   await page.getByLabel('Partner name').fill(partner.name)
   await page.getByLabel('Contact person').fill(partner.contact_person)
@@ -99,9 +105,13 @@ test('Admin assigns a packed parcel, then records manual handover without a part
       }else milestone=input.payload.status
       data={shipment_id:shipment,status:milestone}
     }
+    if(endpoint==='core_logistics_shipment')data={booking:null,costs:null,shipped:false,courier:false,evidence:[],exceptions:[]}
     await route.fulfill({json:data})
   })
   await page.goto('/admin/orders/'+order.id)
+  await expect(page.getByRole('heading',{name:'Shipment summary'})).toBeVisible()
+  await page.getByRole('link',{name:'View Shipment'}).click()
+  await expect(page).toHaveURL(/\/admin\/logistics\/orders\//)
   await page.getByText('Assign delivery partner',{exact:true}).click()
   await page.getByRole('combobox',{name:'Delivery partner',exact:true}).selectOption(partner.id)
   await page.getByLabel('Pickup location').fill('Dispatch counter')
@@ -158,7 +168,7 @@ test('checkout blocks the unsupported destination and displays prepaid only',asy
     if(endpoint==='product_variants')body=[{id:variant,product_id:product,attributes:{}}]
     if(endpoint==='search_catalog')body={total:1,items:[{id:product,name:'Fixture saree',slug:'fixture-saree',price:180000,
       variants:[{id:variant,available:true,price:180000}]}]}
-    if(endpoint==='calculate_cart')body={subtotal_paise:180000,total_paise:181000,shipping_paise:1000,invalid_items:0,
+    if(endpoint==='calculate_cart'||endpoint==='core_logistics_quote')body={subtotal_paise:180000,total_paise:181000,shipping_paise:1000,invalid_items:0,
       checkout_terms:{total_paise:181000},items:[{variant_id:variant,product_id:product,name:'Fixture saree',quantity:1,unit_price_paise:180000}]}
     if(endpoint==='core_storefront_cod_enabled')body=false
     if(endpoint==='core_delivery_checkout'){

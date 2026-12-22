@@ -2,8 +2,9 @@
 import {Fragment,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {NavLink,Outlet,useLocation,useNavigate} from 'react-router-dom'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
-import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Undo2,Star,Mail,UserRound,Image,TicketPercent,ChevronDown,Truck} from 'lucide-react'
+import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Star,Mail,UserRound,Image,TicketPercent,ChevronDown} from 'lucide-react'
 import {BrandLogo} from '../BrandLogo'
+import {LogisticsNavigation} from './LogisticsNavigation'
 import {VendorNavigation} from './VendorNavigation'
 import {isStudioId} from '../../features/custom-studio/draft'
 import {StudioNavigation} from '../../features/studio-management/Navigation'
@@ -17,10 +18,9 @@ import '../../styles/admin.css'
 
 const groups=[
   {label:'Overview',items:[['Dashboard','/admin/dashboard',LayoutDashboard]]},
-  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Shipping Management','/admin/shipping',Truck],['Vendor Product Assignment','/admin/vendors/assignments',Users],['Complete the Look','/admin/complete-look',Tags]]},
+  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Vendor Product Assignment','/admin/vendors/assignments',Users],['Complete the Look','/admin/complete-look',Tags]]},
   {label:'Sales',items:[['Customer Orders','/admin/orders',ShoppingBag],['Vendor Order Allocation','/admin/vendors/orders',Package],
     ['Custom Product Requests','/admin/custom-studio/requests',MessagesSquare],['Customer Quotations','/admin/custom-studio/quotations',ScrollText],['Customer Payments','/admin/payments',ScrollText],['Customers','/admin/customers',Users]]},
-  {label:'Logistics',items:[['Pickups & Shipments','/admin/vendors/shipping',Boxes],['Returns & Refunds','/admin/returns',Undo2]]},
   {label:'Finance',items:[['Vendor Settlements','/admin/vendors/settlements',ScrollText],['Vendor Invoices','/admin/vendors/vendor-invoices',ScrollText],['Transaction History','/admin/vendors/transactions',ScrollText],['Profit & Margin Reports','/admin/reports',FileBarChart],['Custom Studio Finance','/admin/custom-studio/finances',FileBarChart]]},
   {label:'Marketing',items:[['Coupons & Offers','/admin/coupons',TicketPercent],['Banners & Homepage','/admin/banners',Image],['Website Content','/admin/content',PanelTop],['Reviews','/admin/reviews',Star],['Newsletter Subscribers','/admin/newsletters',Mail],['Customer Enquiries','/admin/enquiries',MessagesSquare]]},
   {label:'Management',items:[['Settings','/admin/settings',Settings],['Grievance Complaints','/admin/grievances',ScrollText],['Audit Logs','/admin/audit-logs',ScrollText],['My Profile','/admin/profile',UserRound]]},
@@ -79,7 +79,7 @@ function AdminShell(){
   return <div className={`admin-shell ${sidebarCollapsed?'is-collapsed':''}`}>
     <aside className={`admin-sidebar ${mobile?'is-open':''}`}><header><BrandLogo alt="FACTORY1800"/><button onClick={()=>setCollapsed(value=>!value)} aria-label={collapsed?'Expand sidebar':'Collapse sidebar'}>{collapsed?<PanelLeftOpen/>:<PanelLeftClose/>}</button><button className="admin-mobile-close" onClick={()=>setMobile(false)} aria-label="Close navigation"><X/></button></header>
       <nav aria-label="Admin navigation">
-        {groups.map(group=>{const links=group.items.filter(([,path])=>canOpenAdminPath(access,path));return <Fragment key={group.label}>{links.length>0&&<section><h2>{group.label}</h2>{links.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>}{group.label==='Sales'&&access.isAdmin&&<><VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/><StudioNavigation collapsed={sidebarCollapsed} expand={()=>setCollapsed(false)}/></>}</Fragment>})}
+        {groups.map(group=>{const links=group.items.filter(([,path])=>canOpenAdminPath(access,path));return <Fragment key={group.label}>{links.length>0&&<section><h2>{group.label}</h2>{links.map(([label,path,Icon])=><NavLink end={path==='/admin/dashboard'} to={path} key={path} aria-label={label}><Icon/><span>{label}</span></NavLink>)}</section>}{group.label==='Sales'&&access.isAdmin&&<><VendorNavigation sidebarCollapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/><StudioNavigation collapsed={sidebarCollapsed} expand={()=>setCollapsed(false)}/></>}{group.label==='Sales'&&<LogisticsNavigation collapsed={sidebarCollapsed} expandSidebar={()=>setCollapsed(false)}/>}</Fragment>})}
       </nav>
       <footer><a className="admin-sidebar-website" aria-label="View Website" href="/" target="_blank" rel="noreferrer"><ExternalLink/><span>View Website</span></a><button className="admin-sidebar-logout" aria-label={loggingOut?'Signing out…':'Logout'} onClick={()=>void logout()} disabled={loggingOut}><LogOut/><span>{loggingOut?'Signing out…':'Logout'}</span></button></footer>
     </aside>

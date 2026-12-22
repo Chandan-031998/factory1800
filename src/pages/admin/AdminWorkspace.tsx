@@ -21,7 +21,7 @@ const workspaces:Record<string,{title:string;copy:string;resources:Array<[string
   content:{title:'Website content',copy:'Published navigation, pages and FAQs update the storefront without a deployment.',resources:[['Navigation','navigation_menus'],['Pages','content_pages'],['FAQs','faqs']]},
   reviews:{title:'Reviews',copy:'Moderate customer product reviews before publication.',resources:[['Product reviews','product_reviews']]},
   payments:{title:'Customer payments',copy:'Review recorded customer payment transactions.',resources:[['Payments','payments']]},
-  returns:{title:'Returns & refunds',copy:'Review customer return requests and recorded refund workflows.',resources:[['Returns','return_requests'],['Refunds','refunds']]},
+  returns:{title:'Returns & Reverse Pickup',copy:'Review customer return requests and recorded refund workflows.',resources:[['Returns','return_requests'],['Refunds','refunds']]},
   newsletters:{title:'Newsletter subscribers',copy:'View and export newsletter consent records stored in Supabase.',resources:[['Subscribers','newsletter_subscribers']]},
   enquiries:{title:'Customer enquiries',copy:'Manage contact enquiries and customer support tickets.',resources:[['Contact enquiries','contact_messages'],['Support tickets','support_tickets']]},
   'audit-logs':{title:'Audit logs',copy:'Immutable history of sensitive administrative operations.',resources:[['Audit events','audit_logs']]},

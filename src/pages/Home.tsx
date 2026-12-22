@@ -21,6 +21,13 @@ import { ResilientImage } from '../components/common/ResilientImage'
 import { categoryFallback, categoryImage, storefrontCategorySlugs } from '../lib/categoryImages'
 
 const HERO_INTERVAL = 5500
+const heroPlacements = new Set([
+  'hero',
+  'the signature collection',
+  'the heritage silk edit',
+  'the modern classics',
+  'the celebration edit',
+])
 
 function heroTitle(value: string) {
   const [first, ...rest] = value.split('\n')
@@ -37,7 +44,17 @@ export default function Home() {
   const occasionQuery = useQuery({ queryKey: ['occasions'], queryFn: categoryService.occasions, staleTime: 300_000 })
   const fabricQuery = useQuery({ queryKey: ['fabrics'], queryFn: categoryService.fabrics, staleTime: 300_000 })
   const bannerQuery = useQuery({ queryKey: ['banners'], queryFn: contentService.banners })
-  const slides = useMemo(() => (bannerQuery.data ?? []).filter(banner=>banner.placement==='hero').map((banner) => ({ image: storageService.publicUrl('website-banners', banner.image_path), alt: banner.name, label: banner.placement, title: heroTitle(banner.heading ?? banner.name), copy: banner.body ?? '', primary: banner.link_label ?? 'Explore', primaryTo: storefrontLink(banner.link_url) ?? '/products', secondary: 'View the collection', secondaryTo: '/products' })), [bannerQuery.data])
+  const slides = useMemo(() => (bannerQuery.data ?? [])
+    .filter(banner => heroPlacements.has(banner.placement.trim().toLowerCase()))
+    .map(banner => ({
+      id: banner.id,
+      image: storageService.publicUrl('website-banners', banner.image_path),
+      alt: banner.name,
+      title: heroTitle(banner.heading ?? banner.name),
+      copy: banner.body ?? '',
+      primary: banner.link_label ?? 'Explore',
+      primaryTo: storefrontLink(banner.link_url) ?? '/products',
+    })), [bannerQuery.data])
   const liveProducts = useMemo(() => [...(newArrivals.data?.items ?? []), ...(bestsellers.data?.items ?? [])].filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index), [newArrivals.data, bestsellers.data])
   const storefrontCategories = useMemo(() => (categoryQuery.data ?? []).filter((category) => storefrontCategorySlugs.includes(category.slug)).sort((a, b) => a.sort_order - b.sort_order), [categoryQuery.data])
   const occasionCards = useMemo(() => (occasionQuery.data ?? []).slice(0, liveProducts.length).map((occasion, index) => ({ occasion, product: liveProducts[index] })), [occasionQuery.data, liveProducts])
@@ -58,15 +75,15 @@ export default function Home() {
   return <>
     {bannerQuery.isError && !bannerQuery.data ? <><section className="section shell"><h1>{config.pages['/'][0]}</h1></section><CatalogNotice subject="featured collections" retry={() => void bannerQuery.refetch()} /></> : bannerQuery.isPending ? <section className="section shell empty-state" role="status"><h1>{config.pages['/'][0]}</h1><p>Loading featured collections…</p></section> : slide ? <section className="hero" aria-roledescription="carousel" aria-label="Featured Factory1800 collections">
       <AnimatePresence initial={false}>
-        <picture key={slide.image}>{heroSrcSet && <source type="image/webp" srcSet={heroSrcSet} sizes={heroImageSizes} />}<motion.img className="hero__image" src={slide.image} width={1672} height={941} alt={slide.alt} fetchPriority="high" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '6%', scale: 1.015 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-4%', scale: 1.01 }} transition={{ duration: reduceMotion ? .3 : .85, ease: [0.16, 1, 0.3, 1] }} /></picture>
+        <picture key={slide.id}>{heroSrcSet && <source type="image/webp" srcSet={heroSrcSet} sizes={heroImageSizes} />}<motion.img className="hero__image" src={slide.image} width={1672} height={941} alt={slide.alt} fetchPriority="high" initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '6%', scale: 1.015 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: '-4%', scale: 1.01 }} transition={{ duration: reduceMotion ? .3 : .85, ease: [0.16, 1, 0.3, 1] }} /></picture>
       </AnimatePresence>
       <div className="hero__content">
-        <div className="hero__copy" key={slide.image}>
-          <span>{config.tagline}</span><h1>Sarees, Ethnic Wear &amp;<br /><em>Personalised Fashion</em></h1><p className="hero__campaign">{slide.title.filter(Boolean).join(" ")}</p><p>{slide.copy}</p><div className="hero__actions"><Button to={slide.primaryTo}>{slide.primary}</Button><Button to={slide.secondaryTo} variant="outline">{slide.secondary}</Button></div>
+        <div className="hero__copy" key={slide.id}>
+          <span>{config.tagline}</span><h1>Sarees, Ethnic Wear &amp;<br /><em>Personalised Fashion</em></h1><p className="hero__campaign">{slide.title.filter(Boolean).join(" ")}</p><p>{slide.copy}</p><div className="hero__actions"><Button to={slide.primaryTo}>{slide.primary}</Button><Button to="/products" variant="outline">View the collection</Button></div>
         </div>
         <div className="hero__controls">
           <button className="hero__arrow" onClick={() => showSlide(slideIndex - 1)} aria-label="Previous hero slide"><ArrowLeft /></button>
-          <div className="hero__dots">{slides.map((item, index) => <button key={item.image} className={index === slideIndex ? 'is-active' : ''} onClick={() => showSlide(index)} aria-label={`Show slide ${index + 1}: ${item.title.join(' ')}`} aria-current={index === slideIndex ? 'true' : undefined}>{index === slideIndex && <span key={slideIndex} style={{ animationDuration: `${HERO_INTERVAL}ms`, animationPlayState: paused ? 'paused' : 'running' }} />}</button>)}</div>
+          <div className="hero__dots">{slides.map((item, index) => <button key={item.id} className={index === slideIndex ? 'is-active' : ''} onClick={() => showSlide(index)} aria-label={`Show slide ${index + 1}: ${item.title.join(' ')}`} aria-current={index === slideIndex ? 'true' : undefined}>{index === slideIndex && <span key={slideIndex} style={{ animationDuration: `${HERO_INTERVAL}ms`, animationPlayState: paused ? 'paused' : 'running' }} />}</button>)}</div>
           <button className="hero__arrow" onClick={() => showSlide(slideIndex + 1)} aria-label="Next hero slide"><ArrowRight /></button>
           <button className="hero__pause" onClick={() => setPaused((value) => !value)} aria-label={paused ? 'Play hero slideshow' : 'Pause hero slideshow'}>{paused ? <Play /> : <Pause />}</button>
         </div>

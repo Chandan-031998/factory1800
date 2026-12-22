@@ -348,3 +348,209 @@ reset role;
 select pg_temp.ok((select tracking_number like 'F18-D-%' and manual_status='cancelled'
   from public.shipments where package_id=pg_temp.packid(9)), 'voiding a local parcel preserves its Factory1800 reference');
 \endif
+
+select to_regprocedure('public.core_logistics_read(text,integer,text,text,uuid,text,date,date)') is not null as logistics_workspace \gset
+\if :logistics_workspace
+-- Reuse the verified payment, warehouse and parcel fixtures for the centralized module.
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select pg_temp.ok((public.core_logistics_read('overview')#>>'{metrics,delivered}')::int=2,
+  'logistics overview counts actual delivered parcels');
+select pg_temp.ok((public.core_logistics_read('dispatch')->>'count')::int>=1,
+  'dispatch queue includes packed orders awaiting assignment and undelivered orders awaiting packing');
+select pg_temp.actor(2);
+select pg_temp.denied($$select public.core_logistics_read()$$,'42501');
+select pg_temp.denied($$select public.core_logistics_shipment(pg_temp.shipment(1))$$,'42501');
+select pg_temp.denied($$select public.core_logistics_finance()$$,'42501');
+select pg_temp.actor(12,'aal2');
+-- The flag is scoped to this isolated fixture while establishing new explicit coverage.
+select public.core_shipping_settings('{"kind":"method","code":"standard","is_active":false,"charge_paise":275,
+  "free_threshold_paise":20000,"pins":[{"pin":"570001","cod_enabled":false},{"pin":"560001","cod_enabled":false}]}');
+select public.core_logistics_config('origin','{"method_code":"standard","name":"Mysuru dispatch","city":"Mysuru","state":"Karnataka"}');
+select public.core_logistics_config('coverage',jsonb_build_object('method_code','standard','partner_id',pg_temp.v('partner'),
+  'city','Mysuru','state','Karnataka','pin','570001','priority','primary','capability','local','prepaid',true,'active',true,'days_min',1,'days_max',3));
+-- A local partner cannot substitute a Bengaluru route even with a matching PIN on the method.
+select public.core_logistics_config('coverage',jsonb_build_object('method_code','standard','partner_id',pg_temp.v('partner'),
+  'city','Bengaluru','state','Karnataka','pin','560001','priority','backup','capability','local','prepaid',true,'active',true,'days_min',1,'days_max',3));
+select public.core_shipping_settings('{"kind":"method","code":"standard","is_active":true,"charge_paise":275,
+  "free_threshold_paise":20000,"pins":[{"pin":"570001","cod_enabled":false},{"pin":"560001","cod_enabled":false}]}');
+select pg_temp.actor(8);
+select pg_temp.ok(not public.core_delivery_checkout('standard','Bengaluru','Karnataka','560001','cashfree'),
+  'local coverage cannot silently be treated as intercity');
+reset role;
+insert into public.delivery_partners(id,name,contact_person,phone,office_address,city,state,pins,delivery_type,
+  partner_kind,charge_paise,days_min,days_max)
+values(pg_temp.uid(650),'Fixture manual courier','Fixture contact','9876543210','Fixture office','Mysuru','Karnataka',
+  array['570001'],'local_courier','courier',200,1,4);
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_config('coverage',jsonb_build_object('method_code','standard','partner_id',pg_temp.uid(650),
+  'city','Bengaluru','state','Karnataka','pin','560001','priority','primary','capability','intercity','prepaid',true,'active',true,'days_min',1,'days_max',4));
+select public.core_logistics_config('coverage',jsonb_build_object('method_code','standard','partner_id',pg_temp.uid(650),
+  'city','Mysuru','state','Karnataka','pin','570001','priority','backup','capability','local','prepaid',true,'active',true,'days_min',1,'days_max',4));
+select pg_temp.actor(8);
+select pg_temp.ok(public.core_delivery_checkout('standard','Bengaluru','Karnataka','560001','cashfree'),
+  'explicit origin-to-destination courier coverage enables Bengaluru prepaid checkout');
+reset role;
+
+set role service_role;
+select public.cashfree_verify_order(pg_temp.merchant(8),pg_temp.remote(8,'PAID'),pg_temp.attempt(8,'logistics-courier-8','SUCCESS'));
+reset role;
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select pg_temp.prepare(8,660,1);
+select pg_temp.ok(jsonb_array_length(public.core_delivery_partners_for_order(pg_temp.order_id(8)))=2,
+  'Mysuru parcel has independently approved primary and backup partners');
+insert into context select 'shipment-8-1',public.core_fulfilment_operation(pg_temp.order_id(8),pg_temp.uid(664),'assign_delivery_partner',
+  pg_temp.assign(8,1,pg_temp.uid(650))||'{"pickup_location":"Mysuru dispatch"}')->>'shipment_id';
+select pg_temp.parcel_step(8,1,665,'ready_for_handover');
+select pg_temp.denied($$select pg_temp.parcel_step(8,1,666,'handed_over')$$,'Record the external courier booking');
+select public.core_logistics_shipment(pg_temp.shipment(8),'schedule',jsonb_build_object('pickup_at',now()+interval '4 hours'));
+select public.core_logistics_shipment(pg_temp.shipment(8),'booking',
+  jsonb_build_object('booked_on',current_date,'estimated',current_date+3,'awb','FX-BOOKING-8',
+    'tracking_url','https://courier.example.test/FX-BOOKING-8','charge_paise',954,'packaging_paise',86));
+select pg_temp.ok((public.core_logistics_read('couriers',1,'FX-BOOKING-8')->>'count')::int=1,
+  'courier queue finds the existing parcel by external AWB');
+select pg_temp.denied($$select public.core_fulfilment_operation(pg_temp.order_id(8),pg_temp.uid(675),'assign_delivery_partner',
+  pg_temp.assign(8,1)||'{"pickup_location":"Mysuru dispatch","note":"Change courier before dispatch"}')$$,'Resolve the existing courier booking');
+select public.core_logistics_shipment(pg_temp.shipment(8),'cancel_booking','{"note":"Synthetic courier confirmed booking cancellation"}');
+select pg_temp.ok(public.core_fulfilment_operation(pg_temp.order_id(8),pg_temp.uid(675),'assign_delivery_partner',
+  pg_temp.assign(8,1)||'{"pickup_location":"Mysuru dispatch","note":"Switch to primary local partner"}')->>'shipment_id'
+  =pg_temp.v('shipment-8-1'),'confirmed courier cancellation permits reassignment without a duplicate shipment');
+select public.core_fulfilment_operation(pg_temp.order_id(8),pg_temp.uid(676),'assign_delivery_partner',
+  pg_temp.assign(8,1,pg_temp.uid(650))||'{"pickup_location":"Mysuru dispatch","note":"New verified courier arrangement"}');
+select public.core_logistics_shipment(pg_temp.shipment(8),'booking',
+  jsonb_build_object('booked_on',current_date,'estimated',current_date+3,'awb','FX-BOOKING-8',
+    'tracking_url','https://courier.example.test/FX-BOOKING-8','charge_paise',954,'packaging_paise',86));
+
+select pg_temp.parcel_step(8,1,666,'handed_over');
+select pg_temp.parcel_step(8,1,667,'delivery_delayed','Delivery is rescheduled.');
+select public.core_logistics_shipment(pg_temp.shipment(8),'exception',jsonb_build_object('reason','customer_unavailable',
+  'note','Private identifying evidence','customer_message','A delivery reattempt is scheduled.','retry_on',current_date+1));
+select pg_temp.actor(8);
+with track as (select public.my_storefront_order_detail(pg_temp.order_id(8))#>'{tracking,platform_packages,0}' parcel)
+select pg_temp.ok((select parcel->>'external_awb'='FX-BOOKING-8'
+  and parcel->>'latest_update'='A delivery reattempt is scheduled.'
+  and jsonb_array_length(parcel->'timeline')>=2
+  and parcel::text not like '%Private identifying evidence%' and parcel::text not like '%actual_charge_paise%' from track),
+'owner sees AWB, customer message and parcel timeline without costs or staff notes');
+select pg_temp.actor(1);
+select pg_temp.denied($$select public.my_storefront_order_detail(pg_temp.order_id(8))$$,'Order unavailable');
+select pg_temp.actor(13,'aal2');
+select pg_temp.parcel_step(8,1,668,'in_transit');
+select pg_temp.parcel_step(8,1,669,'out_for_delivery');
+select pg_temp.parcel_step(8,1,670,'delivered');
+select pg_temp.denied($$select public.core_logistics_finance()$$,'42501');
+select pg_temp.actor(12,'aal2');
+select pg_temp.ok(jsonb_array_length(public.core_logistics_finance('eligible',
+  jsonb_build_object('partner_id',pg_temp.uid(650),'from',current_date-1,'to',current_date+1)))=1,
+  'delivered courier parcel appears once in finance candidate list');
+insert into context select 'logistics-settlement',public.core_logistics_finance('create',
+  jsonb_build_object('partner_id',pg_temp.uid(650),'from',current_date-1,'to',current_date,'cycle','daily','reference','FIXTURE-LEDGER',
+    'note','Courier receipt reconciled','shipments',jsonb_build_array(pg_temp.shipment(8))))->>'id';
+select pg_temp.denied($$select public.core_logistics_finance('create',
+  jsonb_build_object('partner_id',pg_temp.uid(650),'from',current_date-1,'to',current_date,'cycle','daily','reference','FIXTURE-DUPLICATE',
+    'note','Fixture duplicate','shipments',jsonb_build_array(pg_temp.shipment(8))))$$,'23505');
+select public.core_logistics_finance('status',jsonb_build_object('id',pg_temp.v('logistics-settlement'),'status','under_review'));
+select public.core_logistics_finance('status',jsonb_build_object('id',pg_temp.v('logistics-settlement'),'status','approved'));
+select public.core_logistics_finance('payment',jsonb_build_object('id',pg_temp.v('logistics-settlement'),'amount_paise',450,'bank_reference','SYNTHETIC-BANK-01'));
+select public.core_logistics_finance('payment',jsonb_build_object('id',pg_temp.v('logistics-settlement'),'amount_paise',450,'bank_reference','SYNTHETIC-BANK-01'));
+select public.core_logistics_finance('payment',jsonb_build_object('id',pg_temp.v('logistics-settlement'),'amount_paise',504,'bank_reference','SYNTHETIC-BANK-02'));
+select pg_temp.ok((public.core_logistics_finance()#>>'{batches,0,status}')='paid'
+  and (public.core_logistics_finance()#>>'{batches,0,paid_paise}')::int=954,
+  'partial payments reconcile to the recorded courier cost without duplication');
+reset role;
+
+insert into public.carts(id,user_id) values(pg_temp.uid(690),pg_temp.uid(15));
+insert into public.cart_items(cart_id,variant_id,quantity) values(pg_temp.uid(690),pg_temp.uid(51),1);
+update public.product_variants set weight_grams=500 where id=pg_temp.uid(51);
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_rate_admin('{"method_code":"standard","state":"Karnataka","city":"Mysuru","pin":"570001",
+  "minimum_grams":300,"charge_paise":1200,"free_threshold_paise":null,"active":true}');
+select pg_temp.actor(15);
+insert into context select 'weighted-quote',public.core_logistics_quote(null,'standard',null,pg_temp.address())::text;
+select pg_temp.ok((pg_temp.v('weighted-quote')::jsonb->>'shipping_paise')::int=1200,
+  'weighted PIN rule overrides the base rate using catalogue weight');
+reset role;
+set role service_role;
+insert into context select 'weighted-order',public.cashfree_start_checkout(pg_temp.uid(15),'verified-weighted-15',
+  jsonb_build_object('shipping_address',pg_temp.address(),'checkout_terms',(pg_temp.v('weighted-quote')::jsonb)->'checkout_terms'));
+reset role;
+select pg_temp.ok((select shipping_paise=1200 and checkout_intent#>>'{terms,shipping_rate,weight_grams}'='500'
+  from public.orders where id=pg_temp.v('weighted-order')::uuid),'confirmed order terms retain the exact rate and weight snapshot');
+\endif
+
+select to_regprocedure('public.core_logistics_partner_document(uuid,jsonb)') is not null as logistics_documents \gset
+\if :logistics_documents
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_add_method('express');
+select public.core_logistics_preferences_admin('{"default_method":"standard","tracking_prefix":"F18-D-",
+  "default_packaging_paise":86,"require_handover_evidence":true,"require_delivery_evidence":false}');
+select public.core_logistics_reverse_admin(pg_temp.v('return')::uuid,
+  '{"courier":"Synthetic reverse partner","tracking_url":"https://courier.example.test/reverse","charge_paise":234}');
+select pg_temp.actor(13,'aal2');
+select public.review_return(pg_temp.v('return')::uuid,'received','Synthetic inspected inbound pickup');
+select public.core_return_disposition(pg_temp.v('return')::uuid,pg_temp.lineid(1),pg_temp.uid(702),'quarantine','Synthetic retained item');
+select public.review_return(pg_temp.v('return')::uuid,'completed','Inspected inbound pickup completed');
+select pg_temp.denied($$select public.core_logistics_partner_document(pg_temp.uid(650))$$,'42501');
+select pg_temp.actor(12,'aal2');
+select pg_temp.ok(jsonb_array_length(public.core_logistics_finance('eligible',jsonb_build_object('partner_id',pg_temp.v('partner'),
+  'from',current_date-1,'to',current_date)))>=1, 'completed reverse pickup with recorded charge is eligible for partner finance');
+insert into context select 'reverse-ledger',public.core_logistics_finance('create',
+  jsonb_build_object('partner_id',pg_temp.v('partner'),'from',current_date-1,'to',current_date,'cycle','daily',
+    'reference','REVERSE-LEDGER-FIXTURE','note','Synthetic inspected reverse cost','returns',jsonb_build_array(pg_temp.v('return'))))->>'id';
+select pg_temp.ok((public.core_logistics_finance('read',jsonb_build_object('partner_id',pg_temp.v('partner')))
+  #>>'{batches,0,total_paise}')::int=234,'reverse charge settles against its existing return exactly once');
+reset role;
+insert into storage.objects(bucket_id,name) values('logistics-partner-documents',
+  pg_temp.uid(12)||'/'||pg_temp.uid(650)||'/synthetic-document.pdf');
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select pg_temp.ok(jsonb_array_length(public.core_logistics_partner_document(pg_temp.uid(650),
+  jsonb_build_object('kind','agreement','object_path',pg_temp.uid(12)||'/'||pg_temp.uid(650)||'/synthetic-document.pdf')))=1,
+  'authorized settings staff can link a private partner document');
+select pg_temp.actor(12);
+select pg_temp.denied($$select public.core_logistics_partner_document(pg_temp.uid(650))$$,'42501');
+select pg_temp.actor(13,'aal2');
+select pg_temp.ok((select count(*)=0 from storage.objects where bucket_id='logistics-partner-documents'),
+  'warehouse staff cannot read private partner documents');
+reset role;
+\endif
+
+\if :logistics_documents
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select public.core_logistics_rate_admin(jsonb_build_object('id',(pg_temp.v('weighted-quote')::jsonb)#>>'{checkout_terms,shipping_rate,id}',
+  'method_code','standard','state','Karnataka','city','Mysuru','pin','570001','minimum_grams',300,
+  'charge_paise',2400,'free_threshold_paise',null,'active',true));
+reset role;
+select pg_temp.ok((select shipping_paise=1200 from public.orders where id=pg_temp.v('weighted-order')::uuid),
+  'a later rate change preserves the accepted order shipping charge');
+
+set role service_role;
+select public.cashfree_verify_order(pg_temp.merchant(4),pg_temp.remote(4,'PAID'),pg_temp.attempt(4,'logistics-evidence-4','SUCCESS'));
+reset role;
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select pg_temp.prepare(4,710,1);
+insert into context select 'shipment-4-1',public.core_fulfilment_operation(pg_temp.order_id(4),pg_temp.uid(714),
+  'assign_delivery_partner',pg_temp.assign(4,1)||'{"pickup_location":"Mysuru dispatch"}')->>'shipment_id';
+select pg_temp.parcel_step(4,1,715,'ready_for_handover');
+select pg_temp.denied($$select pg_temp.parcel_step(4,1,716,'handed_over')$$,'Upload required handover evidence');
+reset role;
+select pg_temp.ok((select shipped_at is null from public.shipments where id=pg_temp.shipment(4))
+  and not exists(select from public.inventory_transactions where reference_id=pg_temp.packid(4) and transaction_type='sale'),
+  'missing required evidence rolls back handover and stock commitment');
+insert into storage.objects(bucket_id,name) values('logistics-evidence',
+  pg_temp.uid(13)||'/'||pg_temp.shipment(4)||'/synthetic-handover.pdf');
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select public.core_logistics_shipment(pg_temp.shipment(4),'evidence',
+  jsonb_build_object('kind','handover','object_path',pg_temp.uid(13)||'/'||pg_temp.shipment(4)||'/synthetic-handover.pdf'));
+select pg_temp.parcel_step(4,1,716,'handed_over');
+reset role;
+select pg_temp.ok((select count(*)=1 from public.inventory_transactions where reference_id=pg_temp.packid(4) and transaction_type='sale'),
+  'authorized evidence allows one physical handover stock commitment');
+\endif

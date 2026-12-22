@@ -1,4 +1,5 @@
-import { useRef, type FormEvent, type ReactNode } from 'react'
+import { ShipmentOperations } from './ShipmentOperations'
+import { useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../context/AuthContext'
 import { useAdmin } from '../../context/AdminContext'
@@ -43,11 +44,15 @@ function ActionForm({action,label,busy,send,toPayload,children}:{
   </form>
 }
 
-export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentState|ReconciliationHistory|null}) {
+export function CoreFulfilmentPanel({data,state,selectedParcel}:{data:Detail;state:FulfilmentState|ReconciliationHistory|null;selectedParcel?:string|null}) {
   const client=useQueryClient()
   const {session}=useAuth()
   const {isAdmin}=useAdmin()
   const order=data.order
+  const hasSelectedParcel=Boolean(selectedParcel&&state&&'packages' in state&&state.packages.some(parcel=>parcel.id===selectedParcel))
+  useEffect(()=>{
+    if(hasSelectedParcel)document.getElementById(`parcel-${selectedParcel}`)?.scrollIntoView({block:'start'})
+  },[hasSelectedParcel,selectedParcel])
   const partners=useQuery({queryKey:['admin','delivery-partner-options',order.id],queryFn:()=>localDelivery.partners(order.id),
     enabled:state!=null&&'packages' in state&&state.packages.some(parcel=>!parcel.voided_at&&!parcel.historical_booking)
       &&order.status==='packed',retry:false})
@@ -66,6 +71,8 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
         client.invalidateQueries({queryKey:['admin','orders']}),
         client.invalidateQueries({queryKey:['admin','order',order.id]}),
         client.invalidateQueries({queryKey:['admin','core-fulfilment',order.id]}),
+        client.invalidateQueries({queryKey:['admin','logistics']}),
+        client.invalidateQueries({queryKey:['admin','logistics-shipment']}),
       ])
     },
   })
@@ -160,7 +167,7 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
         <label className="admin-field full">Packaging notes<textarea name="note" maxLength={2000}/></label>
       </ActionForm>
     </details>}
-    {state.packages.map((parcel,index)=><section className="admin-assignment-card" key={parcel.id}>
+    {state.packages.map((parcel,index)=><section className="admin-assignment-card" key={parcel.id} id={`parcel-${parcel.id}`} tabIndex={selectedParcel===parcel.id?0:undefined}>
       <h3>Package {index+1} · {parcel.package_type}</h3>
       <p>{parcel.id}</p><p>{parcel.grams} g · {parcel.length_mm} × {parcel.width_mm} × {parcel.height_mm} mm</p>
       <ul>{parcel.items.map(item=><li key={item.item_id}>{itemName(item.item_id)} × {item.quantity}</li>)}</ul>
@@ -176,6 +183,10 @@ export function CoreFulfilmentPanel({data,state}:{data:Detail;state:FulfilmentSt
           partners={partners.data??[]} partnerError={partners.error?.message}/>:
         order.status==='packed'&&<PartnerAssignment parcel={parcel} busy={busy} send={send} partners={partners.data??[]}
           partnerError={partners.error?.message}/>}
+      {parcel.shipment&&parcel.local_delivery&&!parcel.voided_at&&!parcel.historical_hold&&<ShipmentOperations
+        id={parcel.shipment.id} courier={partners.data?.some(partner=>partner.id===parcel.local_delivery?.partner_id&&partner.kind==='courier')??false}
+        tracking={parcel.shipment.tracking_number} order={order.order_number}
+        address={Object.values(order.shipping_address as Record<string,unknown>).filter(Boolean).join(', ')}/>}
       {parcel.shipment?.manual_status==='returned_to_origin'&&<WarehouseReturnInspection packageId={parcel.id}
         items={parcel.items.map(item=>({id:item.item_id,name:itemName(item.item_id),quantity:item.quantity}))}/>}
     </section>)}
@@ -232,7 +243,7 @@ function PartnerAssignment({parcel,busy,send,partners,partnerError}:{
         {partners.map(partner=><option key={partner.id} value={partner.id}>{partner.name} · {partner.city} · {formatPrice(partner.charge_paise/100)} · {partner.days_min}–{partner.days_max} days</option>)}
       </select></label>
       <label className="admin-field">Partner tracking reference<input name="reference" maxLength={160} defaultValue={current?.partner_reference??''}/></label>
-      <label className="admin-field">Pickup location<input name="pickup" minLength={2} maxLength={250} required defaultValue={current?.pickup_location}/></label>
+      <label className="admin-field">Pickup location<input name="pickup" minLength={2} maxLength={250} required defaultValue={partners[0]?.pickup_location??current?.pickup_location}/></label>
       <label className="admin-field">Actual partner charge (paise)<input name="charge" type="number" min="0" defaultValue={current?.charge_paise} placeholder="Use partner charge"/></label>
       <label className="admin-field">Estimated delivery date<input name="estimated" type="date" defaultValue={parcel.shipment?.estimated_delivery_date??''}/></label>
       <label className="admin-field full">Internal remarks<textarea name="note" maxLength={2000} minLength={parcel.shipment?4:undefined} required={Boolean(parcel.shipment)} defaultValue={current?.internal_remarks}/></label>

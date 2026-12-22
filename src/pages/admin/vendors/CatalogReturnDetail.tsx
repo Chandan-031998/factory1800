@@ -1,3 +1,4 @@
+import { LogisticsReverseEvidence } from '../LogisticsReverseEvidence'
 import { useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
@@ -118,6 +119,7 @@ export function CatalogReturnDetail({entry,close,refresh}:{entry:AdminRow;close:
     </VendorTable>}
     {Boolean(entry.reverse_scheduled_at)&&<p>Reverse pickup · {new Date(String(entry.reverse_scheduled_at)).toLocaleString('en-IN')} · {String(entry.reverse_tracking_reference)}</p>}
     {Boolean(entry.reverse_picked_up_at)&&<p>Return collected · {new Date(String(entry.reverse_picked_up_at)).toLocaleString('en-IN')}</p>}
+    {finance&&Boolean(entry.reverse_scheduled_at)&&<LogisticsReverseEvidence id={entry.id}/>}
     {pickup.error&&<p className="admin-error" role="alert">{pickup.error.message}</p>}
     {finance&&status==='approved'&&!entry.reverse_picked_up_at&&<div className="admin-actions">
       <button type="button" className="admin-button" onClick={()=>setShowPickup(current=>!current)}>Arrange return pickup</button>

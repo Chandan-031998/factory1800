@@ -55,6 +55,7 @@ export type ReconciliationHistory = {historical:true;events:Event[]}
 export type PublicPackage = {
   id:string;courier:string;tracking_number:string|null;tracking_url:string|null;status:string;estimated:string|null
   shipped_at?:string|null;delivered_at?:string|null;partner_reference?:string|null;latest_update?:string|null;updated_at?:string|null
+  external_awb?:string|null;timeline?:Array<{status:string;recorded_at:string;message:string|null}>
   items:Array<{product:string;variant:string|null;quantity:number}>
 }
 export type ShippingMethod = {

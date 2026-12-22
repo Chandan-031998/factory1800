@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
-import {Link,useParams} from 'react-router-dom'
+import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom'
 import {Download,Search} from 'lucide-react'
 import {adminDataService} from '../../services/adminData'
 import {catalogVendors} from '../../services/catalogVendors'
@@ -15,6 +15,7 @@ import { AdminPagination } from '../../components/admin/AdminPagination'
 import { allPages, downloadAdminCsv } from '../../lib/adminTable'
 import { CoreFulfilmentPanel } from './CoreFulfilmentPanel'
 import { coreFulfilment, fulfilmentLabel } from '../../services/coreFulfilment'
+import { logisticsOrderPath,logisticsRoot } from '../../lib/logisticsRoutes'
 import { formatPrice } from '../../lib/format'
 import type {Database} from '../../types/database.types'
 
@@ -51,8 +52,6 @@ export default function AdminOrders() {
   }
   const transition=useMutation({mutationFn:({status,note}:{status:OrderStatus;note:string})=>
     adminDataService.updateOrderStatus(selectedId,status,note),onSuccess:refresh})
-  const shipment=useMutation({mutationFn:(values:ShipmentInput)=>
-    adminDataService.upsertShipment({orderId:selectedId,...values}),onSuccess:refresh})
   const rows=query.data?.rows??[]
   const exportList=useMutation({mutationFn:()=>allPages(next=>adminDataService.ordersPage(next,search,status)),onSuccess:rows=>{
     downloadAdminCsv('orders.csv',['Order','Status','Payment status','Total (paise)','Created'],
@@ -91,15 +90,39 @@ export default function AdminOrders() {
       {selectedId&&detail.isPending&&<p role="status">Loading order…</p>}
       {selectedId&&detail.error&&<p role="alert" className="admin-error">{detail.error.message}</p>}
       {selectedId&&detail.data&&<OrderDetail key={selectedId} data={detail.data} onClose={()=>setSelectedId('')}
-        onTransition={(status,note)=>transition.mutate({status,note})} onShipment={values=>shipment.mutate(values)}
-        busy={transition.isPending||shipment.isPending} error={transition.error?.message||shipment.error?.message}/>}
+        onTransition={(status,note)=>transition.mutate({status,note})}
+        busy={transition.isPending} error={transition.error?.message}/>}
     </div>
   </>
 }
 
-function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
+export function LogisticsOrder() {
+  const {id}=useParams()
+  const [params]=useSearchParams()
+  const navigate=useNavigate()
+  const client=useQueryClient()
+  const query=useQuery({queryKey:['admin','order',id],queryFn:()=>adminDataService.order(id!),enabled:Boolean(id)})
+  const shipment=useMutation({mutationFn:(values:ShipmentInput)=>adminDataService.upsertShipment({orderId:id!,...values}),
+    onSuccess:()=>{void query.refetch();void client.invalidateQueries({queryKey:['admin','logistics']})}})
+  const transition=useMutation({mutationFn:({status,note}:{status:OrderStatus;note:string})=>adminDataService.updateOrderStatus(id!,status,note),
+    onSuccess:()=>{void query.refetch();void client.invalidateQueries({queryKey:['admin','logistics']})}})
+  return <>
+    <header className="admin-page-header"><div><h1>Shipment and dispatch</h1></div>
+      <Link className="admin-button" to={`${logisticsRoot}/dispatch`}>Pending dispatch</Link>
+      <Link className="admin-button" to={`/admin/orders/${id}`}>View related order</Link>
+    </header>
+    {query.isPending&&<p role="status">Loading order and parcels…</p>}
+    {query.error&&<p role="alert" className="admin-error">{query.error.message}</p>}
+    {query.data&&<OrderDetail key={id} data={query.data} onClose={()=>navigate(`${logisticsRoot}/shipments`)}
+      onTransition={(status,note)=>transition.mutate({status,note})} onShipment={values=>shipment.mutate(values)}
+      selectedParcel={params.get('parcel')} busy={transition.isPending||shipment.isPending}
+      error={transition.error?.message??shipment.error?.message}/>}
+  </>
+}
+
+function OrderDetail({data,onClose,onTransition,onShipment,selectedParcel,busy,error}:{
   data:OrderDetailData;onClose:()=>void;onTransition:(status:OrderStatus,note:string)=>void
-  onShipment:(values:ShipmentInput)=>void;busy:boolean;error?:string
+  onShipment?:(values:ShipmentInput)=>void;selectedParcel?:string|null;busy:boolean;error?:string
 }) {
   const order=data.order
   const [target,setTarget]=useState<OrderStatus|''>('')
@@ -134,9 +157,17 @@ function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
     </dl>
     {workspace.isPending&&<p role="status">Loading fulfilment…</p>}
     {workspace.error&&<p role="alert" className="admin-error">{workspace.error.message}</p>}
-    {workspace.isSuccess&&<CoreFulfilmentPanel data={data} state={workspace.data}/>}
+    {workspace.isSuccess&&onShipment&&<CoreFulfilmentPanel data={data} state={workspace.data} selectedParcel={selectedParcel}/>}
+    {workspace.isSuccess&&!onShipment&&<>
+      <h2>Shipment summary</h2>
+      <p>{pilot?fulfilmentLabel(pilot.stage):data.shipments.length?`${data.shipments.length} recorded shipments`:'No shipments recorded'}</p>
+      {pilot?.packages.filter(parcel=>!parcel.voided_at).map(parcel=><p key={parcel.id}>
+        {parcel.shipment?.tracking_number??'Unassigned parcel'} · {fulfilmentLabel(parcel.local_delivery?.milestone??parcel.shipment?.manual_status??'packed')}
+      </p>)}
+      <Link className="admin-button" to={logisticsOrderPath(order.id)}>View Shipment</Link>
+      {!pilot&&<OrderOperations data={data}/>}
+    </>}
     {workspace.isSuccess&&!pilot&&<>
-      <OrderOperations data={data}/>
       {Boolean(next[order.status]?.length)&&<div className="admin-form">
         <label className="admin-field full">Next status<select value={target} onChange={event=>setTarget(event.target.value as OrderStatus|'')}>
           <option value="">Select transition</option>
@@ -145,7 +176,7 @@ function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
         <label className="admin-field full">Internal note<textarea rows={3} value={note} onChange={event=>setNote(event.target.value)}/></label>
         <button className="admin-button primary" disabled={!target||busy} onClick={()=>target&&onTransition(target,note)}>Update status</button>
       </div>}
-      <h2>Shipment</h2>
+      {onShipment&&<><h2>Shipment</h2>
       <form className="admin-form" onSubmit={event=>{
         event.preventDefault()
         const form=new FormData(event.currentTarget)
@@ -161,7 +192,7 @@ function OrderDetail({data,onClose,onTransition,onShipment,busy,error}:{
           {['unfulfilled','processing','shipped','delivered'].map(value=><option key={value}>{value}</option>)}
         </select></label>
         <button className="admin-button primary" disabled={busy}>Save shipment</button>
-      </form>
+      </form></>}
     </>}
     <h2>Status history</h2>
     {data.history.map(item=><p key={item.id}>{new Date(String(item.created_at)).toLocaleString('en-IN')} ·

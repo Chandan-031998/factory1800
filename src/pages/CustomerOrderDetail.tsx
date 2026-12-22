@@ -15,7 +15,8 @@ export default function CustomerOrderDetail() {
   const {user}=useAuth()
   const client=useQueryClient()
   const key=['customer-order',user?.id,id]
-  const order=useQuery({queryKey:key,queryFn:()=>orderService.detail(id),enabled:Boolean(user&&id),retry:false})
+  const order=useQuery({queryKey:key,queryFn:()=>orderService.detail(id),enabled:Boolean(user&&id),retry:false,
+    refetchInterval:query=>query.state.data&&!['delivered','cancelled','returned','refunded'].includes(query.state.data.status)?20_000:false})
   const online=useQuery({queryKey:['cashfree-order',user?.id,id],queryFn:()=>cashfree.status(id),
     enabled:order.data?.payment_method==='cashfree',retry:false})
   const cancel=useMutation({mutationFn:()=>orderService.cancel(id),onSuccess:async()=>{

@@ -2,11 +2,11 @@ import { requireSupabase } from '../lib/supabase'
 import type { Json } from '../types/database.types'
 
 export type DeliveryPartnerOption={
-  id:string;name:string;city:string;charge_paise:number;days_min:number;days_max:number
+  id:string;name:string;city:string;charge_paise:number;days_min:number;days_max:number;pickup_location?:string|null;priority?:string;kind?:string|null
 }
 export type DeliveryPartner=DeliveryPartnerOption&{
   state:string;contact_person:string;phone:string;email:string|null;office_address:string;pins:string[]
-  delivery_type:string;tracking_website:string|null;active:boolean;remarks:string;created_at:string;updated_at:string
+  partner_kind?:string|null;suspended_at?:string|null;delivery_type:string;tracking_website:string|null;active:boolean;remarks:string;created_at:string;updated_at:string
 }
 type PartnerPage={rows:DeliveryPartner[];count:number}
 function value<T>(response:{data:unknown;error:{message:string}|null}):T {

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { adminDataService } from '../../services/adminData'
@@ -14,6 +14,12 @@ const fields = [
 ] as const
 
 export default function AdminSettings() {
+  const {hash}=useLocation()
+  if(hash==='#delivery-partners')return <Navigate replace to="/admin/logistics/partners"/>
+  return <StoreSettings/>
+}
+
+function StoreSettings() {
   const client = useQueryClient()
   const key = ['admin','settings']
   const query = useQuery({ queryKey:key,queryFn:adminDataService.settings })

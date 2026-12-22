@@ -29,7 +29,7 @@ test('checkout retries the same committed intent and confirms even if order deta
     else if (endpoint==='carts') body={id:id(646)}
     else if (endpoint==='cart_items' && route.request().method()==='GET') body=[{variant_id:id(642),quantity:2},{variant_id:id(644),quantity:1}]
     else if (endpoint==='product_variants') body=[{id:id(642),product_id:id(641),attributes:{}},{id:id(644),product_id:id(643),attributes:{}}]
-    else if (endpoint==='calculate_cart') body={subtotal_paise:30000,total_paise:30000,shipping_paise:0,invalid_items:0,checkout_terms:{total_paise:30000},items:[{variant_id:id(642),product_id:id(641),name:'Fixture first',quantity:2,unit_price_paise:10000},{variant_id:id(644),product_id:id(643),name:'Fixture second',quantity:1,unit_price_paise:10000}]}
+    else if (endpoint==='calculate_cart'||endpoint==='core_logistics_quote') body={subtotal_paise:30000,total_paise:30000,shipping_paise:0,invalid_items:0,checkout_terms:{total_paise:30000},items:[{variant_id:id(642),product_id:id(641),name:'Fixture first',quantity:2,unit_price_paise:10000},{variant_id:id(644),product_id:id(643),name:'Fixture second',quantity:1,unit_price_paise:10000}]}
     else if (endpoint==='create-order') {
       keys.push(route.request().headers()['idempotency-key'])
       if(keys.length===1) return route.fulfill({status:503,json:{message:'Confirmation response unavailable'}})

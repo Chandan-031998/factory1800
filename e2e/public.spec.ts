@@ -19,8 +19,12 @@ test.beforeEach(async ({ page }) => {
     if (endpoint === 'categories') result = categories.map((slug, index) => ({
       id:slug, slug, name:slug.charAt(0).toUpperCase()+slug.slice(1).replaceAll('-', ' '), sort_order:index, image_path:null,
     }))
-    if (endpoint === 'banners') result = Array.from({length:4}, (_,index) => ({
-      id:`hero-${index}`, name:`Fixture hero ${index+1}`, image_path:index===0?'/images/hero.jpg':`/images/product-${index}.webp`, placement:'hero',
+    if (endpoint === 'banners') result = [
+      'The signature collection', 'The heritage silk edit', 'The modern classics', 'The celebration edit', 'footer',
+    ].map((placement,index) => ({
+      id:`banner-${index}`, name:`Fixture banner ${index+1}`,
+      image_path:index===0?'/images/hero.jpg':index<4?`/images/hero-${index+1}.jpg`:'/images/product-1.webp',
+      placement,
     }))
     if (endpoint === 'navigation_menus') result = [
       {menu_key:'primary',label:'Sarees',url:'/sarees'},
@@ -57,6 +61,15 @@ test('published homepage loads published navigation and hero content for a clean
   await expect(page.getByRole('navigation',{name:'Primary navigation'}).getByRole('link',{name:'Custom Studio'})).toBeVisible()
   await expect(page.locator('.desktop-nav')).toContainText('Complete the Look')
   await expect(page.locator('.hero__dots button')).toHaveCount(4)
+  const hero=page.getByRole('region',{name:'Featured Factory1800 collections'})
+  await hero.getByRole('button',{name:'Pause hero slideshow'}).click()
+  for (let index=0;index<4;index++) {
+    await hero.getByRole('button',{name:new RegExp(`^Show slide ${index+1}:`)}).click()
+    const path=index===0?'/images/hero.jpg':`/images/hero-${index+1}.jpg`
+    const img=hero.locator(`img[src="${path}"]`)
+    await expect(img).toBeVisible()
+    await expect.poll(()=>img.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
+  }
   expect(failedRequests).toEqual([])
   expect(consoleErrors).toEqual([])
 })
