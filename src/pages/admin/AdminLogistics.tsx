@@ -23,7 +23,8 @@ const queues:Partial<Record<LogisticsSection,NonNullable<LogisticsFilters['queue
 }
 const statuses=['awaiting_packing','awaiting_assignment','created','ready_for_handover','handed_over','in_transit','out_for_delivery',
   'delivered','delivery_delayed','delivery_failed','delivery_exception','returned_to_origin','returned_to_warehouse','cancelled']
-const labels:Record<string,string>={awaiting_packing:'Awaiting packing',awaiting_assignment:'Pending partner assignment'}
+const labels:Record<string,string>={awaiting_packing:'Awaiting packing',awaiting_assignment:'Pending partner assignment',
+  new:'Awaiting response',accepted:'Accepted',declined:'Declined'}
 const label=(value:string)=>labels[value]??fulfilmentLabel(value)
 const metrics:Record<string,string>={
   shipments:'Total shipments',awaiting_packing:'Awaiting packing',awaiting_assignment:'Pending partner assignment',
@@ -60,10 +61,10 @@ function LogisticsQueue({section,queue}:{section:LogisticsSection;queue:Logistic
   const finances=useQuery({queryKey:['admin','logistics-finance'],queryFn:()=>logistics.finance(),
     enabled:isAdmin&&section==='overview',refetchInterval:20_000})
   const exportRows=useMutation({mutationFn:()=>allPages(p=>logistics.read({...args,page:p})),onSuccess:rows=>
-    downloadAdminCsv(`logistics-${section}.csv`,['Shipment','Order','Customer','City','State','PIN','Partner','External reference','Status',
+    downloadAdminCsv(`logistics-${section}.csv`,['Shipment','Order','Customer','City','State','PIN','Partner','External reference','Status','Partner response','Pickup acknowledgement',
       'Expected delivery','Customer shipping (order total, paise)','Partner charge (parcel, paise)','Packaging (paise)','Activity'],
       rows.map(row=>[row.tracking_number,row.order_number,row.customer,row.city,row.state,row.pin,row.partner,row.partner_reference,
-        label(row.milestone),row.estimated_delivery_date,row.shipping_paise,row.charge_paise,row.packaging_paise,row.activity_at]))})
+        label(row.milestone),row.assignment_response,row.pickup_acknowledged_at,row.estimated_delivery_date,row.shipping_paise,row.charge_paise,row.packaging_paise,row.activity_at]))})
   const update=(key:keyof LogisticsFilters,value:string)=>{setFilters(current=>({...current,[key]:value||undefined}));setPage(1)}
   const error=records.error??exportRows.error??finances.error
   return <>
@@ -88,6 +89,11 @@ function LogisticsQueue({section,queue}:{section:LogisticsSection;queue:Logistic
       <label>Status <select aria-label="Status" value={filters.milestone??''} onChange={e=>update('milestone',e.target.value)}>
         <option value="">All statuses</option>{statuses.map(status=><option key={status} value={status}>{label(status)}</option>)}
       </select></label>
+      <label>Partner response <select aria-label="Partner response" value={filters.assignment??''} onChange={e=>update('assignment',e.target.value)}>
+        <option value="">All responses</option><option value="new">Awaiting response</option>
+        <option value="accepted">Accepted</option><option value="declined">Declined</option>
+        <option value="delayed">Pickup delayed</option><option value="acknowledged">Pickup acknowledged</option>
+      </select></label>
       {section!=='overview'&&<button type="button" className="admin-button" disabled={exportRows.isPending||!records.data?.count} onClick={()=>exportRows.mutate()}>
         {exportRows.isPending?'Exporting…':'Download CSV'}
       </button>}
@@ -108,11 +114,13 @@ function LogisticsQueue({section,queue}:{section:LogisticsSection;queue:Logistic
 function ShipmentTable({rows}:{rows:LogisticsRow[]}) {
   return <div className="admin-table-wrap"><table className="admin-table">
     <thead><tr><th>Shipment</th><th>Order</th><th>Customer</th><th>City</th><th>Partner</th><th>Courier reference</th>
-      <th>Status</th><th>Expected</th><th>Customer charge</th><th>Partner charge</th><th>Actions</th></tr></thead>
+      <th>Status</th><th>Partner response</th><th>Expected</th><th>Customer charge</th><th>Partner charge</th><th>Actions</th></tr></thead>
     <tbody>{rows.map(row=><tr key={row.id}>
       <td>{row.tracking_number??'Pending'}</td><td><Link to={`/admin/orders/${row.order_id}`}>{row.order_number}</Link></td>
       <td>{row.customer??'—'}</td><td>{row.city??'—'}</td><td>{row.partner??'Unassigned'}</td><td>{row.partner_reference??'—'}</td>
       <td><span className={`admin-status ${row.milestone}`}>{label(row.milestone)}</span>{row.open_exception&&<p>Open exception</p>}</td>
+      <td><span>{row.assignment_response?label(row.assignment_response):'—'}</span>{row.pickup_availability==='delayed'&&<p>Pickup delayed</p>}
+        {row.pickup_acknowledged_at&&<p>Pickup acknowledged {new Date(row.pickup_acknowledged_at).toLocaleString('en-IN')}</p>}</td>
       <td>{row.estimated_delivery_date??'—'}</td><td>{formatPrice(row.shipping_paise/100)} per order</td>
       <td>{row.charge_paise===null?'—':formatPrice(row.charge_paise/100)}</td>
       <td><Link className="admin-button" to={logisticsOrderPath(row.order_id,row.package_id??row.shipment_id)}>

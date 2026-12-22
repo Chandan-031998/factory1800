@@ -24,10 +24,12 @@ for(const width of [390,1440])test(`the logistics queue stays usable at ${width}
     if(endpoint==='core_logistics_read'){
       const query=route.request().postDataJSON()
       if(query.city)filters.push(query.city)
-      const rows=query.city==='Bengaluru'?[]:[{order_id:order,order_number:'F18-E2E-LOGISTICS',customer:'Fixture buyer',
+      if(query.assignment)filters.push(query.assignment)
+      const rows=query.city==='Bengaluru'||query.assignment==='declined'?[]:[{order_id:order,order_number:'F18-E2E-LOGISTICS',customer:'Fixture buyer',
         city:'Mysuru',pin:'570001',shipment_id:shipment,package_id:parcel,tracking_number:'F18-D-FIXTURE',partner:'Fixture courier',
         partner_id:partner,partner_reference:'AWB-FIXTURE',estimated_delivery_date:'2026-12-25',shipping_paise:5000,
-        charge_paise:4200,activity_at:'2026-12-22T10:00:00Z',milestone:'in_transit'}]
+        charge_paise:4200,activity_at:'2026-12-22T10:00:00Z',milestone:'in_transit',
+        assignment_response:'accepted',pickup_acknowledged_at:'2026-12-22T09:00:00Z'}]
       result={count:rows.length,rows,cities:['Bengaluru','Mysuru'],partners:[{id:partner,name:'Fixture courier'}]}
     }
     await route.fulfill({json:result})
@@ -37,6 +39,12 @@ for(const width of [390,1440])test(`the logistics queue stays usable at ${width}
   const table=page.getByRole('table')
   await expect(table.getByText('AWB-FIXTURE')).toBeVisible()
   await expect(table.getByRole('link',{name:'View shipment'})).toHaveAttribute('href',`/admin/logistics/orders/${order}?parcel=${parcel}`)
+  await expect(table.getByText('Accepted',{exact:true})).toBeVisible()
+  await expect(table.getByText(/Pickup acknowledged/)).toBeVisible()
+  await page.getByLabel('Partner response').selectOption('declined')
+  await expect(page.getByText('No matching shipment records.')).toBeVisible()
+  expect(filters).toContain('declined')
+  await page.getByLabel('Partner response').selectOption('')
   await page.getByLabel('City',{exact:true}).selectOption('Bengaluru')
   await expect(page.getByText('No matching shipment records.')).toBeVisible()
   expect(filters).toContain('Bengaluru')

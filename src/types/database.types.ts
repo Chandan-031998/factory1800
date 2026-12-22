@@ -94,6 +94,7 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      core_lp2_admin_history: { Args: { target:string }; Returns:Json }
       core_logistics_portal_review: { Args: { action?:string;target?:string;details?:Json }; Returns:Json }
 
       core_logistics_partner_document: { Args: {target:string;change?:Json}; Returns:Json }
@@ -106,7 +107,7 @@ export type Database = {
       core_logistics_shipment: { Args: {target:string;action?:string;details?:Json}; Returns:Json }
       core_logistics_finance: { Args: {action?:string;details?:Json}; Returns:Json }
       core_logistics_read: { Args: { queue?: string; page?: number; search?: string; city?: string;
-        partner?: string; milestone?: string; from_day?: string; to_day?: string }; Returns: Json }
+        partner?: string; milestone?: string; from_day?: string; to_day?: string; assignment?:string }; Returns: Json }
 
       core_delivery_partner_admin:{Args:{change?:Json;search?:string;status?:string;page?:number};Returns:Json}
       core_historical_delivery_holds:{Args:Record<string,never>;Returns:Json}

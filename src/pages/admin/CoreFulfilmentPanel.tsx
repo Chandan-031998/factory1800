@@ -1,3 +1,4 @@
+import { PartnerAssignmentProgress } from './PartnerAssignmentProgress'
 import { ShipmentOperations } from './ShipmentOperations'
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -73,6 +74,7 @@ export function CoreFulfilmentPanel({data,state,selectedParcel}:{data:Detail;sta
         client.invalidateQueries({queryKey:['admin','core-fulfilment',order.id]}),
         client.invalidateQueries({queryKey:['admin','logistics']}),
         client.invalidateQueries({queryKey:['admin','logistics-shipment']}),
+        client.invalidateQueries({queryKey:['admin','partner-assignment-history']}),
       ])
     },
   })
@@ -183,6 +185,7 @@ export function CoreFulfilmentPanel({data,state,selectedParcel}:{data:Detail;sta
           partners={partners.data??[]} partnerError={partners.error?.message}/>:
         order.status==='packed'&&<PartnerAssignment parcel={parcel} busy={busy} send={send} partners={partners.data??[]}
           partnerError={partners.error?.message}/>}
+      {parcel.shipment&&parcel.local_delivery&&<PartnerAssignmentProgress shipment={parcel.shipment.id}/>}
       {parcel.shipment&&parcel.local_delivery&&!parcel.voided_at&&!parcel.historical_hold&&<ShipmentOperations
         id={parcel.shipment.id} courier={partners.data?.some(partner=>partner.id===parcel.local_delivery?.partner_id&&partner.kind==='courier')??false}
         tracking={parcel.shipment.tracking_number} order={order.order_number}
@@ -236,6 +239,7 @@ function PartnerAssignment({parcel,busy,send,partners,partnerError}:{
     {partners.length>0&&<ActionForm action="assign_delivery_partner" label="Save delivery partner" busy={busy} send={send} toPayload={form=>({
       package_id:parcel.id,partner_id:value(form,'partner'),partner_reference:value(form,'reference'),
       pickup_location:value(form,'pickup'),estimated:value(form,'estimated'),note:value(form,'note'),
+      partner_instructions:value(form,'partner_instructions'),
       public_update:value(form,'public_update'),charge_paise:value(form,'charge')?Number(value(form,'charge')):null,
     })}>
       <label className="admin-field">Delivery partner<select name="partner" required defaultValue={selectedIsEligible?current?.partner_id:''}>
@@ -247,6 +251,7 @@ function PartnerAssignment({parcel,busy,send,partners,partnerError}:{
       <label className="admin-field">Actual partner charge (paise)<input name="charge" type="number" min="0" defaultValue={current?.charge_paise} placeholder="Use partner charge"/></label>
       <label className="admin-field">Estimated delivery date<input name="estimated" type="date" defaultValue={parcel.shipment?.estimated_delivery_date??''}/></label>
       <label className="admin-field full">Internal remarks<textarea name="note" maxLength={2000} minLength={parcel.shipment?4:undefined} required={Boolean(parcel.shipment)} defaultValue={current?.internal_remarks}/></label>
+      <label className="admin-field full">Instructions for delivery partner<textarea name="partner_instructions" maxLength={1200}/></label>
       <label className="admin-field full">Customer-visible update<textarea name="public_update" maxLength={240} defaultValue={current?.public_update??''}/></label>
     </ActionForm>}
   </details>

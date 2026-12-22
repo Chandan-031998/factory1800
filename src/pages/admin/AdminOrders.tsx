@@ -129,7 +129,7 @@ function OrderDetail({data,onClose,onTransition,onShipment,selectedParcel,busy,e
   const [note,setNote]=useState('')
   const address=order.shipping_address as Record<string,unknown>
   const current=data.shipments[0]
-  const workspace=useQuery({queryKey:['admin','core-fulfilment',order.id],queryFn:()=>coreFulfilment.state(order.id),retry:false})
+  const workspace=useQuery({queryKey:['admin','core-fulfilment',order.id],queryFn:()=>coreFulfilment.state(order.id),retry:false,refetchInterval:onShipment?15_000:false})
   const pilot=workspace.data&&!('historical' in workspace.data)?workspace.data:null
   const owners=new Set(data.items.flatMap(item=>{
     const snapshot=item.product_snapshot

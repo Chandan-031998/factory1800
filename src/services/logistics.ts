@@ -6,7 +6,13 @@ export type LogisticsRow = {
   id:string;order_id:string;order_number:string;customer:string|null;city:string|null;state:string|null;pin:string|null;
   delivery_method:string;shipping_paise:number;package_id:string|null;shipment_id:string|null;tracking_number:string|null;
   partner:string|null;partner_id:string|null;partner_reference:string|null;estimated_delivery_date:string|null;
+  assignment_response?:string|null;pickup_availability?:string|null;pickup_acknowledged_at?:string|null;assignment_updated_at?:string|null;
   charge_paise:number|null;packaging_paise:number|null;open_exception:boolean;activity_at:string;shipped_at:string|null;delivered_at:string|null;milestone:string
+}
+export type PartnerAssignmentHistory={
+  id:string;partner:string;response:string;decline_reason:string|null;instructions:string;availability:string|null;
+  assigned_by:string|null;assigned_at:string;updated_at:string;pickup_at:string|null;pickup_acknowledged_at:string|null;
+  superseded_at:string|null;updates:{operation:string;action:string;actor:string;occurred_at:string;request:{details:{note?:string}}}[]
 }
 type Values=Record<string,number>|null
 type Picker={id:string;name:string}
@@ -48,6 +54,9 @@ export function rupeesToPaise(input:FormDataEntryValue|null,signed=false) {
 }
 
 export const logistics={
+  async assignmentHistory(shipment:string) {
+    return result<PartnerAssignmentHistory[]>(await requireSupabase().rpc('core_lp2_admin_history',{target:shipment}))
+  },
   async read(filters:LogisticsFilters) {
     const data=result<LogisticsResult>(await requireSupabase().rpc('core_logistics_read',filters))
     return {...data,rows:data.rows.map(row=>({...row,id:row.shipment_id??row.package_id??row.order_id}))}

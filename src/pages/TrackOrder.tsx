@@ -2,10 +2,11 @@ import { OrderSeller } from '../features/business/Identity'
 import { useBusiness } from '../features/business/settings'
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { StorefrontTracking } from '../components/common/StorefrontTracking'
+import { useAuth } from '../context/AuthContext'
 import { orderService } from '../services/orders'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { manufacturing } from '../features/studio-manufacturing/api'
@@ -31,15 +32,23 @@ export default function TrackOrder() {
   usePageMeta('Track Order','Track the current status of your FACT18 order.')
   const [search] = useSearchParams()
   const [number, setNumber] = useState(search.get('number') ?? '')
-  const track = useMutation({ mutationFn: findOrder })
-  const order = track.data?.kind === 'catalogue' ? track.data.data : null
-  const custom = track.data?.kind === 'custom' ? track.data : null
+  const {user}=useAuth()
+  const track = useMutation({ mutationFn: ({reference}:{reference:string;owner:string})=>findOrder(reference) })
+  const result=track.variables?.owner===user?.id?track.data:null
+  const catalogue=result?.kind==='catalogue'?result.data:null
+  const reference=catalogue?.order.order_number
+  const updates=useQuery({queryKey:['tracked-order',user?.id,reference],queryFn:()=>orderService.track(reference!),
+    enabled:Boolean(user&&reference),initialData:catalogue??undefined,initialDataUpdatedAt:track.submittedAt,
+    staleTime:20_000,refetchInterval:query=>query.state.data&&!['delivered','cancelled','returned','refunded'].includes(query.state.data.order.status)
+      ?20_000:false})
+  const order=catalogue&&!updates.error?(updates.data??catalogue):null
+  const custom = result?.kind === 'custom' ? result : null
   return <div className="page-shell track-page">
     <header className="simple-page-header"><span>Your order</span><h1>Track your order</h1><p>Only orders belonging to your signed-in account can be viewed.</p></header>
-    <form onSubmit={event => { event.preventDefault(); track.mutate(number) }}>
+    <form onSubmit={event => { event.preventDefault(); if(user)track.mutate({reference:number,owner:user.id}) }}>
       <label>Order number<input value={number} onChange={event => setNumber(event.target.value)} placeholder="F18-20261206-100001 or F18-CO-000001" required/></label>
       <button className="button button--primary" disabled={track.isPending}><Search/>{track.isPending?'Checking…':'Track order'}</button>
-      {track.error && <p role="alert">{track.error.message}</p>}
+      {(track.error??updates.error) && <p role="alert">{(track.error??updates.error)?.message}</p>}
     </form>
     {custom && <section className="demo-panel">
       <h2>{custom.reference}</h2>

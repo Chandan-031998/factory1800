@@ -349,7 +349,8 @@ select pg_temp.ok((select tracking_number like 'F18-D-%' and manual_status='canc
   from public.shipments where package_id=pg_temp.packid(9)), 'voiding a local parcel preserves its Factory1800 reference');
 \endif
 
-select to_regprocedure('public.core_logistics_read(text,integer,text,text,uuid,text,date,date)') is not null as logistics_workspace \gset
+select (to_regprocedure('public.core_logistics_read(text,integer,text,text,uuid,text,date,date)') is not null
+  or to_regprocedure('public.core_logistics_read(text,integer,text,text,uuid,text,date,date,text)') is not null) as logistics_workspace \gset
 \if :logistics_workspace
 -- Reuse the verified payment, warehouse and parcel fixtures for the centralized module.
 set role authenticated;

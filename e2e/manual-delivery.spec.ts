@@ -130,7 +130,8 @@ for(const width of [320,1440])test(`owner sees the manual parcel updates at ${wi
   await page.setViewportSize({width,height:900})
   const tracking={platform_stage:'in_transit',shipments:[],history:[],platform_packages:[
     {id:shipment,courier:partner.name,tracking_number:'F18-D-10000001',status:'delivery_delayed',tracking_url:null,
-      latest_update:'Your parcel will arrive tomorrow.',updated_at:order.created_at,items:[{product:'Fixture saree',quantity:1}]},
+      latest_update:'Your parcel will arrive tomorrow.',latest_update_source:'staff',updated_at:order.created_at,
+      timeline:[{status:'in_transit',source:'partner',message:'Your parcel is in transit.',recorded_at:order.created_at}],items:[{product:'Fixture saree',quantity:1}]},
     {id:id(45),courier:partner.name,tracking_number:'F18-D-10000002',status:'delivered',tracking_url:null,
       delivered_at:order.created_at,items:[{product:'Fixture blouse',quantity:1}]},
   ]}
@@ -143,11 +144,15 @@ for(const width of [320,1440])test(`owner sees the manual parcel updates at ${wi
   await page.goto('/account/orders/'+order.id)
   await expect(page.getByRole('heading',{name:'Package 1 · Delivery delayed'})).toBeVisible()
   await expect(page.getByText('Your parcel will arrive tomorrow.')).toBeVisible()
+  await page.getByText('Parcel timeline',{exact:true}).click()
+  await expect(page.getByText(/In transit · Delivery partner/)).toBeVisible()
   await expect(page.getByRole('heading',{name:'Package 2 · Delivered'})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await page.goto('/track-order?number='+order.number)
   await page.getByRole('button',{name:'Track order'}).click()
   await expect(page.getByText(/Staff-recorded tracking.*F18-D-10000002/)).toBeVisible()
+  await page.getByText('Parcel timeline',{exact:true}).click()
+  await expect(page.getByText(/In transit · Delivery partner/)).toBeVisible()
 })
 
 test('checkout blocks the unsupported destination and displays prepaid only',async({page})=>{
