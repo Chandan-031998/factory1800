@@ -11,6 +11,7 @@ import {useAdmin} from '../../context/AdminContext'
 import {CoreShippingSettings} from './CoreShippingSettings'
 import {DeliveryPartners} from './DeliveryPartners'
 import {CoverageSettings,LogisticsPreferences,RateOverrides} from './LogisticsConfiguration'
+import {LogisticsDeliveryReview} from './LogisticsDeliveryReview'
 import {LogisticsSettlements} from './LogisticsSettlements'
 
 export function LogisticsReturnRedirect() {
@@ -45,6 +46,8 @@ export default function AdminLogistics() {
     {path==='rates'&&<><CoreShippingSettings section="rates"/><RateOverrides/></>}
     {path==='settings'&&<><CoreShippingSettings section="settings"/><LogisticsPreferences/></>}
     {path==='settlements'&&<LogisticsSettlements/>}
+    {path==='proof'&&<LogisticsDeliveryReview kind="proof"/>}
+    {path==='exceptions'&&<LogisticsDeliveryReview kind="exception"/>}
     {queues[path]&&<LogisticsQueue key={path} section={path} queue={queues[path]}/>}
   </div>
 }

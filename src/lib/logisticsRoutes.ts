@@ -6,6 +6,7 @@ export const logisticsSections = [
   ['Courier Bookings','couriers'],
   ['Serviceable Locations','locations'],
   ['Shipping Rates','rates'],
+  ['Proof of Delivery','proof'],
   ['Delivery Exceptions','exceptions'],
   ['Returns & Reverse Pickup','returns'],
   ['Partner Settlements','settlements'],

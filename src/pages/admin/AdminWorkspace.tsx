@@ -11,6 +11,8 @@ import { allPages, downloadAdminCsv } from '../../lib/adminTable'
 import { ContentRecordEditor } from './ContentRecordEditor'
 import { canEditResource } from './editableContent'
 import { CatalogueGroupItems } from './CatalogueGroupItems'
+import { useAdmin } from '../../context/AdminContext'
+import { LogisticsDeliveryReview } from './LogisticsDeliveryReview'
 import { CatalogReturnDetail } from './vendors/CatalogReturnDetail'
 
 type Resource=Parameters<typeof adminDataService.resource>[0]
@@ -34,6 +36,7 @@ const publicKeys:Partial<Record<Resource,string[]>>={
 
 export default function AdminWorkspace() {
   const [params,setParams]=useSearchParams()
+  const {can}=useAdmin()
   const key=useLocation().pathname.split('/').at(-1)??'content'
   const workspace=workspaces[key]??workspaces.content
   const [resource,setResource]=useState<Resource>(workspace.resources[0][1])
@@ -71,6 +74,7 @@ export default function AdminWorkspace() {
       </div>
     </header>
     {key==='payments'&&<CashfreePayments/>}
+    {resource==='return_requests'&&can('orders.manage')&&<LogisticsDeliveryReview kind="reverse"/>}
     <div className="admin-toolbar">
       {workspace.resources.map(([label,value])=><button className={`admin-button ${resource===value?'primary':''}`} key={value}
         onClick={()=>{setResource(value);setPage(1);setSearch('');setEditing(null);setBundle(null)}}>{label}</button>)}

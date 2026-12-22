@@ -105,9 +105,15 @@ type DatabaseOrder={id:string;order_number:string;status:string;payment_status:s
 export type StorefrontTracking = {
   history:Array<{to_status:string;created_at:string}>
   shipments:Array<{id:string;status:string;provider:string|null;tracking_url:string|null;tracking_number:string|null;estimated_delivery_date:string|null}>
+  return_tracking?:Array<{reference:string|null;status:string;updates:Array<{at:string;message:string}>}>
   platform_stage?:string|null
   platform_packages?:PublicPackage[]
   vendor_shipments?:Array<{id:string;courier:string|null;tracking_number:string|null;tracking_url:string|null;status:string;expected_delivery_at:string|null}>
+}
+
+export function refreshStorefrontTracking(status:string,tracking:StorefrontTracking) {
+  const activeReturn=tracking.return_tracking?.some(entry=>['requested','approved','received'].includes(entry.status))
+  return activeReturn||!['delivered','cancelled','returned','refunded'].includes(status)?20_000:false
 }
 
 export type StorefrontOrderDetail = {

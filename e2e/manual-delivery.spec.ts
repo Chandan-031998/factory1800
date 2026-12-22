@@ -128,7 +128,9 @@ test('Admin assigns a packed parcel, then records manual handover without a part
 for(const width of [320,1440])test(`owner sees the manual parcel updates at ${width}px`,async({page})=>{
   const user=await session(page)
   await page.setViewportSize({width,height:900})
-  const tracking={platform_stage:'in_transit',shipments:[],history:[],platform_packages:[
+  const tracking={platform_stage:'in_transit',shipments:[],history:[],
+    return_tracking:[{reference:'F18-R-FIXTURE',status:'received',updates:[{at:order.created_at,
+      message:'Factory1800 verified warehouse receipt of your return.'}]}],platform_packages:[
     {id:shipment,courier:partner.name,tracking_number:'F18-D-10000001',status:'delivery_delayed',tracking_url:null,
       latest_update:'Your parcel will arrive tomorrow.',latest_update_source:'staff',updated_at:order.created_at,
       timeline:[{status:'in_transit',source:'partner',message:'Your parcel is in transit.',recorded_at:order.created_at}],items:[{product:'Fixture saree',quantity:1}]},
@@ -147,12 +149,52 @@ for(const width of [320,1440])test(`owner sees the manual parcel updates at ${wi
   await page.getByText('Parcel timeline',{exact:true}).click()
   await expect(page.getByText(/In transit · Delivery partner/)).toBeVisible()
   await expect(page.getByRole('heading',{name:'Package 2 · Delivered'})).toBeVisible()
+  await expect(page.getByText(/Factory1800 verified warehouse receipt/)).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await page.goto('/track-order?number='+order.number)
   await page.getByRole('button',{name:'Track order'}).click()
   await expect(page.getByText(/Staff-recorded tracking.*F18-D-10000002/)).toBeVisible()
+  await expect(page.getByText(/Factory1800 verified warehouse receipt/)).toBeVisible()
   await page.getByText('Parcel timeline',{exact:true}).click()
   await expect(page.getByText(/In transit · Delivery partner/)).toBeVisible()
+})
+
+test('warehouse previews private proof and approves the delivery in the existing logistics workspace',async({page})=>{
+  const user=await session(page,true)
+  let approved=false
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['orders.manage']
+    if(endpoint==='core_lp3_admin_cases')data={count:1,rows:[{id:shipment,kind:'proof',
+      status:approved?'verified':'submitted',revision:approved?2:1,attempt:0,partner:partner.name,tracking_number:'F18-PROOF',
+      order_number:order.number,order_id:order.id,package_id:pkg,is_current:!approved,updated_at:order.created_at,
+      details:{method:'recipient'},history:[{operation:id(81),actor:user.id,action:'submit',occurred_at:order.created_at,
+        evidence_path:`${user.id}/lp3/proof/${shipment}/${id(80)}`,request:{}}]}]}
+    if(endpoint===id(80)){
+      expect(route.request().postDataJSON()).toEqual({expiresIn:120})
+      data={signedURL:'/object/sign/logistics-evidence/proof?token=fixture'}
+    }
+    if(endpoint==='core_lp3_action'){
+      expect(route.request().postDataJSON()).toMatchObject({target:shipment,kind:'proof',action:'approve',version:1})
+      approved=true
+      data={status:'verified'}
+    }
+    await route.fulfill({json:data})
+  })
+  await page.setViewportSize({width:390,height:820})
+  await page.goto('/admin/logistics/proof')
+  await page.getByText('F18-PROOF · Awaiting review').click()
+  await page.getByText('History and evidence',{exact:true}).click()
+  await page.getByRole('button',{name:'Prepare private evidence preview'}).click()
+  await expect(page.getByRole('link',{name:'Open evidence preview'})).toBeVisible()
+  await page.getByRole('combobox',{name:'Decision',exact:true}).selectOption('approve')
+  await page.getByLabel('Decision note').fill('Verified the photographed acknowledgement.')
+  await page.getByLabel(/I verified the evidence/).check()
+  await page.getByRole('button',{name:'Save decision'}).click()
+  await expect(page.getByText('F18-PROOF · Verified delivered')).toBeVisible()
 })
 
 test('checkout blocks the unsupported destination and displays prepaid only',async({page})=>{

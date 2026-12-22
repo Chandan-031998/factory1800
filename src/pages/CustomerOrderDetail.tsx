@@ -6,7 +6,7 @@ import { studioCommerce } from '../features/studio-commerce/api'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { formatPrice } from '../lib/format'
 import { cashfree } from '../services/cashfree'
-import { orderService } from '../services/orders'
+import { refreshStorefrontTracking, orderService } from '../services/orders'
 import { productService } from '../services/product'
 import '../styles/account.css'
 
@@ -16,7 +16,7 @@ export default function CustomerOrderDetail() {
   const client=useQueryClient()
   const key=['customer-order',user?.id,id]
   const order=useQuery({queryKey:key,queryFn:()=>orderService.detail(id),enabled:Boolean(user&&id),retry:false,
-    refetchInterval:query=>query.state.data&&!['delivered','cancelled','returned','refunded'].includes(query.state.data.status)?20_000:false})
+    refetchInterval:query=>query.state.data?refreshStorefrontTracking(query.state.data.status,query.state.data.tracking):false})
   const online=useQuery({queryKey:['cashfree-order',user?.id,id],queryFn:()=>cashfree.status(id),
     enabled:order.data?.payment_method==='cashfree',retry:false})
   const cancel=useMutation({mutationFn:()=>orderService.cancel(id),onSuccess:async()=>{

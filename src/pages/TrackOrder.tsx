@@ -7,7 +7,7 @@ import { useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { StorefrontTracking } from '../components/common/StorefrontTracking'
 import { useAuth } from '../context/AuthContext'
-import { orderService } from '../services/orders'
+import { refreshStorefrontTracking, orderService } from '../services/orders'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { manufacturing } from '../features/studio-manufacturing/api'
 import { ShipmentTracking } from '../features/studio-manufacturing/ProductionDesk'
@@ -39,8 +39,7 @@ export default function TrackOrder() {
   const reference=catalogue?.order.order_number
   const updates=useQuery({queryKey:['tracked-order',user?.id,reference],queryFn:()=>orderService.track(reference!),
     enabled:Boolean(user&&reference),initialData:catalogue??undefined,initialDataUpdatedAt:track.submittedAt,
-    staleTime:20_000,refetchInterval:query=>query.state.data&&!['delivered','cancelled','returned','refunded'].includes(query.state.data.order.status)
-      ?20_000:false})
+    staleTime:20_000,refetchInterval:query=>query.state.data?refreshStorefrontTracking(query.state.data.order.status,query.state.data):false})
   const order=catalogue&&!updates.error?(updates.data??catalogue):null
   const custom = result?.kind === 'custom' ? result : null
   return <div className="page-shell track-page">
