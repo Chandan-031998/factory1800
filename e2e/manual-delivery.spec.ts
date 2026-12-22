@@ -190,3 +190,53 @@ test('checkout blocks the unsupported destination and displays prepaid only',asy
   await expect(page.getByRole('button',{name:'Continue to payment'})).toBeDisabled()
   expect(paymentStarts).toBe(0)
 })
+
+test('Admin reviews an LP1 application and creates an invitation for an existing partner',async({page})=>{
+  const user=await session(page,true)
+  const applicant={user_id:id(72),email:'applicant@example.test',name:'Fixture applicant',status:'pending_verification',
+    updated_at:'2026-12-21T12:00:00Z',profile:{name:'Fixture applicant',city:'Mysuru'},documents:[]}
+  const operations:string[]=[]
+  page.on('dialog',dialog=>void dialog.accept())
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['settings.manage']
+    if(endpoint==='core_delivery_partner_admin')data={count:1,rows:[partner]}
+    if(endpoint==='core_logistics_config')data={}
+    if(endpoint==='core_logistics_partner_document')data=[]
+    if(endpoint==='core_historical_delivery_holds')data={forward:0,reverse:0}
+    if(endpoint==='core_logistics_portal_review'){
+      const input=route.request().postDataJSON()
+      if(input.action==='list')data={count:1,rows:[applicant]}
+      if(input.action==='detail')data=applicant
+      if(input.action==='status'){
+        expect(input.target).toBe(applicant.user_id)
+        expect(input.details.version).toBe(applicant.updated_at)
+        applicant.status=input.details.status
+        operations.push(applicant.status)
+        data={status:applicant.status}
+      }
+      if(input.action==='invite'){
+        expect(input.target).toBe(partner.id)
+        expect(input.details.email).toBe('invited@example.test')
+        operations.push('invite')
+        data={id:id(73),expires_at:'2027-01-01'}
+      }
+    }
+    await route.fulfill({json:data})
+  })
+  await page.goto('/admin/logistics/partners')
+  await page.getByText('Logistics Portal applications',{exact:true}).click()
+  await page.getByRole('button',{name:applicant.name}).click()
+  await page.getByRole('button',{name:'under review',exact:true}).click()
+  await page.getByRole('button',{name:'approved',exact:true}).click()
+  await expect(page.getByRole('status').filter({hasText:'Application status updated.'})).toBeVisible()
+  await page.getByRole('button',{name:partner.name}).click()
+  await page.getByText('Invite an existing partner to the Logistics Portal',{exact:true}).click()
+  await page.getByLabel('Invitation email').fill('invited@example.test')
+  await page.getByRole('button',{name:'Create invitation link'}).click()
+  await expect(page.getByLabel('Invitation link for the verified email')).toHaveValue(new RegExp(`/register\\?invite=${id(73)}$`))
+  expect(operations).toEqual(['under_review','approved','invite'])
+})

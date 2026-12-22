@@ -94,6 +94,8 @@ export type Database = {
     }
     Views: Record<never, never>
     Functions: {
+      core_logistics_portal_review: { Args: { action?:string;target?:string;details?:Json }; Returns:Json }
+
       core_logistics_partner_document: { Args: {target:string;change?:Json}; Returns:Json }
       core_logistics_add_method: { Args: {method:string}; Returns:undefined }
       core_logistics_preferences_admin: { Args: {change?:Json}; Returns:Json }

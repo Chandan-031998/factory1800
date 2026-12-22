@@ -9,6 +9,7 @@ import { hasAdminMfa } from '../../lib/adminMfa'
 import { formatPrice } from '../../lib/format'
 import { localDelivery, type DeliveryPartner } from '../../services/localDelivery'
 import type { Json } from '../../types/database.types'
+import { LogisticsPortalReview, LogisticsPortalInvite } from './LogisticsPortalReview'
 import { LogisticsPartnerDocuments } from './LogisticsPartnerDocuments'
 import { AdminPagination } from '../../components/admin/AdminPagination'
 
@@ -81,7 +82,11 @@ export function DeliveryPartners(){
       partner={selected==='new'?null:selected} busy={save.isPending||stateChange.isPending} submit={values=>save.mutate(values)}
       changeState={(partner,action)=>stateChange.mutate({partner,action})}
       close={()=>setSelected(null)}/>}
-    {selected&&selected!=='new'&&<LogisticsPartnerDocuments key={selected.id} partner={selected.id}/>}
+    {selected&&selected!=='new'&&<>
+      <LogisticsPartnerDocuments key={selected.id} partner={selected.id}/>
+      <LogisticsPortalInvite key={selected.id} partner={selected.id} email={selected.email}/>
+    </>}
+    <LogisticsPortalReview/>
   </section>
 }
 function PartnerEditor({partner,busy,submit,close,changeState}:{partner:DeliveryPartner|null;busy:boolean;
