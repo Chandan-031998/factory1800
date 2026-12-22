@@ -1,7 +1,5 @@
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DeliveryPartners } from './DeliveryPartners'
-import { CoreShippingSettings } from './CoreShippingSettings'
 import { Save } from 'lucide-react'
 import { adminDataService } from '../../services/adminData'
 import type { Json } from '../../types/database.types'
@@ -59,7 +57,5 @@ export default function AdminSettings() {
         {save.isSuccess && <p className="admin-notice" role="status">Settings saved and audit logged.</p>}
       </form>}
     </section>
-    <CoreShippingSettings/>
-    <DeliveryPartners/>
   </>
 }

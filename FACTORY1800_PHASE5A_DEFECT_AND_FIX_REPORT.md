@@ -1,0 +1,9 @@
+# Factory1800 Phase 5A defects and fixes
+
+| Severity | Finding | Correction | Result |
+| --- | --- | --- | --- |
+| Critical | A second Cashfree capture classified as an amount or currency mismatch could miss the additional-capture refund hold. A previously reserved refund could retry submission after conflicting evidence arrived. | Migration 097 checks the accepted capture, conflicting receipts and provider exceptions. The Edge handler refreshes provider order and attempts and invokes the service-only guard before a new refund POST. Existing provider refunds remain readable. | PASS / MOCKED. SQL covers delayed acceptance, a held retry and finance evidence. The adapter test verifies a rejected guard suppresses POST. |
+| High | Voiding an undispatched parcel cleared its tracking reference. The same update could block voiding a reconciled historical booking. | Migration 097 preserves the reference of an eligible voided local parcel or a retired booking with recorded cancellation. | PASS. The manual suite covers both voids and the unresolved hold. |
+| Test coverage | COD fixtures assumed checkout was enabled. Public tests expected hosted content, and an MFA test tried to open an unrelated MFA-gated route first. | Seed historical COD inputs only in the isolated fixture, close COD before fulfilment, supply a local-only public fixture, and navigate directly to the Vendor route under test. Add a browser registration and login/logout round trip. | PASS for the historical COD SQL fixture. Browser results appear in the core report. |
+
+The [forward migration](supabase/migrations/202612220097_phase5a_acceptance_guards.sql) leaves prior migration history intact. The database order lock serializes local claims and evidence updates. An external capture can still occur between a provider read and POST, which remains a staging reconciliation case. Financial holds require approved review.

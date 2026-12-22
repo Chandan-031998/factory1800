@@ -116,9 +116,7 @@ test('vendor routes prompt for MFA in development before loading data and restor
     if (new URL(request.url()).pathname.includes('/rpc/admin_vendor_')) requests.push(request.headers().authorization)
   })
 
-  await page.goto('/admin/products')
-  await page.getByRole('button',{name:'Vendor Management'}).click()
-  await page.getByRole('link',{name:'Pending Approvals'}).click()
+  await page.goto('/admin/vendors/approvals')
   await expect(page.getByLabel('Authentication code')).toBeVisible()
   expect(requests).toEqual([])
 

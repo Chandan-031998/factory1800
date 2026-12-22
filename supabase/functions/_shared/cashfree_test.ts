@@ -55,12 +55,14 @@ Deno.test('create submits exact INR terms and recovers a timed-out order by its 
 Deno.test('a POST refund response cannot establish completion and recovery reuses the same refund ID',async()=>{
   let reads=0
   let writes=0
+  let guards=0
   const refundId='R'+uuid.replaceAll('-','')
   const refund={order_id:merchant,refund_id:refundId,cf_payment_id:'PAY1',cf_refund_id:'RF1',
     refund_amount:'30.25',refund_currency:'INR',refund_status:'SUCCESS'}
   const provider=cashfreeAdapter(config,async(url,init)=>{
     if(init?.method==='POST'){
       writes++
+      equal(guards,1)
       equal(new Headers(init.headers).get('x-idempotency-key'),uuid)
       equal(JSON.parse(String(init.body)).refund_id,refundId)
       equal(JSON.parse(String(init.body)).refund_amount,30.25)
@@ -71,9 +73,11 @@ Deno.test('a POST refund response cannot establish completion and recovery reuse
     if(reads===1)return new Response(null,{status:404})
     return Response.json({...refund,refund_status:reads===2?'PENDING':'SUCCESS'})
   })
-  equal(normalizeRefund(await provider.settleRefund(merchant,uuid,3025,true)).status,'PENDING')
-  equal(normalizeRefund(await provider.settleRefund(merchant,uuid,3025,true)).status,'SUCCESS')
+  const guard=()=>{guards++;return Promise.resolve()}
+  equal(normalizeRefund(await provider.settleRefund(merchant,uuid,3025,true,guard)).status,'PENDING')
+  equal(normalizeRefund(await provider.settleRefund(merchant,uuid,3025,true,guard)).status,'SUCCESS')
   equal(writes,1)
+  equal(guards,1)
 })
 
 Deno.test('webhook authentication binds the exact raw bytes, timestamp and delivery version',async()=>{
@@ -113,4 +117,20 @@ Deno.test('merchant settlement summaries retain signed adjustments, fees and ban
   equal(result.entries[0].net_paise,86995)
   equal(result.entries[0].gateway_tax_paise,360)
   equal(result.entries[0].adjustment_paise,-10000)
+})
+
+Deno.test('a rejected capture check prevents any refund POST',async()=>{
+  const requests:string[]=[]
+  const provider=cashfreeAdapter(config,(_url,init)=>{
+    requests.push(init?.method??'GET')
+    return Promise.resolve(new Response(null,{status:404}))
+  })
+  const hold=new Error('Finance review is required')
+  try {
+    await provider.settleRefund(merchant,uuid,3025,true,()=>Promise.reject(hold))
+    throw new Error('Expected the finance hold')
+  } catch(error) {
+    equal(error,hold)
+  }
+  equal(requests.join(','),'GET')
 })

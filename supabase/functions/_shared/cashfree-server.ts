@@ -53,6 +53,11 @@ export async function reconcileRefund(admin:Admin,provider:Provider,id:string,su
   if(!row)throw new CashfreeError(404)
   if(['succeeded','rejected'].includes(row.state))return row.state
   const intent=await loadIntent(admin,row.order_id)
-  const remote=normalizeRefund(await provider.settleRefund(intent.merchant_id,id,row.amount_paise,submit))
+  const remote=normalizeRefund(await provider.settleRefund(intent.merchant_id,id,row.amount_paise,submit,async()=>{
+    // An existing provider refund remains readable. A new POST requires a fresh order snapshot.
+    const order=await provider.getOrder(intent.merchant_id)
+    if(await reconcile(admin,provider,intent.merchant_id,order)!=='paid')throw new CashfreeError(409)
+    value(await admin.rpc('cashfree_assert_refund_submission',{target:id}))
+  }))
   return value(await admin.rpc('cashfree_verify_refund',{target:id,remote}))
 }

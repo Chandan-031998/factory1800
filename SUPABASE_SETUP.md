@@ -4,11 +4,11 @@ This repository contains a version-controlled Supabase foundation. No remote dat
 
 ## What is included
 
-- 54 application tables across identity/RBAC, catalogue, shopping, orders, marketing, CMS, fulfilment, rate limiting and administration.
+- Application tables across identity/RBAC, catalogue, shopping, orders, marketing, CMS, fulfilment, rate limiting and administration.
 - Variant-level prices and inventory; all monetary values are integer paise.
 - Flexible category attributes for sarees, blouses, jewellery and future accessories.
 - RLS on every exposed application table with anonymous, customer, staff and administrator boundaries.
-- Seven Storage buckets with MIME/size restrictions and public/private access policies.
+- Storage buckets with MIME and size restrictions and public or private access policies.
 - Atomic, idempotent `create_order` PostgreSQL function and authenticated Edge Function wrapper.
 - Idempotent development seed derived from the 55 existing `F18-*` demonstration products.
 - pgTAP RLS tests for anonymous, customer, catalogue staff and administrator roles.
@@ -33,7 +33,7 @@ Never use a service-role key in a `VITE_*` variable. Service-role credentials be
 
 ## Local database: apply, seed and test
 
-The safest full verification path is local:
+Use an isolated local stack. Review the historical Seller bootstrap prerequisite before starting a fresh replay.
 
 ```bash
 npx supabase start
@@ -42,7 +42,7 @@ npx supabase test db
 npx supabase status
 ```
 
-`db reset` is destructive only to the local Supabase container. It applies every file in `supabase/migrations/`, then runs `supabase/seed.sql`.
+`db reset` is destructive only to the local Supabase container. It applies the migration chain and runs `supabase/seed.sql`. The early Vendor migrations assume a pre-existing Seller baseline. See the [Seller baseline setup](FACTORY1800_STAGING_SETUP.md) and the [Phase 5B staging plan](FACTORY1800_PHASE5B_STAGING_ACCEPTANCE_PLAN.md) before assuming a fresh reset can supply those objects. For the SQL acceptance files under `supabase/tests/`, follow each file’s disposable database and Unix-socket guard.
 
 Regenerate checked-in TypeScript types after a local reset:
 
@@ -52,14 +52,13 @@ npx supabase gen types typescript --local > src/types/database.types.ts
 
 ## Existing remote project: non-destructive migration
 
-Review pending changes before pushing:
+After explicit approval and independent confirmation of the target project, inspect migration history and dry-run pending changes.
 
 ```bash
 npx supabase login
 npx supabase link --project-ref YOUR_PROJECT_REF
-npx supabase migration list
-npx supabase db push --dry-run
-npx supabase db push
+npx supabase migration list --remote
+npx supabase db push --dry-run --remote
 ```
 
 Do **not** run `supabase db reset --linked`. `db push` applies only unapplied migration files and does not load development seed data.
@@ -142,7 +141,7 @@ where code = 'admin'
 on conflict do nothing;
 ```
 
-The only supported application roles are `customer` and `admin`. Do not assign roles from browser code.
+Public account registration assigns the customer role. Staff capabilities come from the database role and permission mapping, including scoped catalogue, support, warehouse, finance and reporting roles. Use the authorized Staff Access workflow to manage staff.
 
 ## Phase 2 authentication configuration
 
@@ -186,7 +185,7 @@ end $$;
 
 After bootstrap, use a trusted administrative workflow for every further assignment and retain an audit trail. Public users cannot write `user_roles` under the installed RLS policies.
 
-Before production launch, enable a TOTP factor for every privileged account and verify that admin sessions reach Authenticator Assurance Level 2 (`aal2`). Production admin routes reject privileged sessions that have not reached AAL2. Recovery codes and account-recovery ownership must be documented operationally.
+Before production launch, enable a TOTP factor for every privileged account and verify that admin sessions reach Authenticator Assurance Level 2 (`aal2`). Every protected Admin route requires AAL2 in production. Sensitive core, Vendor and Custom Studio routes also require it in development. Recovery codes and account-recovery ownership must be documented operationally.
 
 ## Phase 3 admin dashboard
 
@@ -195,7 +194,7 @@ Phase 3 adds the `/admin` operations workspace and two production migrations:
 - `202612060012_admin_enums.sql` expands the fulfilment workflow and inventory movement types.
 - `202612060013_admin_operations.sql` adds permission discovery, secured dashboard aggregates, controlled stock adjustments, validated order transitions, support/inventory read policies, and immutable audit triggers.
 
-Migration `202612060020_admin_customer_roles.sql` replaces the legacy multi-role model with `admin` and `customer`. The Staff/Permissions UI and `admin-staff` Edge Function are intentionally removed; new admins are provisioned only through trusted manual or service-role operations.
+Migration 020 simplified the historical role model. Migrations 071 and 081 define the later core staff access controls and workspaces. The repository includes the Staff Access screen and the `admin-staff` Edge Function. Use a privileged AAL2 session for staff administration. Sensitive operations also check permissions and assurance in the database or Edge handler.
 
 Revenue metrics recognise only authorised or paid, non-cancelled orders. Inventory changes must go through `adjust_inventory`, which requires a reason, prevents stock falling below reserved quantity, records an inventory transaction and writes an audit event. Order status changes must go through `update_order_status`; the function enforces the configured transition graph and cannot verify online payments.
 
@@ -203,7 +202,7 @@ After deployment, test `admin` and `customer` with dedicated non-production acco
 
 ## Phase 4 commerce and fulfilment
 
-Phase 4 adds four migrations and two deployed Edge Functions:
+The commerce foundation includes these historical migrations and Edge Functions.
 
 - `202612060014_commerce_foundation.sql` adds trusted cart quotes, configurable shipping/tax, idempotent COD order creation, inventory reservations, cancellation and owner-only tracking.
 - `202612060015_fulfilment_returns.sql` adds stock commit/release handling, manual shipment management, return/exchange eligibility and customer notifications.
@@ -212,21 +211,13 @@ Phase 4 adds four migrations and two deployed Edge Functions:
 - `create-order` is the authenticated checkout boundary and calls the seven-argument `create_order` PostgreSQL function.
 - `generate-invoice` creates a private PDF from immutable order records and returns a five-minute signed download URL.
 
-Before accepting orders, configure these `website_settings` from the admin settings workspace: `business_name`, `business_address`, `gst_number`, `invoice_prefix`, `tax_rate_basis_points`, `return_window_days`, and finally `cod_eligible=true`. Invoice generation refuses to invent missing legal or GST details.
+Configure legal identity, GST, invoice numbering, return window, shipping methods and active partner coverage using scoped Admin settings. Keep `cod_eligible` off for new storefront checkout. Authorized historical COD fulfilment remains available. Private invoice generation uses the order snapshot and requires approved business details.
 
 The storefront payment and shipping contracts are documented in the [Cashfree configuration guide](FACTORY1800_CASHFREE_CONFIGURATION_GUIDE.md) and the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md). Cashfree uses its established provider-backed reservation expiry and reconciliation path.
 
-## Migration status for this repository
+## Current repository baseline
 
-Applied and verified on 6 December 2026 against production project `xfrrpvwaenbagwdguxbn`:
-
-- All eighteen migration versions are recorded as applied, including `202612060018_phase5_security_hardening.sql`.
-- Migration 018 introduced RBAC auditing and authenticated operation rate limits; migration 020 supersedes its legacy multi-role policies with trusted Admin/Customer assignments.
-- All exposed application tables, including the sensitive-operation ledger, have RLS enabled.
-- The seven required Storage buckets exist with the configured limits and access modes.
-- The development seed contains 55 demonstration products, 79 variants, 79 inventory rows, 15 collections and 168 matching-product links.
-- Supabase database lint reports no schema errors.
-- The `create-order` and `generate-invoice` Edge Functions are deployed; the obsolete `admin-staff` function is removed.
-- An anonymous REST/RLS smoke test returns exactly 55 published products.
-
-The database schema already existed before migration history was recorded, so the matching early versions were reconciled with `supabase migration repair --status applied`; no tables were dropped or reset. Migration 018 was applied normally with `supabase db push` on 6 December 2026.
+- SQL migrations 001–081 contain the commerce, Vendor, Studio and core Admin foundations. Migrations 082–086 add Cashfree checkout, verification, recovery, refunds and reports.
+- Migrations 087–091 preserve prior Shiprocket history. Migration 092 retires the integration and retains the historical booking holds. Migrations 093–096 implement manual city delivery, reverse pickup and delivery estimates. Migration 097 hardens Cashfree refund submission and preserves voided parcel tracking.
+- Deploy the reviewed core functions together with their shared modules for an approved target. The core set is `create-order`, `generate-invoice`, `admin-staff`, `cashfree-checkout` and `cashfree-webhook`. Cashfree’s JWT setting delegates authorization to the handler. Checkout verifies the caller and role for the action, while webhook processing verifies the Cashfree signature and reads provider evidence.
+- Inspect the actual migration ledger, Edge Functions, flags, Storage policies and Auth configuration for each target before a release. The Phase 5A results refer to disposable PostgreSQL and local browser fixtures.

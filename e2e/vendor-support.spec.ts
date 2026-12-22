@@ -63,6 +63,8 @@ async function fixture(page: Page, empty = false) {
       response = null
     } else if (endpoint === 'return_requests' && url.searchParams.get('id') === `eq.${attachment}`) {
       response = [{id:attachment,order_id:actor,reason:'Archived customer return',details:'Original customer case details',status:'requested'}]
+    } else if (endpoint === 'orders' && url.searchParams.get('id') === `eq.${actor}`) {
+      response = {payment_method:'cod'}
     } else if (endpoint === 'admin_catalog_return_cases') {
       response = [{id:record,vendor:'Support Textiles',product:'Historical textile',status:'resolved'}]
     } else if (endpoint === 'vendor_support_record_candidates') {

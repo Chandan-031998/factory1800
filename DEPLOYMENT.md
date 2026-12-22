@@ -12,14 +12,11 @@ Set `APP_URL` as a Supabase Edge Function secret. Never expose `SUPABASE_SERVICE
 
 ## Release procedure
 
-1. Use a staging or isolated Supabase project for destructive and credentialed tests.
-2. Review migration history with `npx supabase migration list --remote`.
-3. Dry-run with `npx supabase db push --dry-run --remote`, then apply reviewed migrations.
-4. Deploy `create-order`, `generate-invoice`, and `admin-staff`.
-5. Run `npm ci`, `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run test:e2e:public`, and `npm run build`.
-6. Build with `SEO_REPORT_PATH=seo-audit.json npm run build`, then run `npm run seo:check`. The build includes raw public pages, Apache rewrites, robots directives and all sitemap files.
-7. Verify the artifact on Apache staging. Deploy the full `dist/` directory on release, including `.htaccess`, `__pages/`, and `__errors/`.
-8. Smoke-test Auth redirects, public catalogue reads, private routes, Edge Functions, Storage signed URLs, and order creation.
+1. Use a dedicated isolated project approved for staging. Confirm the project reference, migration ledger, backup and recovery owner.
+2. Review the historical Seller prerequisite and migrations 001–097. Inspect with `npx supabase migration list --remote` and preview with `npx supabase db push --dry-run --remote`. The commands shown use the current CLI syntax.
+3. Apply the reviewed migrations and deploy `create-order`, `generate-invoice`, `admin-staff`, `cashfree-checkout` and `cashfree-webhook` for that target. Keep the Vendor and Studio environments on their approved configuration.
+4. Run lint, TypeScript checks, unit tests, the SQL acceptance suites and the local fixture browser suite. Check the production artifact with offline SEO, then rebuild using the staging catalogue for Apache validation.
+5. Verify the entire artifact on Apache, including `.htaccess`, `__pages/` and `__errors/`. Check public catalogue data, Auth redirects, private routes and signed downloads. Use the [staging acceptance plan](FACTORY1800_PHASE5B_STAGING_ACCEPTANCE_PLAN.md) for payment, delivery and release gates.
 
 ## Rendering and caching
 
@@ -41,4 +38,4 @@ For a standalone check on Apache staging, set `SEO_TEST_ORIGIN` to the staging o
 
 ## External integrations
 
-Use the [core Phase 5 readiness plan](FACTORY1800_CORE_PHASE5_RELEASE_READINESS.md) for Cashfree sandbox acceptance and manual city delivery setup. Email and SMS require their approved provider configuration and delivery verification.
+Keep new storefront COD disabled. Cashfree stays gated until approved sandbox acceptance and financial sign-off. Use the [Cashfree configuration guide](FACTORY1800_CASHFREE_CONFIGURATION_GUIDE.md) and the [local delivery partner contract](FACTORY1800_LOCAL_DELIVERY_PARTNER_CONTRACT.md). Email and SMS require separate provider configuration and verification.

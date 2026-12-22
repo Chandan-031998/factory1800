@@ -1,6 +1,50 @@
 import { expect, test } from '@playwright/test'
 
-test('production homepage loads published navigation and hero content for a clean visitor',async({page})=>{
+test.beforeEach(async ({ page }) => {
+  if (process.env.E2E_ENVIRONMENT !== 'mock') return
+  const categories = ['sarees', 'blouses', 'jewellery', 'accessories', 'saree-essentials']
+  const products = [
+    { id:'21800000-0000-4000-8000-000000000001', name:'Fixture silk saree', slug:'fixture-silk-saree', category:'Sarees' },
+    { id:'21800000-0000-4000-8000-000000000002', name:'Fixture blouse', slug:'fixture-blouse', category:'Blouses' },
+  ].map((product,index) => ({
+    ...product, price:180000, fabric:'Soft Silk', colour:'Blue', images:[{ path:'/images/product-1.webp',alt:product.name }],
+    variants:[
+      {id:`21800000-0000-4000-8000-0000000001${index}1`,sku:`FIXTURE-${index}-M`,price:180000,available:true,size:'M',colour:'Blue'},
+      {id:`21800000-0000-4000-8000-0000000001${index}2`,sku:`FIXTURE-${index}-L`,price:180000,available:false,size:'L',colour:'Blue'},
+    ],
+  }))
+  await page.route('https://*.supabase.co/**', async route => {
+    const endpoint = new URL(route.request().url()).pathname.split('/').at(-1)
+    let result: unknown = []
+    if (endpoint === 'categories') result = categories.map((slug, index) => ({
+      id:slug, slug, name:slug.charAt(0).toUpperCase()+slug.slice(1).replaceAll('-', ' '), sort_order:index, image_path:null,
+    }))
+    if (endpoint === 'banners') result = Array.from({length:4}, (_,index) => ({
+      id:`hero-${index}`, name:`Fixture hero ${index+1}`, image_path:index===0?'/images/hero.jpg':`/images/product-${index}.webp`, placement:'hero',
+    }))
+    if (endpoint === 'navigation_menus') result = [
+      {menu_key:'primary',label:'Sarees',url:'/sarees'},
+      {menu_key:'primary',label:'Custom Studio',url:'/custom-studio'},
+      {menu_key:'primary',label:'Complete the Look',url:'/complete-the-look'},
+    ]
+    if (endpoint === 'bundle_items') result = products.map((product,index) => ({
+      bundle_id:'fixture-look', product_id:product.id, sort_order:index,
+    }))
+    if (endpoint === 'product_bundles') result = [{id:'fixture-look', name:'Fixture look', status:'published'}]
+    if (endpoint === 'search_catalog') {
+      const query = route.request().postDataJSON()
+      const items = products.filter(product =>
+        (!query.p_slug || product.slug === query.p_slug) &&
+        (!query.p_ids || query.p_ids.includes(product.id)) &&
+        (!query.p_category || product.category.toLowerCase() === query.p_category.toLowerCase()) &&
+        (!query.p_query || product.name.toLowerCase().includes(query.p_query.toLowerCase())))
+      result = {items, total:items.length, page:1, pageSize:query.p_page_size}
+    }
+    await route.fulfill({json:result})
+  })
+})
+
+test('published homepage loads published navigation and hero content for a clean visitor',async({page})=>{
   const failedRequests:string[]=[]
   const consoleErrors:string[]=[]
   page.on('requestfailed',(request)=>failedRequests.push(`${request.method()} ${request.url()}`))
@@ -25,7 +69,7 @@ test('all public routes render and protected customer routes redirect to login',
   for(const route of ['/account','/checkout','/track-order']){await page.goto(route);await expect(page).toHaveURL(/\/login/)}
 })
 
-test('3. product search, filtering and sorting use live catalogue data',async({page})=>{
+test('3. product search, filtering and sorting use catalogue data',async({page})=>{
   await page.goto('/search?q=saree')
   await expect(page.getByRole('heading',{name:'Find your piece'})).toBeVisible()
   await expect(page.locator('.search-page').getByText(/results for/)).toBeVisible()
@@ -34,7 +78,7 @@ test('3. product search, filtering and sorting use live catalogue data',async({p
   await expect(page).toHaveURL(/sort=low/)
 })
 
-test('4. product variant selection is available on live product details',async({page})=>{
+test('4. product variant selection is available on product details',async({page})=>{
   await page.goto('/products')
   const first=page.locator('.product-card a').first()
   await expect(first).toBeVisible()

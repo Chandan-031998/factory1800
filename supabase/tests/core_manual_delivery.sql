@@ -58,7 +58,7 @@ insert into public.product_variants(id,product_id,sku,selling_price_paise)
 insert into public.inventory(variant_id,quantity_on_hand) values(pg_temp.uid(51),40),(pg_temp.uid(52),2);
 insert into public.carts(id,user_id) select pg_temp.uid(n+60),pg_temp.uid(n) from generate_series(1,10) n;
 insert into public.cart_items(cart_id,variant_id,quantity)
-  select pg_temp.uid(n+60),pg_temp.uid(case when n=10 then 52 else 51 end),case when n=1 then 2 else 1 end from generate_series(1,10) n;
+  select pg_temp.uid(n+60),pg_temp.uid(case when n=10 then 52 else 51 end),case n when 1 then 2 when 7 then 3 else 1 end from generate_series(1,10) n;
 insert into public.core_fulfilment_products(product_id) values(pg_temp.uid(41));
 insert into public.core_shipping_pins(method_code,pin,cod_enabled) values('standard','570001',true);
 insert into public.coupons(code,discount_type,discount_value,starts_at,ends_at,total_usage_limit,per_user_limit)
@@ -240,6 +240,7 @@ select pg_temp.ok((select count(*)=1 from public.inventory_transactions where re
 
 set role authenticated;
 select pg_temp.actor(13,'aal2');
+select pg_temp.parcel_step(1,1,564,'in_transit','Your parcel is in transit.');
 select pg_temp.parcel_step(1,1,555,'delivery_delayed','Delivery will continue tomorrow.');
 select pg_temp.parcel_step(1,1,556,'delivery_failed','We will contact you about the parcel.');
 select pg_temp.parcel_step(1,1,557,'out_for_delivery','Your parcel is with the delivery partner.');
@@ -260,9 +261,9 @@ select pg_temp.ok((select count(distinct tracking_number)=2 and bool_and(trackin
 set role authenticated;
 select pg_temp.actor(13,'aal2');
 select public.core_inspect_returned_parcel(pg_temp.packid(7),pg_temp.lineid(7),
-  '{"received":true,"saleable":1,"damaged":0,"quarantine":0,"missing":0,"evidence":"Physical receipt and inspection verified"}');
+  '{"received":true,"saleable":1,"damaged":1,"quarantine":1,"missing":0,"evidence":"Physical receipt and inspection verified"}');
 select public.core_inspect_returned_parcel(pg_temp.packid(7),pg_temp.lineid(7),
-  '{"received":true,"saleable":1,"damaged":0,"quarantine":0,"missing":0,"evidence":"Physical receipt and inspection verified"}');
+  '{"received":true,"saleable":1,"damaged":1,"quarantine":1,"missing":0,"evidence":"Physical receipt and inspection verified"}');
 select pg_temp.actor(1);
 with packages as (select parcel from jsonb_array_elements(
   public.my_storefront_order_detail(pg_temp.order_id(1))#>'{tracking,platform_packages}') parcel)
@@ -286,8 +287,10 @@ select public.admin_catalog_return_pickup(pg_temp.v('return')::uuid,'picked_up')
 reset role;
 select pg_temp.ok((select reverse_carrier='Mysuru local' and reverse_tracking_reference like 'F18-R-%' and reverse_picked_up_at is not null
   from public.return_requests where id=pg_temp.v('return')::uuid),'staff schedule a manual return using the assigned partner and internal reference');
-select pg_temp.ok((select count(*)=1 from public.inventory_transactions where reference_id=pg_temp.packid(7) and transaction_type='return'),
-  'physical warehouse inspection credits exactly one inventory movement');
+select pg_temp.ok((select count(*)=1 and sum(quantity_delta)=1 from public.inventory_transactions
+  where reference_id=pg_temp.packid(7) and transaction_type='return')
+  and exists(select from public.core_parcel_return_inspections where package_id=pg_temp.packid(7)
+    and saleable=1 and damaged=1 and quarantine=1), 'only the inspected saleable unit is credited once');
 
 set role authenticated;
 select pg_temp.actor(12,'aal2');
@@ -299,8 +302,8 @@ reset role;
 select pg_temp.ok((select count(*)=2 and bool_and(provider='Mysuru local') from public.shipments where order_id=pg_temp.order_id(1)),
   'deactivation preserves existing parcel snapshots');
 
-insert into public.shipments(order_id,package_id,provider,status,manual_status)
-values(pg_temp.order_id(6),pg_temp.packid(6),'Historical Carrier','processing','created');
+insert into public.shipments(order_id,package_id,provider,tracking_number,status,manual_status)
+values(pg_temp.order_id(6),pg_temp.packid(6),'Historical Carrier','HISTORICAL-REF','processing','created');
 insert into public.core_shipment_provider_records(shipment_id,provider_code,provider_shipment_reference,booking_state)
 select id,'shiprocket','test-historical-booking','creating' from public.shipments where package_id=pg_temp.packid(6);
 set role authenticated;
@@ -316,3 +319,32 @@ select public.cashfree_verify_refund(pg_temp.v('cancel-refund')::uuid,
 reset role;
 select pg_temp.ok((select status='cancelled' and payment_status='refunded' from public.orders where id=pg_temp.order_id(5)),
   'ordinary unshipped Cashfree refund retains existing completion logic');
+
+select to_regprocedure('public.core_preserve_voided_parcel_tracking()') is not null as preserve_tracking \gset
+\if :preserve_tracking
+-- A cancelled retired booking with recorded evidence can be voided, keeping its original tracking identifier.
+update public.core_shipment_provider_records set booking_state='cancelled',provider_status='cancelled'
+  where provider_shipment_reference='test-historical-booking';
+update public.shipments set manual_status='cancelled' where package_id=pg_temp.packid(6);
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select public.core_fulfilment_operation(pg_temp.order_id(6),pg_temp.uid(610),'void_package',
+  jsonb_build_object('package_id',pg_temp.packid(6),'note','Fixture cancellation already reconciled'));
+reset role;
+select pg_temp.ok((select tracking_number='HISTORICAL-REF' and manual_status='cancelled'
+  from public.shipments where package_id=pg_temp.packid(6)), 'voiding a reconciled legacy booking keeps its historical tracking number');
+
+update public.delivery_partners set active=true where id=pg_temp.v('partner')::uuid;
+set role service_role;
+select public.cashfree_verify_order(pg_temp.merchant(9),pg_temp.remote(9,'PAID'),pg_temp.attempt(9,'manual-paid-9','SUCCESS'));
+reset role;
+set role authenticated;
+select pg_temp.actor(13,'aal2');
+select pg_temp.prepare(9,620,1);
+select public.core_fulfilment_operation(pg_temp.order_id(9),pg_temp.uid(630),'assign_delivery_partner',pg_temp.assign(9,1));
+select public.core_fulfilment_operation(pg_temp.order_id(9),pg_temp.uid(631),'void_package',
+  jsonb_build_object('package_id',pg_temp.packid(9),'note','Fixture parcel repacked before collection'));
+reset role;
+select pg_temp.ok((select tracking_number like 'F18-D-%' and manual_status='cancelled'
+  from public.shipments where package_id=pg_temp.packid(9)), 'voiding a local parcel preserves its Factory1800 reference');
+\endif

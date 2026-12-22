@@ -26,7 +26,7 @@ async function session(page:Page,admin=false){
   return user
 }
 
-test('Admin creates and filters a local delivery partner',async({page})=>{
+test('Admin opens shipping from Catalogue and manages a local delivery partner',async({page})=>{
   const user=await session(page,true)
   let created=false
   await page.route('https://*.supabase.co/**',async route=>{
@@ -49,6 +49,12 @@ test('Admin creates and filters a local delivery partner',async({page})=>{
     await route.fulfill({json:data})
   })
   await page.goto('/admin/settings')
+  await expect(page.getByRole('heading',{name:'Store settings'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Delivery partners'})).toHaveCount(0)
+  const catalogue=page.locator('nav section').filter({has:page.getByRole('heading',{name:'Catalogue',exact:true})})
+  await catalogue.getByRole('link',{name:'Shipping Management'}).click()
+  await expect(page).toHaveURL(/\/admin\/shipping$/)
+  await expect(page.getByRole('heading',{name:'Shipping and platform pilot'})).toBeVisible()
   await page.getByRole('button',{name:'Add delivery partner'}).click()
   await page.getByLabel('Partner name').fill(partner.name)
   await page.getByLabel('Contact person').fill(partner.contact_person)

@@ -9,6 +9,8 @@ import { operations, type OperationalResource } from './pages/admin/vendors/oper
 const Home=lazy(()=>import('./pages/Home')),Catalog=lazy(()=>import('./pages/Catalog')),ProductDetails=lazy(()=>import('./pages/ProductDetails')),Cart=lazy(()=>import('./pages/Cart')),Wishlist=lazy(()=>import('./pages/Wishlist')),CompleteLook=lazy(()=>import('./pages/CompleteLook')),Search=lazy(()=>import('./pages/Search')),Checkout=lazy(()=>import('./pages/Checkout')),Auth=lazy(()=>import('./pages/Auth')),Account=lazy(()=>import('./pages/Account')),CashfreeReturn=lazy(()=>import('./pages/CashfreeReturn')),CustomerOrderDetail=lazy(()=>import('./pages/CustomerOrderDetail')),InfoPage=lazy(()=>import('./pages/InfoPage')),TrackOrder=lazy(()=>import('./pages/TrackOrder')),NotFound=lazy(()=>import('./pages/NotFound')),AuthCallback=lazy(()=>import('./pages/AuthCallback')),AdminLogin=lazy(()=>import('./pages/AdminLogin'))
 const AdminOverview=lazy(()=>import('./pages/admin/AdminOverview')),AdminProducts=lazy(()=>import('./pages/admin/AdminProducts')),AdminProductEditor=lazy(()=>import('./pages/admin/AdminProductEditor')),AdminCatalog=lazy(()=>import('./pages/admin/AdminCatalog')),AdminInventory=lazy(()=>import('./pages/admin/AdminInventory')),AdminOrders=lazy(()=>import('./pages/admin/AdminOrders')),AdminCustomers=lazy(()=>import('./pages/admin/AdminCustomers')),AdminWorkspace=lazy(()=>import('./pages/admin/AdminWorkspace')),AdminReports=lazy(()=>import('./pages/admin/AdminReports')),AdminSettings=lazy(()=>import('./pages/admin/AdminSettings')),AdminProfile=lazy(()=>import('./pages/admin/AdminProfile'))
 
+const AdminShipping=lazy(()=>import('./pages/admin/AdminShipping'))
+
 const VendorOverview = lazy(() => import('./pages/admin/vendors/VendorOverview'))
 const VendorDirectory = lazy(() => import('./pages/admin/vendors/VendorDirectory'))
 const VendorEvidence = lazy(() => import('./pages/admin/vendors/VendorEvidence'))
@@ -128,6 +130,7 @@ export default function App() {
       <Route path=":id" element={<VendorProfile/>}/>
     </Route>
     <Route path="reports" element={<AdminReports/>}/><Route path="settings" element={<AdminSettings/>}/><Route path="settings/seo" element={<AdminSeo/>}/><Route path="settings/business-legal" element={<BusinessAdmin/>}/><Route path="grievances" element={<GrievanceAdmin/>}/><Route path="profile" element={<AdminProfile/>}/>
+    <Route path="shipping" element={<AdminShipping/>}/>
     <Route path="looks" element={<Navigate to="/admin/complete-look" replace/>}/><Route path="marketing" element={<Navigate to="/admin/coupons" replace/>}/><Route path="support" element={<Navigate to="/admin/enquiries" replace/>}/><Route path="audit" element={<Navigate to="/admin/audit-logs" replace/>}/>
   </Route></Route>
  </Routes></Suspense>

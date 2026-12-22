@@ -29,6 +29,49 @@ async function signInFixture(page:Page,actor:string,role:'customer'|'admin') {
   return user
 }
 
+test('customer registers, signs in with a password and signs out',async({page})=>{
+  const email='shopper@example.test'
+  const user={id:owner,email,aud:'authenticated',app_metadata:{},user_metadata:{full_name:'Fixture Buyer'}}
+  const operations:string[]=[]
+  await page.route('https://*.supabase.co/**',async route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/auth/v1/signup')){
+      expect(route.request().postDataJSON()).toMatchObject({email,data:{full_name:'Fixture Buyer'}})
+      operations.push('signup')
+      return route.fulfill({json:user})
+    }
+    if(path.endsWith('/auth/v1/token')){
+      expect(route.request().postDataJSON()).toMatchObject({email})
+      operations.push('login')
+      const exp=Math.floor(Date.now()/1000)+3600
+      return route.fulfill({json:{access_token:`${encode({alg:'none'})}.${encode({sub:owner,aal:'aal1',exp})}.fixture`,
+        expires_at:exp,expires_in:3600,refresh_token:'fixture',token_type:'bearer',user}})
+    }
+    if(path.endsWith('/auth/v1/logout')){
+      operations.push('logout')
+      return route.fulfill({status:204})
+    }
+    const name=path.split('/').at(-1)
+    return route.fulfill({json:name==='user'?user:name==='profiles'?profile:name==='get_my_roles'?['customer']:[]})
+  })
+  await page.goto('/register')
+  await page.getByLabel('Full name').fill('Fixture Buyer')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Password',{exact:true}).fill('fixture-pass')
+  await page.getByRole('button',{name:'Create account'}).click()
+  await expect(page.getByText('Check your email to verify your account before signing in.')).toBeVisible()
+  await page.getByRole('link',{name:'Sign in',exact:true}).click()
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Password',{exact:true}).fill('fixture-pass')
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await expect(page).toHaveURL(/\/account$/)
+  await page.getByRole('button',{name:'Sign out'}).click()
+  await expect(page.getByRole('button',{name:'Sign out'})).toHaveCount(0)
+  await page.goto('/account')
+  await expect(page).toHaveURL(/\/login/)
+  expect(operations).toEqual(['signup','login','logout'])
+})
+
 for(const width of [320,768,1440]) {
   test(`owner order detail fits ${width}px and retains partial dispatch information`,async({page})=>{
     const user=await signInFixture(page,owner,'customer')

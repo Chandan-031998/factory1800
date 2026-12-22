@@ -82,6 +82,13 @@ insert into public.coupons(code,discount_type,discount_value,starts_at,ends_at,t
 update public.website_settings set value='275'::jsonb where key='tax_rate_basis_points';
 commit;
 
+select to_regclass('public.delivery_partners') is not null as local_delivery \gset
+\if :local_delivery
+select pg_temp.check(not public.core_storefront_cod_enabled(),'new COD starts disabled on the final schema');
+insert into public.delivery_partners(name,contact_person,phone,office_address,city,state,pins,delivery_type,charge_paise,days_min,days_max)
+values('Historical COD fixture','Synthetic contact','9876543210','Fixture warehouse','Mysuru','Karnataka',array['570001'],'local_courier',0,1,3);
+\endif
+
 set role authenticated;
 select pg_temp.actor(5);
 select pg_temp.denied($$select public.core_shipping_settings(null)$$,'42501');
@@ -107,6 +114,21 @@ insert into context values('cancel_order',public.create_order(pg_temp.address(),
 select pg_temp.actor(4);
 insert into context values('full_return_order',public.create_order(pg_temp.address(),'pilot-full-return-order'));
 reset role;
+\if :local_delivery
+-- The fixtures above exercise authorized booking on this disposable database only.
+-- Model imported pre-093 orders for the rest of the original legacy lifecycle.
+update public.orders set local_delivery_required=false where id in (
+  pg_temp.order_id(),pg_temp.value('cancel_order')::uuid,pg_temp.value('full_return_order')::uuid
+);
+set role authenticated;
+select pg_temp.actor(5,'aal2');
+select public.core_shipping_settings(jsonb_build_object('kind','pilot','enabled',true,'cod_enabled',false,
+  'products',jsonb_build_array(pg_temp.fid(41),pg_temp.fid(42))));
+select pg_temp.actor(3);
+select pg_temp.check(not public.core_storefront_cod_enabled(),'new COD stays disabled during historical fulfilment');
+select pg_temp.denied($$select public.create_order(pg_temp.address(),'launch-new-cod-denied')$$,'cod_not_enabled');
+reset role;
+\endif
 select pg_temp.check((select count(*)=0 from public.vendor_orders where catalog_order_id=pg_temp.order_id()),'platform order creates no vendor child');
 select pg_temp.check((select shipping_paise=275 and subtotal_paise=30000 from public.orders where id=pg_temp.order_id()),'exact quote stored on order');
 

@@ -56,9 +56,9 @@ insert into public.products(id,category_id,name,slug,status,published_at)
 insert into public.product_variants(id,product_id,sku,selling_price_paise)
   select pg_temp.uid(n+10),pg_temp.uid(n),'PHASE3-'||n,10000 from generate_series(41,42) n;
 insert into public.inventory(variant_id,quantity_on_hand) values(pg_temp.uid(51),40),(pg_temp.uid(52),2);
-insert into public.carts(id,user_id) select pg_temp.uid(n+60),pg_temp.uid(n) from generate_series(1,10) n;
+insert into public.carts(id,user_id) select pg_temp.uid(n+60),pg_temp.uid(n) from generate_series(1,11) n;
 insert into public.cart_items(cart_id,variant_id,quantity)
-  select pg_temp.uid(n+60),pg_temp.uid(case when n=10 then 52 else 51 end),1 from generate_series(1,10) n;
+  select pg_temp.uid(n+60),pg_temp.uid(case when n=10 then 52 else 51 end),1 from generate_series(1,11) n;
 insert into public.core_fulfilment_products(product_id) values(pg_temp.uid(41));
 insert into public.core_shipping_pins(method_code,pin,cod_enabled) values('standard','570001',true);
 insert into public.coupons(code,discount_type,discount_value,starts_at,ends_at,total_usage_limit,per_user_limit)
@@ -85,7 +85,7 @@ values(pg_temp.uid(500),'Cashfree fixture partner','Synthetic contact','98765432
 do $$
 declare n integer; quote jsonb; made uuid; input jsonb; repeating uuid;
 begin
-  for n in 1..10 loop
+  for n in 1..11 loop
     perform pg_temp.actor(n);
     set local role authenticated;
     quote:=public.calculate_cart(case when n=2 then 'CFTEST' end);
@@ -130,8 +130,8 @@ select public.cashfree_receive_event(pg_temp.merchant(1),'fixture-delivery','PAY
 select pg_temp.ok(public.cashfree_receive_event(pg_temp.merchant(1),'fixture-delivery','PAYMENT_SUCCESS_WEBHOOK'),'processed provider delivery is replay safe');
 
 select public.cashfree_verify_order(pg_temp.merchant(2),pg_temp.remote(2,'EXPIRED'),pg_temp.attempt(2,'expired-waiting','PENDING'));
-select pg_temp.ok(public.cashfree_verify_order(pg_temp.merchant(2),pg_temp.remote(2,'EXPIRED'),pg_temp.attempt(2,'expired-waiting','FAILED'))='expired',
-  'only conclusive provider expiry releases the intent');
+select pg_temp.ok(public.cashfree_verify_order(pg_temp.merchant(2),pg_temp.remote(2,'EXPIRED'),pg_temp.attempt(2,'expired-waiting','USER_DROPPED'))='expired',
+  'conclusive provider expiry following a dropped checkout releases the intent');
 select public.cashfree_verify_order(pg_temp.merchant(2),pg_temp.remote(2,'EXPIRED'),'[]');
 select public.cashfree_verify_order(pg_temp.merchant(2),pg_temp.remote(2,'PAID'),pg_temp.attempt(2,'late-2','SUCCESS'));
 select public.cashfree_verify_order(pg_temp.merchant(1),pg_temp.remote(1,'PAID'),pg_temp.attempt(1,'extra-1','SUCCESS'));
@@ -336,3 +336,34 @@ select pg_temp.ok(public.cashfree_note_missing_provider(pg_temp.merchant(9))='ex
 reset role;
 select pg_temp.ok(exists(select 1 from public.cashfree_exceptions where kind='provider_order_unconfirmed' and order_id=pg_temp.order_id(8)),
   'ambiguous create is visible to finance');
+
+select to_regprocedure('public.cashfree_assert_refund_submission(uuid)') is not null as refund_submission_guard \gset
+\if :refund_submission_guard
+-- A smaller second capture is still ambiguity for the provider's order-level refund.
+set role service_role;
+select pg_temp.ok(public.cashfree_verify_order(pg_temp.merchant(8),pg_temp.remote(8,'PAID'),
+  pg_temp.attempt(8,'refund-guard-accepted','SUCCESS'))='paid','delayed verified payment with a retained reservation confirms the order');
+reset role;
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+insert into context values('pending-review-refund',public.cashfree_reserve_refund(pg_temp.order_id(8),null,pg_temp.uid(601),pg_temp.v('total-8')::integer));
+reset role;
+set role service_role;
+select public.cashfree_assert_refund_submission(pg_temp.v('pending-review-refund')::uuid);
+select public.cashfree_verify_order(pg_temp.merchant(8),pg_temp.remote(8,'PAID'),pg_temp.attempt(8,'refund-guard-smaller','SUCCESS',125));
+select pg_temp.denied($$select public.cashfree_assert_refund_submission(pg_temp.v('pending-review-refund')::uuid)$$,
+  'Reconcile Cashfree capture evidence');
+-- Another paid order receives an inconsistent captured attempt in another currency.
+select public.cashfree_verify_order(pg_temp.merchant(11),pg_temp.remote(11,'PAID'),pg_temp.attempt(11,'refund-guard-original','SUCCESS'));
+select public.cashfree_verify_order(pg_temp.merchant(11),pg_temp.remote(11,'PAID'),pg_temp.attempt(11,'refund-guard-foreign','SUCCESS',125,'USD'));
+reset role;
+select pg_temp.ok(exists(select 1 from public.cashfree_exceptions where reference='refund-guard-smaller' and kind='amount_mismatch')
+  and (select count(*)=2 from public.payments where order_id=pg_temp.order_id(8)),
+  'a smaller additional capture stays in the financial ledger and exception queue');
+set role authenticated;
+select pg_temp.actor(12,'aal2');
+select pg_temp.denied($$select public.cashfree_reserve_refund(pg_temp.order_id(11),null,pg_temp.uid(602),pg_temp.v('total-11')::integer)$$,
+  'Reconcile Cashfree capture evidence');
+select pg_temp.denied($$select public.cashfree_assert_refund_submission(pg_temp.v('pending-review-refund')::uuid)$$,'42501');
+reset role;
+\endif

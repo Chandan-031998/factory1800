@@ -179,6 +179,8 @@ select pg_temp.check((select count(*)=2 from inventory_transactions where refere
 insert into public.invoices(order_id,invoice_number,storage_path) values(
   pg_temp.fixture_order(),'PHASE2A-INVOICE',pg_temp.core_id(5)||'/fixture-invoice.pdf');
 insert into storage.objects(bucket_id,name) values('invoices',pg_temp.core_id(5)||'/fixture-invoice.pdf');
+select pg_temp.check((select count(*)=2 and bool_and(not public) from storage.buckets where id in ('invoices','return-attachments')),
+  'invoice and return attachment buckets remain private');
 set role authenticated;
 select pg_temp.actor(5);
 select pg_temp.check(exists(select 1 from invoices where invoice_number='PHASE2A-INVOICE'),'buyer sees own invoice');

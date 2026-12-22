@@ -100,21 +100,55 @@ select pg_temp.actor(5,'aal2');
 insert into public.content_pages(id,slug,title,body,is_published) values(pg_temp.fid(33),'saree-care','Fixture care','{"text":"Care text"}',true);
 insert into public.homepage_sections(id,section_key,section_type,heading,content,is_published,sort_order)
 values(pg_temp.fid(34),'fixture-home','promotion','Fixture promotion','{"copy":"Homepage text"}',true,1);
+insert into public.navigation_menus(id,menu_key,label,url,is_published)
+values(pg_temp.fid(35),'primary','Fixture navigation','/saree-care',true);
+insert into public.faqs(id,question,answer,is_published)
+values(pg_temp.fid(36),'Fixture question?','The initial answer.',true);
+insert into public.promotions(id,name,slug,starts_at,ends_at)
+values(pg_temp.fid(37),'Fixture promotion','phase2c-promotion',now()-interval '1 day',now()+interval '1 day');
+insert into public.coupons(id,code,discount_type,discount_value,starts_at,ends_at)
+values(pg_temp.fid(38),'PHASE2CCOUPON','fixed',100,now()-interval '1 day',now()+interval '1 day');
+insert into public.categories(id,name,slug,parent_id) values
+  (pg_temp.fid(39),'Fixture public parent','phase2c-extra-parent',null),
+  (pg_temp.fid(40),'Fixture public child','phase2c-extra-child',pg_temp.fid(39));
+update public.navigation_menus set label='Updated navigation' where id=pg_temp.fid(35);
+update public.faqs set answer='The updated answer.' where id=pg_temp.fid(36);
+update public.content_pages set title='Updated fixture care' where id=pg_temp.fid(33);
+update public.promotions set name='Updated promotion' where id=pg_temp.fid(37);
+update public.coupons set discount_value=200 where id=pg_temp.fid(38);
+update public.categories set name='Updated child' where id=pg_temp.fid(40);
 select pg_temp.denied($$insert into public.content_pages(slug,title,body,is_published) values('vendor-terms','Unapproved','{}',true)$$,
   'Business and Legal Information');
 reset role;
 set role anon;
 select pg_temp.check((select published_at is not null from public.content_pages where id=pg_temp.fid(33)), 'published page visible anonymously');
 select pg_temp.check((select count(*)=1 from public.homepage_sections where id=pg_temp.fid(34)),'published homepage section visible anonymously');
+select pg_temp.check((select label='Updated navigation' from public.navigation_menus where id=pg_temp.fid(35))
+  and (select answer='The updated answer.' from public.faqs where id=pg_temp.fid(36))
+  and (select title='Updated fixture care' from public.content_pages where id=pg_temp.fid(33)),
+  'navigation, FAQ and information page edits are visible anonymously');
+select pg_temp.check((select name='Updated promotion' from public.promotions where id=pg_temp.fid(37)),
+  'Admin promotion edits reach the public promotion list');
+select pg_temp.check((select name='Updated child' and parent_id=pg_temp.fid(39) from public.categories
+  where id=pg_temp.fid(40)), 'public reads reflect the edited subcategory and retain the parent');
 reset role;
 set role authenticated;
 select pg_temp.actor(5,'aal2');
 update public.content_pages set is_published=false where id=pg_temp.fid(33);
 update public.homepage_sections set is_published=false where id=pg_temp.fid(34);
+update public.navigation_menus set is_published=false where id=pg_temp.fid(35);
+update public.faqs set is_published=false where id=pg_temp.fid(36);
+update public.promotions set is_active=false where id=pg_temp.fid(37);
+update public.categories set is_active=false where id in (pg_temp.fid(39),pg_temp.fid(40));
 reset role;
 set role anon;
 select pg_temp.check((select count(*)=0 from public.content_pages where id=pg_temp.fid(33)),'hidden page excluded');
 select pg_temp.check((select count(*)=0 from public.homepage_sections where id=pg_temp.fid(34)),'hidden homepage section excluded');
+select pg_temp.check(not exists(select from public.navigation_menus where id=pg_temp.fid(35))
+  and not exists(select from public.faqs where id=pg_temp.fid(36))
+  and not exists(select from public.promotions where id=pg_temp.fid(37))
+  and not exists(select from public.categories where id in (pg_temp.fid(39),pg_temp.fid(40))),
+  'hidden navigation and FAQ and inactive promotion and categories leave public reads');
 
 reset role;
 set role authenticated;
@@ -169,6 +203,12 @@ select pg_temp.actor(1);
 insert into public.carts(id,user_id) values(pg_temp.fid(70),pg_temp.fid(1));
 insert into public.cart_items(cart_id,variant_id,quantity)
   select pg_temp.fid(70),id,1 from public.product_variants where product_id=pg_temp.fid(41);
+select pg_temp.check((public.calculate_cart('PHASE2CCOUPON')->>'discount_paise')::integer=200,
+  'checkout uses the edited Admin coupon value');
+select pg_temp.actor(5,'aal2');
+update public.coupons set is_active=false where id=pg_temp.fid(38);
+select pg_temp.actor(1);
+select pg_temp.denied($$select public.calculate_cart('PHASE2CCOUPON')$$,'coupon_invalid_or_expired');
 insert into context values('order',public.create_order(pg_temp.addr(),'phase2c-checkout'));
 select public.manage_my_address('save',pg_temp.value('address_a')::uuid,pg_temp.addr('Edited store road'));
 select pg_temp.check(public.my_storefront_order_detail(pg_temp.value('order')::uuid)#>>'{shipping_address,line1}'='Original store road','order retains original address snapshot');

@@ -2,7 +2,7 @@
 import {Fragment,Suspense,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {NavLink,Outlet,useLocation,useNavigate} from 'react-router-dom'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
-import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Undo2,Star,Mail,UserRound,Image,TicketPercent,ChevronDown} from 'lucide-react'
+import {LayoutDashboard,Package,Boxes,ShoppingBag,Users,Tags,Layers3,PanelTop,MessagesSquare,FileBarChart,Settings,ScrollText,Search,Bell,Menu,X,LogOut,ChevronRight,PanelLeftClose,PanelLeftOpen,ExternalLink,FolderTree,Undo2,Star,Mail,UserRound,Image,TicketPercent,ChevronDown,Truck} from 'lucide-react'
 import {BrandLogo} from '../BrandLogo'
 import {VendorNavigation} from './VendorNavigation'
 import {isStudioId} from '../../features/custom-studio/draft'
@@ -17,7 +17,7 @@ import '../../styles/admin.css'
 
 const groups=[
   {label:'Overview',items:[['Dashboard','/admin/dashboard',LayoutDashboard]]},
-  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Vendor Product Assignment','/admin/vendors/assignments',Users],['Complete the Look','/admin/complete-look',Tags]]},
+  {label:'Catalogue',items:[['Products','/admin/products',Package],['Categories','/admin/categories',FolderTree],['Subcategories','/admin/subcategories',Layers3],['Collections','/admin/collections',ShoppingBag],['Inventory','/admin/inventory',Boxes],['Shipping Management','/admin/shipping',Truck],['Vendor Product Assignment','/admin/vendors/assignments',Users],['Complete the Look','/admin/complete-look',Tags]]},
   {label:'Sales',items:[['Customer Orders','/admin/orders',ShoppingBag],['Vendor Order Allocation','/admin/vendors/orders',Package],
     ['Custom Product Requests','/admin/custom-studio/requests',MessagesSquare],['Customer Quotations','/admin/custom-studio/quotations',ScrollText],['Customer Payments','/admin/payments',ScrollText],['Customers','/admin/customers',Users]]},
   {label:'Logistics',items:[['Pickups & Shipments','/admin/vendors/shipping',Boxes],['Returns & Refunds','/admin/returns',Undo2]]},

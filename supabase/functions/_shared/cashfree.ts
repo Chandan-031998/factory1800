@@ -102,12 +102,13 @@ export function cashfreeAdapter(config:ProviderConfig,request:Fetcher=fetch) {
       return getOrder(intent.merchant_id)
     }
   }
-  async function settleRefund(merchant:string,id:string,amount:number,submit:boolean) {
+  async function settleRefund(merchant:string,id:string,amount:number,submit:boolean,beforeSubmit?:()=>Promise<void>) {
     const refundId='R'+id.replaceAll('-','')
     const path=orderPath(merchant)+'/refunds'
     const retrieve=async()=>record(await api(path+'/'+identifier(refundId)))
     try { return await retrieve() }
     catch(error) { if(!submit||!(error instanceof CashfreeError)||error.status!==404) throw error }
+    await beforeSubmit?.()
     try {
       await api(path,'POST',{refund_id:refundId,refund_amount:toRupees(amount)},id)
     } catch(error) {
