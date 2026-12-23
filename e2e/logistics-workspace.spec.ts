@@ -102,3 +102,43 @@ test('Admin configures a same-day window with the selected hub, hours, capacity 
   expect(saved).toMatchObject({hub_id:partner,method_code:'standard',enabled:false,next_day:true,capacity:8,
     cutoff:'11:00',window_start:'14:00',window_end:'17:00',charge_paise:4950,free_threshold_paise:100000,rider_fee_paise:5500})
 })
+
+test('HD5 finance configures rider fees and holds while doorstep collection is disabled',async({page})=>{
+  const user={id:order,email:'rider-finance-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
+  const expiry=Math.floor(Date.now()/1000)+3600
+  const encode=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url')
+  await page.addInitScript(({key,session})=>localStorage.setItem(key,JSON.stringify(session)),{
+    key:`sb-${process.env.E2E_SUPABASE_REF??'logistics-fixture'}-auth-token`,
+    session:{user,expires_at:expiry,refresh_token:'fixture',access_token:`${encode({alg:'none'})}.${encode({sub:user.id,aal:'aal2',exp:expiry})}.fixture`},
+  })
+  let rates:Record<string,unknown>|undefined
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['orders.manage']
+    if(endpoint==='core_logistics_finance')data={batches:[],pending:0}
+    if(endpoint==='core_logistics_read')data={partners:[{id:partner,name:'Fixture rider'}]}
+    if(endpoint==='core_hd5_admin'){
+      const call=route.request().postDataJSON()
+      if(call.action==='rates'){
+        rates=call.details
+        data={partner_id:partner}
+      }else data={riders:[{id:partner,name:'Fixture rider'}],rates:rates??null,collection_enabled:false,candidates:[],collections:[],
+        summary:call.details.partner_id?{from:'2026-12-22',to:'2026-12-23',approved_paise:10000,paid_paise:4000,outstanding_paise:6000}:null}
+    }
+    return route.fulfill({json:data})
+  })
+  await page.goto('/admin/logistics/settlements')
+  await page.getByRole('combobox',{name:'Managed rider'}).selectOption(partner)
+  await expect(page.getByText('Doorstep collection is disabled.')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Open collection case'})).toHaveCount(0)
+  await page.getByLabel('Standard delivery fee').fill('65')
+  await page.getByLabel('Reverse pickup fee').fill('45.50')
+  await page.getByLabel('Hold days').fill('2')
+  await page.getByLabel('Require verified OTP for forward earnings').check()
+  await page.getByRole('button',{name:'Save rates and holds'}).click()
+  await expect(page.getByText('Finance record saved.')).toBeVisible()
+  expect(rates).toEqual({partner_id:partner,delivery_paise:6500,reverse_paise:4550,hold_days:2,require_otp:true})
+})

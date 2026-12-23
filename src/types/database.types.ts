@@ -113,6 +113,8 @@ export type Database = {
       core_logistics_quote: { Args: {coupon:string|null;method:string;bundle:string|null;destination:Json}; Returns:Json }
       core_logistics_config: { Args: {action?:string;details?:Json}; Returns:Json }
       core_logistics_shipment: { Args: {target:string;action?:string;details?:Json}; Returns:Json }
+      core_hd5_admin: {Args:{action?:string;details?:Json};Returns:Json}
+      core_hd5_collection: {Args:{target:string;operation_id:string;action:string;details?:Json};Returns:Json}
       core_logistics_finance: { Args: {action?:string;details?:Json}; Returns:Json }
       core_logistics_read: { Args: { queue?: string; page?: number; search?: string; city?: string;
         partner?: string; milestone?: string; from_day?: string; to_day?: string; assignment?:string }; Returns: Json }

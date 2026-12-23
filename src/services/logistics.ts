@@ -35,6 +35,7 @@ export type DeliveryException={id:string;reason:string;note:string;customer_mess
 export type ShipmentOperations={booking:Booking|null;courier:boolean;shipped:boolean;costs:{pickup_at:string|null;packaging_paise:number|null;
   actual_partner_paise:number|null;failed_delivery_paise:number|null;note:string|null}|null;evidence:ShipmentEvidence[];exceptions:DeliveryException[]}
 export type Settlement={id:string;partner_id:string;partner:string;reference:string;cycle:string;period_from:string;period_to:string;status:string;
+  rider_extras?:{kind:string;amount_paise:number;note:string}[];
   total_paise:number;paid_paise:number;payments:{reference:string;amount_paise:number;recorded_at:string}[]|null}
 export type PayableShipment={id:string;kind:'parcel'|'return';tracking_number:string|null;order_number:string;amount_paise:number;payable_date:string}
 export type Settlements={batches:Settlement[];pending:number}
