@@ -11,6 +11,7 @@ import {useAdmin} from '../../context/AdminContext'
 import {CoreShippingSettings} from './CoreShippingSettings'
 import {DeliveryPartners} from './DeliveryPartners'
 import {RiderManagement} from './RiderManagement'
+import {SameDayDelivery} from './SameDayDelivery'
 import {CoverageSettings,LogisticsPreferences,RateOverrides} from './LogisticsConfiguration'
 import {LogisticsDeliveryReview} from './LogisticsDeliveryReview'
 import {LogisticsSettlements} from './LogisticsSettlements'
@@ -44,6 +45,7 @@ export default function AdminLogistics() {
     <header className="admin-page-header"><div><h1>{title}</h1></div></header>
     {path==='partners'&&<DeliveryPartners/>}
     {path==='riders'&&<RiderManagement/>}
+    {path==='same-day'&&<SameDayDelivery/>}
     {path==='locations'&&<CoverageSettings/>}
     {path==='rates'&&<><CoreShippingSettings section="rates"/><RateOverrides/></>}
     {path==='settings'&&<><CoreShippingSettings section="settings"/><LogisticsPreferences/></>}

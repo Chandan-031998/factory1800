@@ -18,7 +18,7 @@ export function canOpenAdminPath(access: AdminAccess, pathname: string) {
   if (section === 'logistics') {
     const area=pathname.split('/')[3]
     if (area==='returns') return access.permissions.some(permission=>permission==='orders.manage'||permission==='support.manage')
-    if (['partners','locations','rates','settings'].includes(area))return access.permissions.includes('settings.manage')
+    if (['partners','locations','rates','settings','same-day'].includes(area))return access.permissions.includes('settings.manage')
     if (area==='settlements'||area==='riders') return false
     return access.permissions.includes('orders.manage')
   }

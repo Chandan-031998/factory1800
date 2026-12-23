@@ -53,3 +53,52 @@ for(const width of [390,1440])test(`the logistics queue stays usable at ${width}
   await expect(page.getByRole('button',{name:'Logistics & Shipments'})).toHaveAttribute('aria-expanded','true')
   await expect(page.getByRole('link',{name:'Delivery Partners',exact:true})).toBeVisible()
 })
+
+test('Admin configures a same-day window with the selected hub, hours, capacity and prices',async({page})=>{
+  const user={id:order,email:'delivery-settings@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
+  const expires_at=Math.floor(Date.now()/1000)+3600
+  const encode=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url')
+  await page.addInitScript(({key,session})=>localStorage.setItem(key,JSON.stringify(session)),{
+    key:`sb-${process.env.E2E_SUPABASE_REF??'logistics-fixture'}-auth-token`,
+    session:{user,expires_at,refresh_token:'fixture',access_token:`${encode({alg:'none'})}.${encode({sub:user.id,aal:'aal2',exp:expires_at})}.fixture`},
+  })
+  const laneId='ce000000-0000-4000-8000-000000000005'
+  let saved:Record<string,unknown>|undefined
+  await page.route('https://*.supabase.co/**',async route=>{
+    const endpoint=new URL(route.request().url()).pathname.split('/').at(-1)
+    let data:unknown=[]
+    if(endpoint==='user')data=user
+    if(endpoint==='get_my_roles')data=['admin']
+    if(endpoint==='get_my_permissions')data=['settings.manage']
+    if(endpoint==='core_hd2_admin'){
+      const body=route.request().postDataJSON()
+      if(body.action==='read')data={
+        hubs:[{id:partner,name:'Mysuru Hub',city:'Mysuru',zone:'Central',pins:['570001'],opens_at:'08:00:00',closes_at:'18:00:00'}],
+        methods:[{code:'standard',name:'Standard delivery',origin:'Mysuru Hub'}],
+        lanes:saved?[{...saved,id:laneId}]:[],origins:[],riders:[],reservations:[],
+      }
+      if(body.action==='lane'){
+        saved=body.details
+        data={id:laneId}
+      }
+    }
+    return route.fulfill({json:data})
+  })
+  await page.goto('/admin/logistics/same-day')
+  await expect(page.getByRole('heading',{name:'Same-day Delivery',exact:true})).toBeVisible()
+  await page.getByRole('combobox',{name:'Pickup hub',exact:true}).selectOption(partner)
+  await page.getByRole('combobox',{name:'Shipping method and origin'}).selectOption('standard')
+  await page.getByLabel('Order cutoff (India time)').fill('11:00')
+  await page.getByLabel('Delivery window starts').fill('14:00')
+  await page.getByLabel('Delivery window ends').fill('17:00')
+  await page.getByLabel('Maximum active deliveries per window').fill('8')
+  await page.getByLabel('Delivery charge (₹)',{exact:true}).fill('49.50')
+  await page.getByLabel('Free delivery threshold').fill('1000')
+  await page.getByLabel('Rider fee per order').fill('55')
+  await page.getByLabel('Offer this window the next day').check()
+  await expect(page.getByLabel('Enable this same-day window')).not.toBeChecked()
+  await page.getByRole('button',{name:'Save delivery window'}).click()
+  await expect(page.getByRole('status').filter({hasText:'Changes saved.'})).toBeVisible()
+  expect(saved).toMatchObject({hub_id:partner,method_code:'standard',enabled:false,next_day:true,capacity:8,
+    cutoff:'11:00',window_start:'14:00',window_end:'17:00',charge_paise:4950,free_threshold_paise:100000,rider_fee_paise:5500})
+})

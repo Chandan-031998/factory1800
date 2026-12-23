@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { StorefrontTracking } from '../components/common/StorefrontTracking'
 import { useAuth } from '../context/AuthContext'
+import { formatDeliveryWindow } from '../services/sameDay'
 import { refreshStorefrontTracking, orderService } from '../services/orders'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { manufacturing } from '../features/studio-manufacturing/api'
@@ -58,6 +59,7 @@ export default function TrackOrder() {
     </section>}
     {order && <section className="demo-panel">
       <h2>{String(order.order.order_number)}</h2><OrderSeller orderId={order.order.id} identity={identity}/><p>Payment: {String(order.order.payment_status).replaceAll('_',' ')}</p>
+      {order.delivery_promise&&<p>Promised delivery · {formatDeliveryWindow(order.delivery_promise)}</p>}
       <StorefrontTracking tracking={order} status={order.order.status}/>
     </section>}
   </div>

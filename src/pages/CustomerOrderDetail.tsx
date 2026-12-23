@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StorefrontTracking } from '../components/common/StorefrontTracking'
 import { useAuth } from '../context/AuthContext'
+import { formatDeliveryWindow } from '../services/sameDay'
 import { studioCommerce } from '../features/studio-commerce/api'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { formatPrice } from '../lib/format'
@@ -38,6 +39,7 @@ export default function CustomerOrderDetail() {
     <header className="simple-page-header">
       <Link to="/account?tab=orders">Back to orders</Link><h1>{data?.number??'Order details'}</h1>
       {data&&<p>{new Date(data.created_at).toLocaleString('en-IN')}</p>}
+      {data?.tracking.delivery_promise&&<p>Promised delivery · {formatDeliveryWindow(data.tracking.delivery_promise)}</p>}
     </header>
     {order.isPending&&<p role="status">Loading order…</p>}
     {order.error&&<p role="alert">{order.error.message}</p>}

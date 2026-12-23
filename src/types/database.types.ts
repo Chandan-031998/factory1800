@@ -101,6 +101,9 @@ export type Database = {
       core_logistics_portal_review: { Args: { action?:string;target?:string;details?:Json }; Returns:Json }
       core_logistics_portal_rollout: { Args: { target?:string;desired?:boolean }; Returns:Json }
       core_hd1_admin: { Args: { action?:string;details?:Json }; Returns:Json }
+      core_hd2_admin: { Args: { action?:string;details?:Json }; Returns:Json }
+      core_hd2_checkout_offer: { Args: {coupon:string|null;method:string;bundle:string|null;destination:Json}; Returns:Json }
+      core_hd2_product_estimate: { Args: {variant:string;quantity:number;pin:string}; Returns:Json }
 
       core_logistics_partner_document: { Args: {target:string;change?:Json}; Returns:Json }
       core_logistics_add_method: { Args: {method:string}; Returns:undefined }

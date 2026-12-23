@@ -299,3 +299,9 @@
   opacity: .65;
   cursor: wait;
 }
+
+.pdp-service > div > div { min-width: 0; }
+.pdp-delivery-form { display: grid; gap: 8px; }
+.pdp-delivery-form input { min-width: 0; width: 100%; }
+.pdp-delivery-form .button { justify-self: start; min-height: 40px; padding: 8px 10px; white-space: normal; }
+.pdp-delivery-form p { margin: 0; }

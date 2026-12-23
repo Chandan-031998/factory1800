@@ -6,7 +6,7 @@ const orderId=id(904)
 const product={id:id(902),slug:'fixture-item',name:'Fixture item',price:10000,variants:[{id:id(903),available:true,price:10000}]}
 const item={variant_id:id(903),product_id:product.id,name:product.name,quantity:1,unit_price_paise:10000}
 
-for(const width of [320,768])test(`Cashfree checkout and backend verification at ${width}px`,async({page})=>{
+for(const [width,delivery] of [[320,'standard'],[768,'same-day'],[768,'next-day']] as const)test(`Cashfree ${delivery} checkout and backend verification at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:860})
   const exp=Math.floor(Date.now()/1000)+3600
   const encode=(value:object)=>Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -19,6 +19,9 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
     cart:[{productId:product.id,variantId:id(903),quantity:1}],
   })
   const onlineRequests:string[]=[]
+  const startsAt=new Date(Date.now()+(delivery==='next-day'?86400000:0)).toISOString()
+  const deliveryPromise={lane_id:id(908),starts_at:startsAt,ends_at:new Date(Date.parse(startsAt)+3600000).toISOString()}
+  const expectedTerms=delivery==='standard'?{total_paise:10000}:{total_paise:11500,delivery_promise:deliveryPromise}
   const status={id:orderId,order_number:'FIXTURE-CF',status:'pending',payment_status:'pending',state:'pending',
     expires_at:new Date(Date.now()+600000).toISOString(),amount_paise:10000,paid_paise:null,payment_reference:null,attempt_status:'FAILED'}
   let starts=0
@@ -38,6 +41,10 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
     else if(endpoint==='carts')body={id:id(905)}
     else if(endpoint==='cart_items'&&route.request().method()==='GET')body=[{variant_id:id(903),quantity:1}]
     else if(endpoint==='product_variants')body=[{id:id(903),product_id:product.id,attributes:{}}]
+    else if(endpoint==='shipping_methods')body=[{id:id(907),code:'standard',name:'Standard delivery',estimated_days_min:3,estimated_days_max:7}]
+    else if(endpoint==='core_hd2_checkout_offer')body=delivery==='standard'?null:{
+      subtotal_paise:10000,total_paise:11500,invalid_items:0,shipping_paise:1500,delivery_promise:deliveryPromise,checkout_terms:expectedTerms,items:[item],
+    }
     else if(endpoint==='calculate_cart'||endpoint==='core_logistics_quote')body={subtotal_paise:10000,total_paise:10000,invalid_items:0,shipping_paise:0,checkout_terms:{total_paise:10000},items:[item]}
     else if(endpoint==='cashfree-checkout'){
       const input=route.request().postDataJSON()
@@ -46,7 +53,7 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
       if(input.action==='start'){
         starts++
         expect(route.request().headers()['idempotency-key']).toMatch(/^[\da-f-]{36}$/)
-        expect(input.checkout.checkout_terms).toEqual({total_paise:10000})
+        expect(input.checkout.checkout_terms).toEqual(expectedTerms)
         body={id:orderId,state:'pending'}
       }
       if(input.action==='status')body=status
@@ -64,7 +71,13 @@ for(const width of [320,768])test(`Cashfree checkout and backend verification at
   await page.getByLabel('State').fill('Karnataka')
   await page.getByLabel('PIN code').fill('570001')
   await expect(page.getByRole('radio',{name:'Cash on Delivery'})).toHaveCount(0)
-  await page.getByRole('radio',{name:'Pay online with Cashfree (sandbox)'}).check()
+  if(delivery==='standard'){
+    await expect(page.getByRole('radio',{name:/Same-day delivery|Next available delivery window/})).toHaveCount(0)
+    await page.getByRole('radio',{name:'Pay online with Cashfree (sandbox)'}).check()
+  }else{
+    await page.getByRole('radio',{name:delivery==='same-day'?/Same-day delivery/:/Next available delivery window/}).check()
+    await expect(page.getByRole('radio',{name:'Pay online with Cashfree (sandbox)'})).toBeChecked()
+  }
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await page.getByRole('button',{name:'Continue to payment'}).click()
   await expect(page).toHaveURL(new RegExp('/payment/return\\?id='+orderId))

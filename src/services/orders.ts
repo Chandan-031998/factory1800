@@ -1,4 +1,5 @@
 import type { PublicPackage } from './coreFulfilment'
+import type { DeliveryWindow } from './sameDay'
 import { newRequestId } from '../lib/requestId'
 import type { Json } from '../types/database.types'
 import { requireSupabase } from '../lib/supabase'
@@ -103,6 +104,7 @@ export const orderService = {
 type DatabaseOrder={id:string;order_number:string;status:string;payment_status:string;total_paise:number;created_at:string;[key:string]:unknown}
 
 export type StorefrontTracking = {
+  delivery_promise?:DeliveryWindow
   history:Array<{to_status:string;created_at:string}>
   shipments:Array<{id:string;status:string;provider:string|null;tracking_url:string|null;tracking_number:string|null;estimated_delivery_date:string|null}>
   return_tracking?:Array<{reference:string|null;status:string;updates:Array<{at:string;message:string}>}>
