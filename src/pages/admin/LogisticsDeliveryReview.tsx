@@ -97,6 +97,7 @@ function CaseReview({row,onSaved}:{row:Case;onSaved?:()=>void}) {
   }
   const [decision,setDecision]=useState('')
   return <>
+    {row.details.evidence_type==='delivery_otp'&&<p>Customer delivery code verified. Review the parcel before approving delivery.</p>}
     <p>{row.partner} · {time(row.updated_at)} · <Link to={row.return_id?`/admin/logistics/returns?selected=${row.return_id}`:
       logisticsOrderPath(row.order_id,row.package_id)}>{row.order_number}</Link></p>
     {row.attempt>0&&<p>Delivery attempt {row.attempt}</p>}

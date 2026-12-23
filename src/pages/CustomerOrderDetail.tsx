@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { StorefrontTracking } from '../components/common/StorefrontTracking'
+import { DeliveryCodes } from '../components/common/DeliveryCode'
 import { useAuth } from '../context/AuthContext'
 import { formatDeliveryWindow } from '../services/sameDay'
 import { studioCommerce } from '../features/studio-commerce/api'
@@ -72,6 +73,8 @@ export default function CustomerOrderDetail() {
           data.shipping_address.postal_code,data.shipping_address.country_code].filter(Boolean).join(', ')}</p>
       </section>
       <section className="demo-panel"><h2>Delivery progress</h2><StorefrontTracking tracking={data.tracking} status={data.status} paymentStatus={data.payment_status}/></section>
+      {user&&data.tracking.platform_packages?.some(parcel=>parcel.status==='out_for_delivery')&&
+        <DeliveryCodes key={`${user.id}:${id}`} order={id} customer={user.id}/>}
       <div className="account-item-actions">
         {data.can_cancel&&data.payment_method!=='cashfree'&&<button className="button button--outline" disabled={cancel.isPending} onClick={()=>{
           if(window.confirm('Cancel this order and release its reserved stock?'))cancel.mutate()

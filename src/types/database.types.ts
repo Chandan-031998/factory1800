@@ -132,6 +132,8 @@ export type Database = {
       admin_storefront_customer: {Args:{target:string};Returns:Json}
       save_catalogue_group_items: {Args:{kind:string;target:string;items:Json};Returns:undefined}
       manage_my_address: {Args:{operation:string;target?:string|null;details?:Json};Returns:Database['public']['Tables']['addresses']['Row']}
+      core_hd4_customer_parcels: {Args:{target:string};Returns:Json}
+      core_hd4_issue: {Args:{target:string;parcel:string};Returns:Json}
       my_storefront_order_detail: {Args:{target:string};Returns:Json}
       save_catalogue_product: {Args:{target:string;body:Json};Returns:string}
       duplicate_catalogue_product: {Args:{source:string};Returns:string}
