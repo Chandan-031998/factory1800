@@ -10,6 +10,7 @@ import {logistics,type LogisticsFilters,type LogisticsResult,type LogisticsRow,t
 import {useAdmin} from '../../context/AdminContext'
 import {CoreShippingSettings} from './CoreShippingSettings'
 import {DeliveryPartners} from './DeliveryPartners'
+import {RiderManagement} from './RiderManagement'
 import {CoverageSettings,LogisticsPreferences,RateOverrides} from './LogisticsConfiguration'
 import {LogisticsDeliveryReview} from './LogisticsDeliveryReview'
 import {LogisticsSettlements} from './LogisticsSettlements'
@@ -42,6 +43,7 @@ export default function AdminLogistics() {
   return <div className="admin-logistics-workspace">
     <header className="admin-page-header"><div><h1>{title}</h1></div></header>
     {path==='partners'&&<DeliveryPartners/>}
+    {path==='riders'&&<RiderManagement/>}
     {path==='locations'&&<CoverageSettings/>}
     {path==='rates'&&<><CoreShippingSettings section="rates"/><RateOverrides/></>}
     {path==='settings'&&<><CoreShippingSettings section="settings"/><LogisticsPreferences/></>}

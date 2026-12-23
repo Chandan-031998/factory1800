@@ -3,6 +3,7 @@ export const logisticsSections = [
   ['All Shipments','shipments'],
   ['Pending Dispatch','dispatch'],
   ['Delivery Partners','partners'],
+  ['Rider Management','riders'],
   ['Courier Bookings','couriers'],
   ['Serviceable Locations','locations'],
   ['Shipping Rates','rates'],

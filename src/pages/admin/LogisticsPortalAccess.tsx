@@ -17,7 +17,10 @@ async function rollout(args: { target?: string; desired?: boolean }) {
   return data as Rollout
 }
 
-export function LogisticsPortalAccess({ partner }: { partner: DeliveryPartner | null }) {
+export function LogisticsPortalAccess({ partner, showPilotControl = true }: {
+  partner: Pick<DeliveryPartner,'id'|'name'> | null
+  showPilotControl?: boolean
+}) {
   const client = useQueryClient()
   const target = partner?.id
   const status = useQuery({
@@ -39,13 +42,13 @@ export function LogisticsPortalAccess({ partner }: { partner: DeliveryPartner | 
     {status.isPending && <p role="status">Checking portal access…</p>}
     {current && <>
       <p>Portal pilot is <strong>{current.pilot_enabled ? 'enabled' : 'disabled'}</strong>.</p>
-      <button type="button" className="admin-button" disabled={busy} onClick={() => {
+      {showPilotControl && <button type="button" className="admin-button" disabled={busy} onClick={() => {
         const desired = !current.pilot_enabled
         const prompt = desired
           ? 'Enable portal operations for all enrolled partners who meet the access requirements?'
           : 'Pause portal operations for all enrolled partners?'
         if (window.confirm(prompt)) save.mutate({ desired })
-      }}>{current.pilot_enabled ? 'Disable portal pilot' : 'Enable portal pilot'}</button>
+      }}>{current.pilot_enabled ? 'Disable portal pilot' : 'Enable portal pilot'}</button>}
       {partner ? <>
         <p><strong>{partner.name}</strong> {current.partner_enrolled ? 'is enrolled in the portal.' : 'is awaiting portal enrollment.'}</p>
         {!current.partner_eligible && <p>Enrollment requires an active partner with an approved application and a verified email.</p>}

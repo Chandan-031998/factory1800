@@ -22,24 +22,30 @@ async function review<T>(action:string,target?:string,details?:Json) {
   return result.data as T
 }
 
-export function LogisticsPortalReview() {
+export function LogisticsPortalReview({ ridersOnly = false }: { ridersOnly?: boolean }) {
   const [open,setOpen]=useState(false)
   const [page,setPage]=useState(1)
   const [selected,setSelected]=useState('')
   const client=useQueryClient()
   const key=['admin','logistics-portal-review']
-  const list=useQuery({queryKey:[...key,'list',page],queryFn:()=>review<{count:number;rows:Application[]}>('list',undefined,{page}),enabled:open})
+  const list=useQuery({queryKey:[...key,'list',ridersOnly,page],queryFn:async()=>{
+    if(!ridersOnly)return review<{count:number;rows:Application[]}>('list',undefined,{page})
+    const {data,error}=await requireSupabase().rpc('core_hd1_admin',{action:'applications',details:{page}})
+    if(error)throw new Error(error.message)
+    return data as {count:number;rows:Application[]}
+  },enabled:open})
   const detail=useQuery({queryKey:[...key,'detail',selected],queryFn:()=>review<RecordDetail>('detail',selected),enabled:open&&!!selected})
   const save=useMutation({mutationFn:(status:string)=>review('status',selected,{status,version:detail.data?.updated_at??null}),
     onSuccess:async()=>{
       await Promise.all([client.invalidateQueries({queryKey:key}),client.invalidateQueries({queryKey:['admin','delivery-partners']}),
-        client.invalidateQueries({queryKey:['admin','logistics-portal-rollout']})])
+        client.invalidateQueries({queryKey:['admin','logistics-portal-rollout']}),
+        client.invalidateQueries({queryKey:['admin','managed-riders']})])
     }})
   const sign=useMutation({mutationFn:(path:string)=>storageService.signedUrl('logistics-applications',path)})
   const error=list.error??detail.error??save.error??sign.error
   const row=detail.data
   return <details className="admin-assignment-card" onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>Logistics Portal applications</summary>
+    <summary>{ridersOnly?'Rider applications and verification':'Logistics Portal applications'}</summary>
     {open&&<>
       {error&&<p role="alert" className="admin-error">{error.message}</p>}
       {list.isPending&&<p role="status">Loading partner applications…</p>}

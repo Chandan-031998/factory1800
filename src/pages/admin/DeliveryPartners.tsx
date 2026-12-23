@@ -98,6 +98,13 @@ function PartnerEditor({partner,busy,submit,close,changeState}:{partner:Delivery
   changeState:(partner:DeliveryPartner,action:'suspend'|'resume'|'deactivate')=>void}) {
   const profile=useQuery({queryKey:['admin','logistics-config','profile',partner?.id,partner?.updated_at],
     queryFn:()=>logistics.config<Record<string,string>>('profile',{id:partner!.id}),enabled:Boolean(partner)})
+  if(partner?.partner_kind==='managed_individual_rider')return <section className="admin-assignment-card">
+    <h3>{partner.name}</h3>
+    <div className="admin-actions">
+      <Link className="admin-button" to={`${logisticsRoot}/riders?partner=${partner.id}`}>Manage rider details</Link>
+      <button type="button" className="admin-button" onClick={close}>Close partner details</button>
+    </div>
+  </section>
   if(partner&&profile.isPending)return <p role="status">Loading partner details…</p>
   if(profile.error)return <p role="alert" className="admin-error">{profile.error.message}</p>
   return <form className="admin-form admin-assignment-card" onSubmit={event=>{
